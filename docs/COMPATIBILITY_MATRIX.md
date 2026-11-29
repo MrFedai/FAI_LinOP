@@ -63,6 +63,9 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 | System header + `linop check` / `--check` report | SYS-014, SYS-019 (partial) | UNIT TESTED (M2) | tests/unit/test_detect_check.py, test_cli.py |
 | CLI + menu shell, `main.py` | SYS-013, SYS-026 (main.py / entry point only) | UNIT TESTED (M1) | tests/unit/test_cli.py |
 | Feature registry generator + no-drop check | SYS-025 | UNIT TESTED (M1) | tests/unit/test_features.py |
+| Package providers (pacman, AUR, apt, dnf, flatpak) — parsers on recorded real-format output, commands, idempotency, dry run | SYS-008, SYS-034…SYS-038, SYS-046 | UNIT TESTED (M3) | tests/unit/test_package_parsers.py, test_package_providers.py, tests/fixtures/package/ |
+| Mapping table (4 distros explicit, D28 groups / removals), unknown-name handling | SYS-039, SYS-040 | UNIT TESTED (M3) — names NOT VERIFIED against real repositories (scripts/verify_catalog.py runs in M11 containers) | tests/unit/test_package_mapping.py, test_verify_catalog.py |
+| Third-party repo gate, multilib, BlackArch (ONE-WAY), keyring repair, stale lock, reflector, base deps; `-Scc` / gnupg scan | SYS-001, SYS-041…SYS-045 | UNIT TESTED (M3) | tests/unit/test_package_repos.py, test_package_manager.py, test_package_safety.py |
 | `setup.sh` run, CI on GitHub | SYS-026, SYS-027 | NOT TESTED (syntax / content checks only) | lint job (`bash -n`), tests/unit/test_architecture.py |
 
 ## Desktop and hardware (VM / native only)

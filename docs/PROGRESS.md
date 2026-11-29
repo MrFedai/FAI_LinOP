@@ -261,6 +261,120 @@ None. (`detect/system.py` is an extra file inside the ARCHITECTURE `detect/` dom
 `test_m2_rows_are_done_or_reasoned_partial`), Markdown in sync. Statuses now: Deferred 1, Implemented 2, Partially Supported 5,
 Planned 182, Removed 7, Tested 27.
 
+## M3 — Package manager abstraction (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M3 = brief phase 3 "Package manager abstraction" (task #23, branch `task/23-m3-paket-yoneticisi-soyutlamasi`) |
+| Features implemented | 15 M3 registry rows, all Tested (UNIT): SYS-001, SYS-008, SYS-034 … SYS-046 |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job with all 20 files under `tests/unit/`, devops `lint` job |
+| Test results | 343 passed, 0 failed; lint green |
+| Features carried forward | wiring to M2 detection (`family` / `distro_id` / release → `PackageManager`, stale-lock check in preflight) in the next milestone that connects them; real-repository verification of the table → M11 (`scripts/verify_catalog.py` in the CI containers) |
+| Known issues | mapping names are NOT VERIFIED against live repositories (see Risks) |
+| Next milestone | M4 — personal profile + settings migration (M2 runs in parallel) |
+
+### What was done
+
+- `fai_linop/package/base.py`: `PackageProvider` (command builders, read-only queries, idempotent mutations, plan builders),
+  data types (`PackageInfo`, `SearchHit`, `Impact`), shared parsers (`parse_size` SI / binary, key-value blocks),
+  `PathAction` (backup / file edit through `BackupStore` + `sudo install`), `run_actions` (journals each step, stops after a
+  failure and reports what did not run).
+- Providers: `pacman.py` (batch `-S --needed`, `-Rs`, `-Syu` refresh — never a bare `-Sy` before installs, `paccache -rk<keep>`),
+  `aur.py` (yay / paru as the user, PKGBUILD print + review question, `<helper>-bin` bootstrap = git clone + optional pinned
+  commit from the profile + `makepkg -si`), `apt.py` (one provider; `UbuntuAptProvider` subclass only changes the mapping
+  column and PPA support, D4), `dnf.py` (dnf4 + dnf5 output, `@group` ids), `flatpak.py` (system-wide Flathub installs).
+  Interface per the task: refresh, install, remove, is_available, is_installed, search, upgrade, clean_cache, info, sizes,
+  dependency_impact (+ orphans).
+- `package/__init__.py`: `select_provider(family, runner, distro_id)` over an explicit list (SYS-008), `register_providers()`
+  for `core/registry.py`, `PackageManager` planner: native batch → AUR (review list) → Flathub labelled "Flatpak" (D22);
+  unknown / unavailable / missing names reported (SYS-040); `plan_remove` with dependency impact, `plan_clean`, `plan_upgrade`,
+  `plan_base` (SYS-044).
+- `package/repos.py`: approval gate for AUR, multilib, BlackArch (ONE-WAY, D16), Flathub, PPA, COPR, RPM Fusion; Debian
+  contrib / non-free are reported, never edited; read-only `RepoState` probes; multilib edit with backup + diff (SYS-045).
+- Arch-only actions in `pacman.py`: stale lock (asked, never while pacman runs — SYS-001), keyring repair without deleting
+  `/etc/pacman.d/gnupg` (SYS-042), reflector with mirrorlist backup + top 10 (SYS-043).
+- `fai_linop/data/packages.toml`: 146 logical ids, all four distros written out explicitly.
+- `scripts/verify_catalog.py`: asks the real package manager / AUR RPC / Flathub whether each mapped name exists (read-only;
+  refreshes the database only as root in a container); exit 1 on MISSING; `--report` writes a Markdown section.
+
+### Design decisions (within ARCHITECTURE, no deviation)
+
+- The planner lives in `package/__init__.py` (the domain's entry point) instead of a new file, to keep ARCHITECTURE's file list.
+- Mapping schema: one method per distro entry (`"name"` = repo, `{aur}`, `{flatpak}`, `{ppa, name}`, `{copr, name}`,
+  `{unavailable = reason}`), `requires` for optional / third-party repos (multilib, RPM Fusion, Debian contrib), `since` +
+  `older` for release differences (Ubuntu 24.04 vs 26.04). No column defaults to another (v3.1.0 let `ubuntu` inherit `debian`).
+- Flathub counts as approved when the D22 fallback is on (profile default) — "no extra prompt", but it is still its own plan
+  line. Every other third-party source needs an explicit approval (`plan.refused_repos` feeds the module's question).
+- AUR helper pin: no commit hash is hard-coded (it would go stale); `[aur] helper_commit` in the profile pins it, the PKGBUILD
+  review is mandatory either way.
+- SYS-044: `bc` dropped from the base set (registry M0 note "bc no longer needed"); it stays in the table as a mapped name.
+- `apt-get remove` (no purge) and `pacman -Rs` (no `-n`) keep configuration files; dnf removes unused dependencies by default.
+
+### Mapping changes against the v3.1.0 catalog (re-verification, D17)
+
+Removed guesses: v3.1.0 sent a plain Arch name to the AUR when `pacman -Si` missed — now explicit: `burpsuite` and `riseup-vpn`
+→ `aur`; `planify`, `clapgrep` → Flathub (repository status unknown, Flathub certain). Ubuntu `firefox` → Flathub (the apt
+package installs the snap). Debian / Ubuntu `mesa` → `libgl1-mesa-dri` (v3.1.0 mapped `mesa-utils`, the glxinfo tool).
+`shortwave`, `telegram-desktop` on Debian / Ubuntu → Flathub (v3.1.0 check: missing / lagging). `fastfetch` on Ubuntu: repo from
+24.10, unavailable on 24.04. `ghidra` gets a Flathub id for non-Arch. `steam` / `lib32-*` / `wine` on Arch carry
+`requires = "multilib"`; `torbrowser-launcher` on Debian `requires = "debian-contrib"`; Fedora `starship` via COPR (opt-in).
+Renamed ids: `python3-opensnitch-ui` → `opensnitch-ui`, `util-linux-user` → `chsh` (v2.5 names kept in `v25`). Group
+`optimize` → `optimization` (D28 wording). Added: `bc`, `archlinux-keyring`, `software-properties-common`, `dnf-plugins-core`,
+`lutris`, `heroic`, `wine` (GAM-009), `gnome-tour`, `gnome-weather`, `gnome-maps`, `gnome-contacts`, `gnome-music`, `epiphany`
+(DBL-001). Not packaged / not verified names are `unavailable` with a reason — nothing guessed.
+
+### Files
+
+New: `fai_linop/package/{__init__,base,pacman,aur,apt,dnf,flatpak,mapping,repos}.py`, `fai_linop/data/packages.toml`,
+`scripts/verify_catalog.py`, `tests/unit/test_package_{parsers,providers,mapping,repos,manager,safety,registry}.py`,
+`tests/unit/test_verify_catalog.py`, `tests/fixtures/package/*.txt` (20 recorded real-format outputs).
+Modified: `fai_linop/data/features.toml` (M3 rows only), `docs/FEATURE_REGISTRY.md` (regenerated),
+`docs/COMPATIBILITY_MATRIX.md` (three unit-test rows), this file. `detect/`, `cli.py`, `core/`, `configs/`, `legacy/` untouched.
+
+### Evidence
+
+- `unit` job `20261129-082216-6157-unit` (first run, new files + architecture): `1 failed, 228 passed, 6 errors` — the D28
+  test counted the module-owned `optimization` set exactly, and the script module was not in `sys.modules` for its dataclass;
+  both test-side, fixed.
+- `unit` job `20261129-082233-95ef-unit`: mapping + verify_catalog → `36 passed`.
+- `unit` job `20261129-082539-765a-unit`: all 20 files under `tests/unit/` → `343 passed in 1.27s` (M1's 153 included;
+  `test_subprocess_only_in_core_runner` and `test_no_placeholders` cover the new modules).
+- `lint` jobs `20261129-081520-7f9b-lint`, `20261129-082540-cb40-lint` → exit 0.
+- `FEATURE_REGISTRY.md` regenerated with `fai_linop.core.features.main([])` run as a temporary test through the `unit` job
+  (`20261129-082520-e9e9-unit`, not committed); `test_registry_markdown_is_generated_and_in_sync` is green.
+- Gate items checked by tests: fixtures for `pacman -Qi/-Si/-Ss/-Q/-Rsp`, `yay -Si/-Ss`, `apt-cache policy/show/search`,
+  `dpkg-query`, `apt-get -s remove` (apt 2 + apt 3), `dnf info` (dnf4 + dnf5), `rpm -q`, `dnf remove --assumeno` (dnf4 + dnf5),
+  `flatpak remote-info/search`; every id maps all four distros or is `unavailable` with a reason; unknown ids → `unknown`;
+  D28 groups exact and removals absent; every argv any plan can produce (all families, all repos approved, dry run) contains
+  no `-Scc` and no `rm … gnupg`, and planning executes no changing command; without approval no repo / AUR / Flathub line.
+
+### What is NOT tested
+
+- No real package manager was asked anything: every provider ran against FakeRunner with recorded output. INTEGRATION (containers),
+  VM and NATIVE are NOT TESTED; all per-distro cells stay NOT TESTED.
+- `scripts/verify_catalog.py` was never run against a real distro (unit test with FakeRunner only).
+- AUR bootstrap, `makepkg`, `strap.sh`, reflector, keyring repair, multilib edit through `sudo install`: planned / FakeRunner only.
+
+### Risks
+
+- Package names are reviewed from the v3.1.0 catalog, its Ubuntu 24.04 check (2026-09-24) and knowledge — not verified live.
+  Wrong names surface as "not in the repositories" at plan time (reported, Flathub fallback where an id exists), never as a
+  guessed install. Run `uv run python scripts/verify_catalog.py --report …` in each M11 container and fix the table.
+- Debian 13 / Ubuntu 26.04 status of Hyprland, starship, adw-gtk-theme is unknown → `unavailable` with a reason; a later
+  verification may turn them into repo entries (`since` makes that a one-line change).
+- `pacman -Syu` as "refresh" upgrades the system; that is Arch's rule (no partial upgrades) but it makes refresh heavier there.
+
+### Deviations from the rules
+
+None. One-axis tree (`fai_linop/package/<provider>.py`), every command through `CommandRunner`, sudo per command.
+
+### Registry comparison
+
+224 rows, none dropped; statuses now: Deferred 1, Implemented 2, Partially Supported 3, Planned 177, Removed 7, Tested 34
+(M3: 15 rows Planned → Tested). `tests/unit/test_package_registry.py` checks the 15 rows and their test-level notes.
+
 ### Questions for the owner
 
 None.
