@@ -110,10 +110,11 @@ def entry_modules(entry: MenuEntry, registry: Registry) -> list[Module]:
     return [m for m in registry.modules() if m.menu in keys]
 
 
-def render_menu(ui: ConsoleUI, registry: Registry) -> None:
+def render_menu(ui: ConsoleUI, registry: Registry, commands: Sequence[str] = ("check",)) -> None:
+    """``commands``: menu keys served by a command instead of modules (check; recovery from M10)."""
     ui.console.print()
     for entry in MENU:
-        available = bool(entry_modules(entry, registry)) or entry.key == "check"
+        available = bool(entry_modules(entry, registry)) or entry.key in commands
         suffix = "" if available else f"  [dim](not available yet — {entry.milestone})[/]"
         ui.console.print(f"{entry.number:>3}. {entry.title}{suffix}")
     full = "" if len(registry) else "  [dim](not available yet)[/]"
@@ -127,12 +128,15 @@ def run_menu(
     *,
     run_modules: Callable[[list[Module]], int],
     run_check: Callable[[], int],
+    run_recovery: Callable[[], int] | None = None,
 ) -> int:
-    """Loop until Exit. Returns the exit code of the last action that ran (0 when nothing ran)."""
+    """Loop until Exit. Returns the exit code of the last action that ran (0 when nothing ran).
+    ``run_recovery`` serves menu 9 (Backup & Restore: runs, rollback, resume, Smart Factory Reset — M10)."""
     choices = [e.number for e in MENU] + [FULL_RUN, FULL_RUN.upper(), EXIT]
+    commands = ("check", "recovery") if run_recovery is not None else ("check",)
     code = 0
     while True:
-        render_menu(ui, registry)
+        render_menu(ui, registry, commands)
         picked = ui.choose("Choose", choices).lower()
         if picked == EXIT:
             return code
@@ -142,6 +146,9 @@ def run_menu(
             entry = next(e for e in MENU if e.number == picked)
             if entry.key == "check":
                 code = run_check()
+                continue
+            if entry.key == "recovery" and run_recovery is not None:
+                code = run_recovery()
                 continue
             modules, title = entry_modules(entry, registry), entry.title
         if not modules:

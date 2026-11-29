@@ -88,29 +88,71 @@ class BackupStore:
         self._remember(record)
         return record
 
-    def verify(self, record: BackupRecord) -> bool:
+    def problem(self, record: BackupRecord) -> str | None:
+        """Why ``record`` cannot be relied on (missing / corrupt copy), or None when it verifies."""
         copy = Path(record.copy)
-        return copy.is_file() and sha256_file(copy) == record.sha256
+        if not copy.is_file():
+            return f"backup of {record.original} is missing ({record.copy})"
+        if sha256_file(copy) != record.sha256:
+            return f"backup of {record.original} is corrupt (sha256 of {record.copy} does not match)"
+        return None
+
+    def verify(self, record: BackupRecord) -> bool:
+        return self.problem(record) is None
+
+    def verify_all(self, records: list[BackupRecord] | None = None) -> list[str]:
+        """Every problem of ``records`` (default: all of this run); an empty list = every copy verifies (M10)."""
+        found = (self.problem(r) for r in (self.records() if records is None else records))
+        return [p for p in found if p]
 
     def restore(self, record: BackupRecord) -> None:
-        """Put the backed-up bytes and permission bits back (used by rollback, M10)."""
-        if not self.verify(record):
-            raise BackupError(f"backup of {record.original} is missing or does not verify; not restoring")
+        """Put the backed-up bytes, permission bits and owner back (rollback, M10).
+
+        A missing or corrupt copy is refused before anything is touched. The bytes go to a temporary file next
+        to the target and replace it in one rename only after they verify, so a failure never leaves a half
+        restored file.
+        """
+        reason = self.problem(record)
+        if reason is not None:
+            raise BackupError(f"{reason}; restore refused")
         if self.dry_run:
             return
-        target = Path(record.original)
         if record.sudo:
-            self.runner.run(["cp", "--preserve=timestamps", record.copy, record.original], sudo=True, check=True)
-            self.runner.run(["chmod", format(record.mode, "o"), record.original], sudo=True, check=True)
-            self.runner.run(["chown", f"{record.uid}:{record.gid}", record.original], sudo=True, check=True)
+            self._restore_with_sudo(record)
             return
+        target = Path(record.original)
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(record.copy, target)
-        os.chmod(target, record.mode)
-        if sha256_file(target) != record.sha256:
-            raise BackupError(f"restored {target} does not match its backup")
+        tmp = target.with_name(f".{target.name}.linop-restore")
+        shutil.copy2(record.copy, tmp)
+        os.chmod(tmp, record.mode)
+        self._restore_owner(tmp, record)
+        if sha256_file(tmp) != record.sha256:
+            tmp.unlink(missing_ok=True)
+            raise BackupError(f"restored copy of {target} does not match its backup; original left untouched")
+        os.replace(tmp, target)
 
     # ------------------------------------------------------------ helpers
+    def _restore_with_sudo(self, record: BackupRecord) -> None:
+        tmp = f"{record.original}.linop-restore"
+        run = self.runner.run
+        run(["cp", "--preserve=timestamps", record.copy, tmp], sudo=True, check=True)
+        run(["chmod", format(record.mode, "o"), tmp], sudo=True, check=True)
+        run(["chown", f"{record.uid}:{record.gid}", tmp], sudo=True, check=True)
+        digest = run(["sha256sum", tmp], sudo=True, mutating=False, check=True).stdout.split()
+        if not digest or digest[0] != record.sha256:
+            run(["rm", "-f", tmp], sudo=True)
+            raise BackupError(f"restored copy of {record.original} does not match its backup; original left untouched")
+        run(["mv", "-f", tmp, record.original], sudo=True, check=True)
+
+    def _restore_owner(self, path: Path, record: BackupRecord) -> None:
+        st = path.stat()
+        if (st.st_uid, st.st_gid) == (record.uid, record.gid):
+            return
+        try:
+            os.chown(path, record.uid, record.gid)
+        except PermissionError:  # another user's file: only root may hand it back
+            self.runner.run(["chown", f"{record.uid}:{record.gid}", str(path)], sudo=True, check=True)
+
     def _backup_with_sudo(self, original: Path, copy: Path) -> BackupRecord:
         probe = self.runner.run(["stat", "-c", "%a %u %g", str(original)], sudo=True, mutating=False, check=True)
         mode_s, uid_s, gid_s = probe.stdout.split()

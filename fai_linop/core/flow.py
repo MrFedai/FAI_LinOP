@@ -20,7 +20,7 @@ from fai_linop.core.preflight import Preflight
 from fai_linop.core.profile import MODULES
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED
 
-SNAPSHOT_PENDING = "filesystem snapshot support arrives in M10 (recovery/snapshot.py); per-file backups only"
+NO_SNAPSHOT = "no filesystem snapshot hook for this run; per-file backups only"
 
 
 class Interaction(Protocol):
@@ -35,7 +35,19 @@ class Interaction(Protocol):
     def show_report(self, results: Sequence[ModuleResult], dry_run: bool) -> None: ...
 
 
-Snapshot = Callable[[Context], bool]  # returns True when a snapshot was taken
+# Returns a truthy value when a snapshot was taken; an object may add ``journal`` (dict of extra journal fields:
+# tool, ref, message) — recovery/snapshot.py's SnapshotResult does, so rollback can name the snapshot (M10).
+Snapshot = Callable[[Context], Any]
+
+
+class Resume(Protocol):
+    """Journal-driven resume of an interrupted run (M10, recovery/resume.py): no line numbers, no counters."""
+
+    run_id: str
+
+    def module_done(self, module_id: str) -> bool: ...
+
+    def trim(self, plan: Plan) -> Plan: ...
 
 
 @dataclass
@@ -63,12 +75,30 @@ class _Base:
         ui: Interaction,
         preflight: Preflight,
         snapshot: Snapshot | None = None,
+        resume: Resume | None = None,
     ) -> None:
         self.ctx = ctx
         self.ui = ui
         self.preflight = preflight
         self.snapshot = snapshot
+        self.resume = resume
         self._prepared = False
+
+    def _start(self, flow: str, modules: Sequence[Module]) -> None:
+        extra = {"resumes": self.resume.run_id} if self.resume is not None else {}
+        self.ctx.journal.record("", RUN, STARTED, phase="start", flow=flow, modules=[m.id for m in modules], **extra)
+
+    def _already_done(self, module: Module) -> ModuleResult | None:
+        """Resume: a module the interrupted run completed is skipped, not planned again (REC-009)."""
+        if self.resume is None or not self.resume.module_done(module.id):
+            return None
+        message = f"completed in run {self.resume.run_id}; skipped"
+        self.ctx.log.info(f"{module.title}: {message}")
+        self.ctx.journal.record(module.id, MODULE, COMPLETED, phase="resume", message=message)
+        return ModuleResult(module.id, messages=[message])
+
+    def _trim(self, plan: Plan) -> Plan:
+        return plan if self.resume is None else self.resume.trim(plan)
 
     # ------------------------------------------------------------ shared
     def _prepare_once(self, plan: Plan) -> None:
@@ -86,11 +116,12 @@ class _Base:
             raise
         journal.record("", "preflight", COMPLETED, phase="preflight", checks=[r.__dict__ for r in results])
         if self.snapshot is None:
-            self.ctx.log.warning(SNAPSHOT_PENDING)
-            journal.record("", "snapshot", SKIPPED, phase="snapshot", message=SNAPSHOT_PENDING)
+            self.ctx.log.warning(NO_SNAPSHOT)
+            journal.record("", "snapshot", SKIPPED, phase="snapshot", message=NO_SNAPSHOT)
         else:
-            taken = self.snapshot(self.ctx)
-            journal.record("", "snapshot", COMPLETED if taken else SKIPPED, phase="snapshot")
+            result = self.snapshot(self.ctx)
+            extra = dict(getattr(result, "journal", None) or {})
+            journal.record("", "snapshot", COMPLETED if result else SKIPPED, phase="snapshot", **extra)
 
     def _apply(self, module: Module, plan: Plan) -> ModuleResult:
         ctx = self.ctx
@@ -143,7 +174,7 @@ class StagedFlow(_Base):
 
     def run(self, modules: Sequence[Module]) -> FlowOutcome:
         outcome = FlowOutcome()
-        self.ctx.journal.record("", RUN, STARTED, phase="start", flow="staged", modules=[m.id for m in modules])
+        self._start("staged", modules)
         for module in modules:
             result = self._module(module)
             if result is not None:
@@ -154,6 +185,9 @@ class StagedFlow(_Base):
 
     def _module(self, module: Module) -> ModuleResult | None:
         ctx, ui, profile = self.ctx, self.ui, self.ctx.profile
+        done = self._already_done(module)
+        if done is not None:
+            return done
         if not ui.confirm(f"Configure {module.title}?", profile.module_enabled(module.id)):
             profile.set(MODULES, module.id, False)
             profile.save(dry_run=ctx.dry_run)
@@ -182,7 +216,7 @@ class StagedFlow(_Base):
                                message="; ".join(p.message for p in problems if p.blocking))
             return ModuleResult(module.id, status=SKIPPED, messages=[p.message for p in problems])
         try:
-            plan = module.plan(ctx, answers)
+            plan = self._trim(module.plan(ctx, answers))
         except LinopError as exc:
             ctx.log.error(f"{module.title}: planning failed: {exc}")
             ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=str(exc))
@@ -206,9 +240,9 @@ class BatchFlow(_Base):
         ctx = self.ctx
         outcome = FlowOutcome()
         enabled = [m for m in modules if ctx.profile.module_enabled(m.id)]
-        ctx.journal.record("", RUN, STARTED, phase="start", flow="batch", modules=[m.id for m in enabled])
+        self._start("batch", enabled)
         for module in enabled:
-            planned = self._plan(module)
+            planned = self._already_done(module) or self._plan(module)
             if isinstance(planned, ModuleResult):
                 outcome.results.append(planned)
             elif not planned.empty:
@@ -244,7 +278,7 @@ class BatchFlow(_Base):
                                message="; ".join(p.message for p in problems if p.blocking))
             return ModuleResult(module.id, status=SKIPPED, messages=[p.message for p in problems])
         try:
-            plan = module.plan(ctx, answers)
+            plan = self._trim(module.plan(ctx, answers))
         except LinopError as exc:  # a planning error is a failure (ARCHITECTURE §13)
             ctx.log.error(f"{module.title}: planning failed: {exc}")
             ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=str(exc))

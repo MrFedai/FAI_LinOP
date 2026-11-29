@@ -1,0 +1,96 @@
+"""`linop runs`: every run FAI_LinOP journaled (D6), newest first, with its status read from the journal.
+
+A run is ``completed`` / ``failed`` when its final run entry exists, ``aborted`` when it was not confirmed,
+``interrupted`` when the journal stops before the end (killed, power loss) — the case `linop resume` continues.
+Rollback runs say which run they undid; a run that was rolled back says by which run.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from fai_linop.core.journal import read_journal
+from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED, Paths, RunState
+
+INTERRUPTED, ABORTED, EMPTY = "interrupted", "aborted", "empty"
+ROLLBACK, RESET = "rollback", "reset"  # `flow` values of the recovery runs
+
+
+@dataclass
+class RunInfo:
+    id: str
+    started: str = ""
+    flow: str = ""  # staged | batch | rollback | reset | dotfiles ("" = not recorded)
+    modules: list[str] = field(default_factory=list)
+    status: str = EMPTY
+    target: str = ""  # rollback: the run it undid; resume: the run it continued
+    rolled_back_by: str = ""
+    entries: list[dict[str, Any]] = field(default_factory=list, repr=False)
+
+    @property
+    def changed(self) -> bool:
+        """True when the run applied something (a module reached apply, or a file / step was written)."""
+        return any(e.get("phase") == "apply" and e.get("status") in (STARTED, COMPLETED) and not e.get("dry_run")
+                   for e in self.entries)
+
+    @property
+    def date(self) -> str:
+        return self.started.replace("T", " ")[:19] if self.started else self.id[:15]
+
+
+def run_info(run_id: str, entries: list[dict[str, Any]]) -> RunInfo:
+    info = RunInfo(run_id, entries=entries)
+    if not entries:
+        return info
+    info.started = str(entries[0].get("ts", ""))
+    start = next((e for e in entries if e.get("action") == RUN and e.get("status") == STARTED), None)
+    end = next((e for e in reversed(entries) if e.get("action") == RUN and e.get("status") != STARTED), None)
+    if start is not None:
+        info.flow = str(start.get("flow", ""))
+        info.target = str(start.get("target") or start.get("resumes") or "")
+    state = RunState.from_entries(entries)
+    info.modules = state.planned or sorted({str(e["module"]) for e in entries if e.get("module")})
+    if end is not None:
+        info.status = {COMPLETED: COMPLETED, SKIPPED: ABORTED}.get(str(end.get("status")), FAILED)
+    elif start is not None or open_steps(entries):
+        info.status = INTERRUPTED
+    else:  # a command without run entries (`linop dotfiles deploy`) whose every step closed
+        info.status = COMPLETED
+    return info
+
+
+def open_steps(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """STARTED step entries without a later entry of another status for the same module + action."""
+    pending: dict[tuple[Any, Any], dict[str, Any]] = {}
+    for e in entries:
+        key = (e.get("module"), e.get("action"))
+        if e.get("action") in (RUN, MODULE):
+            continue
+        if e.get("status") == STARTED:
+            pending[key] = e
+        else:
+            pending.pop(key, None)
+    return list(pending.values())
+
+
+def list_runs(paths: Paths) -> list[RunInfo]:
+    """Every run directory with a journal, newest first (run ids are timestamped and sortable)."""
+    root = paths.runs_dir
+    if not root.is_dir():
+        return []
+    runs = [run_info(d.name, read_journal(d / "journal.jsonl"))
+            for d in sorted(root.iterdir(), reverse=True) if (d / "journal.jsonl").is_file()]
+    by_id = {r.id: r for r in runs}
+    for run in reversed(runs):  # oldest first, so a later rollback wins
+        if run.flow == ROLLBACK and run.status == COMPLETED and run.target in by_id:
+            by_id[run.target].rolled_back_by = run.id
+    return runs
+
+
+def load_run(paths: Paths, run_id: str) -> RunInfo | None:
+    journal = paths.journal_file(run_id)
+    if not Path(journal).is_file():
+        return None
+    return next((r for r in list_runs(paths) if r.id == run_id), None)
