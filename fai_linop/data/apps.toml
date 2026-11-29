@@ -224,6 +224,49 @@ name = "Bettercap"
 category = "cyber"
 packages = ["bettercap"]
 
+# ----------------------------------------------------------------------- security tool categories (M8a, SEC-019)
+#
+# Read by the security.tools module (fai_linop/security/tools.py), not by the Applications checklist: one table per
+# category, `tools` = logical ids of data/packages.toml (per-distro names, AUR / Flathub / unavailable live there
+# only). A tool may sit in a category and in the cyber preset above: it is installed once. Nothing is selected by
+# default (D23); the owner profile keeps security off (D26).
+
+[security_tools.network]
+name = "Network analysis"
+tools = ["nmap", "wireshark", "tcpdump", "masscan", "bettercap", "nethogs"]
+
+[security_tools.web]
+name = "Web testing"
+tools = ["sqlmap", "nikto", "gobuster", "burpsuite"]
+
+[security_tools.osint]
+name = "OSINT"
+tools = ["whois", "dnsutils", "theharvester"]
+
+[security_tools.forensics]
+name = "Forensics"
+tools = ["sleuthkit", "binwalk", "testdisk"]
+
+[security_tools.reversing]
+name = "Reverse engineering"
+tools = ["ghidra", "radare2", "gdb"]
+
+[security_tools.defence]
+name = "Defence"
+tools = ["clamav", "clamav-freshclam", "rkhunter", "firejail"]
+
+[security_tools.audit]
+name = "System audit"
+tools = ["lynis", "arch-audit", "debsecan"]
+
+[security_tools.wireless]
+name = "Wireless"
+tools = ["aircrack-ng", "kismet"]
+
+[security_tools.passwords]
+name = "Password audit"
+tools = ["john", "hashcat", "hydra"]
+
 # ======================================================================= Gaming (the Gaming module, M8b, sets up drivers)
 
 [app.steam]

@@ -1,0 +1,156 @@
+"""Hardening module ``security.hardening`` (SEC-008, SEC-009, SEC-006; D23: each step its own opt-in question).
+
+- System update first (SEC-008, optional): the package manager's full upgrade as plain plan lines — never silent,
+  never reported as "vulnerabilities patched" (v2.5 printed that without checking); installs are not rolled back (D6).
+- sysctl (SEC-009): the v2.5 keys in ``/etc/sysctl.d/99-linop-security.conf`` (D29 name), loaded with
+  ``sysctl --system``. Keys this kernel does not have are left out with a note (``sysctl --system`` would fail on
+  them). The previous live values are read first: rollback removes / restores the file and writes them back with
+  ``sysctl -w`` (removing the file alone would keep the values until the next boot).
+- Firejail (SEC-006, off by default): ``firecfg`` symlinks the supported applications through firejail; rollback
+  runs ``firecfg --clean``. Skipped when the symlinks are already there.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from fai_linop.core.module import Check, Context, Plan, Problem, Question
+from fai_linop.fonts.manager import package_manager, unsupported_family
+from fai_linop.package.base import unified_diff
+from fai_linop.security.base import SecurityModule, Step, install_plan, resolvable, sys_path, wanted
+
+SYSCTL_FILE = "/etc/sysctl.d/99-linop-security.conf"
+# v2.5 setup.sh:1670-1691 (SEC-009), same keys and values
+KERNEL_KEYS = (
+    ("kernel.dmesg_restrict", "1"),
+    ("kernel.kptr_restrict", "2"),
+    ("kernel.sysrq", "0"),
+    ("kernel.unprivileged_bpf_disabled", "1"),
+    ("fs.protected_fifos", "2"),
+    ("fs.protected_regular", "2"),
+)
+NETWORK_KEYS = (
+    ("net.ipv4.conf.all.log_martians", "1"),
+    ("net.ipv4.conf.all.send_redirects", "0"),
+    ("net.ipv4.conf.default.accept_redirects", "0"),
+    ("net.ipv4.conf.default.accept_source_route", "0"),
+    ("net.ipv6.conf.all.accept_redirects", "0"),
+)
+SYSCTL_KEYS = KERNEL_KEYS + NETWORK_KEYS
+FIRECFG_DIR = "/usr/local/bin"
+
+
+def sysctl_content(keys: list[tuple[str, str]]) -> str:
+    names = {k for k, _ in keys}
+    lines = ["# FAI_LinOP security hardening (SEC-009). Managed by linop; rollback removes this file.", "",
+             "# Kernel"]
+    lines += [f"{k} = {v}" for k, v in KERNEL_KEYS if k in names]
+    lines += ["", "# Network"]
+    lines += [f"{k} = {v}" for k, v in NETWORK_KEYS if k in names]
+    return "\n".join(lines) + "\n"
+
+
+def live_values(ctx: Context) -> dict[str, str | None]:
+    """Current kernel values (read-only, also in dry run); None = the key does not exist on this kernel."""
+    out: dict[str, str | None] = {}
+    for key, _ in SYSCTL_KEYS:
+        res = ctx.runner.run(["sysctl", "-n", key], mutating=False)
+        out[key] = " ".join(res.stdout.split()) if res.ok else None
+    return out
+
+
+def firecfg_applied(ctx: Context) -> bool:
+    folder = sys_path(ctx, FIRECFG_DIR)
+    if not folder.is_dir():
+        return False
+    for entry in folder.iterdir():
+        if entry.is_symlink() and os.path.basename(os.readlink(entry)) == "firejail":
+            return True
+    return False
+
+
+class HardeningModule(SecurityModule):
+    id = "security.hardening"
+    title = "System hardening"
+    order = 620
+    features = ("SEC-006", "SEC-008", "SEC-009")
+
+    def questions(self, ctx: Context) -> list[Question]:
+        return [
+            Question("update", "Upgrade all packages before hardening (fixes known vulnerable versions)?",
+                     default=False),
+            Question("sysctl", "Apply kernel / network sysctl hardening (99-linop-security.conf)?",
+                     default=wanted(ctx, "sysctl")),
+            Question("firejail", "Sandbox supported apps with Firejail (firecfg; changes how apps start)?",
+                     default=wanted(ctx, "firejail")),
+        ]
+
+    def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
+        return unsupported_family(ctx)
+
+    def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
+        plan = Plan(self.id)
+        if answers.get("update"):
+            upgrade = package_manager(ctx).plan_upgrade(module_id=self.id)
+            plan.actions += upgrade.actions
+            plan.notes.append("system upgrade first: its result is reported as is (no 'vulnerabilities patched' claim)")
+        if answers.get("sysctl"):
+            self._sysctl(ctx, plan)
+        if answers.get("firejail"):
+            self._firejail(ctx, plan)
+        return plan
+
+    # ------------------------------------------------------------- sysctl
+    def _sysctl(self, ctx: Context, plan: Plan) -> None:
+        live = live_values(ctx)
+        missing = [k for k, v in live.items() if v is None]
+        keys = [(k, v) for k, v in SYSCTL_KEYS if live.get(k) is not None]
+        if missing:
+            plan.notes.append(f"sysctl: not on this kernel, left out: {', '.join(missing)}")
+        if not keys:
+            plan.notes.append("sysctl: none of the hardening keys exist on this kernel — nothing to do")
+            return
+        path = sys_path(ctx, SYSCTL_FILE)
+        content = sysctl_content(keys)
+        current = path.read_text(encoding="utf-8") if path.is_file() else None
+        if current != content:
+            plan.actions.append(Step(
+                "sysctl.file", f"Write {SYSCTL_FILE} ({len(keys)} keys)", kind="file", path=str(path),
+                content=content, mode="0644", diff=unified_diff(current, content, SYSCTL_FILE) if current else None,
+                details=[f"{k} = {v}" for k, v in keys]))
+        changed = [(k, v) for k, v in keys if live[k] != v]
+        if changed or current != content:
+            plan.actions.append(Step(
+                "sysctl.apply", "Load the sysctl settings (sysctl --system)", argv=("sysctl", "--system"), sudo=True,
+                undo=tuple(("sysctl", "-w", f"{k}={live[k]}") for k, _ in changed),
+                details=[f"{k}: {live[k]} -> {v}" for k, v in changed]))
+
+    # ----------------------------------------------------------- firejail
+    def _firejail(self, ctx: Context, plan: Plan) -> None:
+        if firecfg_applied(ctx):
+            plan.notes.append(f"firejail: firecfg symlinks already in {FIRECFG_DIR} — nothing to do")
+            return
+        if ctx.runner.which("firecfg") is None:
+            ok, reason = resolvable(ctx, "firejail")
+            if not ok:
+                plan.notes.append(f"firejail is not available here ({reason})")
+                return
+            sub = install_plan(ctx, self.id, ["firejail"])
+            plan.actions += sub.actions
+            plan.notes += sub.notes
+        plan.actions.append(Step(
+            "firejail.firecfg", "Run firecfg: start supported apps through firejail", argv=("firecfg",), sudo=True,
+            undo=(("firecfg", "--clean"),), details=[f"symlinks in {FIRECFG_DIR}; rollback: firecfg --clean"]))
+
+    # ------------------------------------------------------------- verify
+    def verify(self, ctx: Context, plan: Plan) -> list[Check]:
+        if ctx.dry_run:
+            return []
+        checks: list[Check] = []
+        if any(a.id == "sysctl.apply" for a in plan.actions):
+            live = live_values(ctx)
+            for key, value in SYSCTL_KEYS:
+                if live.get(key) is not None:
+                    checks.append(Check(f"sysctl:{key}", live[key] == value, f"{live[key]} (want {value})"))
+        return checks

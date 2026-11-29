@@ -20,6 +20,13 @@ from fai_linop.desktop.kde import KdeModule
 from fai_linop.desktop.xfce import XfceModule
 from fai_linop.display.monitors import MonitorsModule
 from fai_linop.fonts.manager import FontsModule
+from fai_linop.security.blackarch import BlackArchModule
+from fai_linop.security.firewall import FirewallModule
+from fai_linop.security.hardened import HardenedModule
+from fai_linop.security.hardening import HardeningModule
+from fai_linop.security.scan import ScanModule
+from fai_linop.security.ssh import SshModule
+from fai_linop.security.tools import ToolsModule
 from fai_linop.terminal import GnomeTerminalModule
 from fai_linop.terminal.alacritty import AlacrittyModule
 from fai_linop.terminal.bash import BashModule
@@ -99,6 +106,13 @@ MODULES: tuple[type[Module], ...] = (
     XfceModule,  # M6b desktop.xfce
     GenericDesktopModule,  # M6b desktop.generic
     AppsModule,  # M7 apps.install
+    BlackArchModule,  # M8a security.blackarch
+    ToolsModule,  # M8a security.tools
+    FirewallModule,  # M8a security.firewall
+    HardeningModule,  # M8a security.hardening
+    SshModule,  # M8a security.ssh
+    HardenedModule,  # M8a security.hardened
+    ScanModule,  # M8a security.scan
 )
 
 

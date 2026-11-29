@@ -40,6 +40,8 @@ from fai_linop.dotfiles import capture as dot_capture
 from fai_linop.dotfiles import deploy as dot_deploy
 from fai_linop.package.mapping import Catalog
 from fai_linop.require.resolver import FONT_CHAINS, Resolver, SystemProbe, dotfiles_for_profile, home_of, summary
+from fai_linop.security.dashboard import show_dashboard, show_summary
+from fai_linop.security.tools import load_categories
 from fai_linop.ui.menu import ConsoleUI, run_menu
 from fai_linop.ui.report import Reporter
 
@@ -206,6 +208,7 @@ def run_check(ctx: Context, registry: Registry) -> int:
     info: SystemInfo = ctx.facts["system"]
     reporter.compatibility(info, ctx.verbose)
     dependency_preview(ctx)
+    security_check(ctx)
     log.debug(f"Python: {platform.python_version()}")
     log.debug(f"User: {os.environ.get('USER', '?')} (uid {os.getuid()})")
     log.info(f"Profile: {ctx.profile.path} ({'found' if ctx.profile.exists else 'not created yet'})")
@@ -222,6 +225,14 @@ def run_check(ctx: Context, registry: Registry) -> int:
         else:
             log.success(f"{module.title}: available")
     return int(ExitCode.OK)
+
+
+def security_check(ctx: Context) -> None:
+    """SEC-020: read-only security state (no sudo, nothing changed); -v adds the tools dashboard (SEC-002)."""
+    show_summary(ctx)
+    info: SystemInfo = ctx.facts["system"]
+    if ctx.verbose and info.distribution.family is not None:
+        show_dashboard(ctx, load_categories())
 
 
 def dependency_preview(ctx: Context) -> None:

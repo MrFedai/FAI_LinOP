@@ -29,6 +29,7 @@ from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package import PackageManager
 from fai_linop.package.base import INSTALL_TIMEOUT, PackageProvider, human_size, run_actions
+from fai_linop.security.blackarch import cyber_skipped
 from fai_linop.ui.progress import track
 
 MODULE_ID = "apps.install"
@@ -130,6 +131,7 @@ class AppsModule(Module):
         catalog = AppCatalog.load()
         pm = package_manager(ctx)
         sel = self.selection(ctx, answers, catalog)
+        skipped = self._skip_cyber(ctx, pm, sel, catalog)
         custom = read_custom_list(ctx.profile.setting("packages", "custom_file"), catalog.packages,
                                   base_dir=ctx.profile.path.parent)
         queue = sorted(set(sel.queue(catalog)) | set(custom.ids))  # APP-018: duplicates removed, sorted
@@ -150,6 +152,9 @@ class AppsModule(Module):
             f"{len(sel.apps)} app(s) selected (presets: {', '.join(groups)}; {len(singles)} single), "
             f"{len(queue) + len(custom.names)} package(s) in the queue, "
             f"{len(installed) + len(installed_flat)} already installed (skipped)")
+        if skipped:
+            plan.notes.append(f"cyber preset skipped: BlackArch full is selected and carries these tools (APP-004): "
+                              f"{', '.join(skipped)}")
         plan.notes += custom.notes + pkg.notes
         if pkg.aur_review:
             plan.notes.append(f"AUR: review the PKGBUILD of {', '.join(pkg.aur_review)} before it is built")
@@ -164,6 +169,15 @@ class AppsModule(Module):
         plan.actions += services
         plan.notes += notes
         return plan
+
+    @staticmethod
+    def _skip_cyber(ctx: Context, pm: PackageManager, sel: Selection, catalog: AppCatalog) -> list[str]:
+        """APP-004 (package review #11): with BlackArch full on Arch, the cyber preset's apps are left to BlackArch."""
+        if pm.family != "arch" or not cyber_skipped(ctx.profile):
+            return []
+        cyber = [a for a in catalog.preset("cyber") if a in sel.apps]
+        sel.apps.difference_update(cyber)
+        return cyber
 
     @staticmethod
     def _sizes(plan: Plan, providers: dict[str, PackageProvider]) -> list[str]:

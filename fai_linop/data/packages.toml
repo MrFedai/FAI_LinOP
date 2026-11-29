@@ -1028,6 +1028,90 @@ debian = "usbguard"
 ubuntu = "usbguard"
 fedora = "usbguard"
 
+[pkg.firewalld]
+groups = ["security"]
+description = "Zone-based firewall (Fedora default)"
+arch = "firewalld"
+debian = "firewalld"
+ubuntu = "firewalld"
+fedora = "firewalld"
+
+# Security tool categories (M8a, SEC-019; the lists live in data/apps.toml [security_tools]). Tools of the D28
+# cyber group keep their entries above; these are the extra ones. NOT VERIFIED like the rest of the table: the
+# runtime availability check reports a name the repositories do not offer, nothing is guessed.
+
+[pkg.tcpdump]
+groups = ["security"]
+description = "Command-line packet capture"
+arch = "tcpdump"
+debian = "tcpdump"
+ubuntu = "tcpdump"
+fedora = "tcpdump"
+
+[pkg.whois]
+groups = ["security"]
+description = "Domain / IP registration lookup"
+arch = "whois"
+debian = "whois"
+ubuntu = "whois"
+fedora = "whois"
+
+[pkg.dnsutils]
+groups = ["security"]
+description = "DNS lookup tools (dig, host)"
+arch = "bind"
+debian = "bind9-dnsutils"
+ubuntu = "bind9-dnsutils"
+fedora = "bind-utils"
+
+[pkg.theharvester]
+groups = ["security"]
+description = "E-mail / subdomain / host OSINT gathering"
+arch = { unavailable = "not in the official repositories (BlackArch provides it, security.blackarch)" }
+debian = "theharvester"
+ubuntu = "theharvester"
+fedora = { unavailable = "not packaged in Fedora" }
+
+[pkg.sleuthkit]
+groups = ["security"]
+description = "Disk image forensics (The Sleuth Kit)"
+arch = "sleuthkit"
+debian = "sleuthkit"
+ubuntu = "sleuthkit"
+fedora = "sleuthkit"
+
+[pkg.binwalk]
+groups = ["security"]
+description = "Firmware analysis and extraction"
+arch = "binwalk"
+debian = "binwalk"
+ubuntu = "binwalk"
+fedora = "binwalk"
+
+[pkg.testdisk]
+groups = ["security"]
+description = "Partition recovery and file carving (testdisk, photorec)"
+arch = "testdisk"
+debian = "testdisk"
+ubuntu = "testdisk"
+fedora = "testdisk"
+
+[pkg.gdb]
+groups = ["security"]
+description = "GNU debugger"
+arch = "gdb"
+debian = "gdb"
+ubuntu = "gdb"
+fedora = "gdb"
+
+[pkg.kismet]
+groups = ["security"]
+description = "Wireless network detector and sniffer"
+arch = "kismet"
+debian = { unavailable = "not verified in the Debian repositories (upstream repository only)" }
+ubuntu = { unavailable = "not verified in the Ubuntu repositories (upstream repository only)" }
+fedora = { unavailable = "not packaged in Fedora" }
+
 # ----------------------------------------------------------------------- terminal + shell (M5)
 
 [pkg.terminator]
