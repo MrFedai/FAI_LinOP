@@ -27,7 +27,7 @@ N, F, B, U = "native", "flatpak", "fallback", "unsupported"
 ALL_NATIVE = (N, N, N, N)
 ALL_FALLBACK = (B, B, B, B)
 ALL_UNSUPPORTED = (U, U, U, U)
-ARCH_FEDORA = (N, U, U, N)  # packaged on Arch and Fedora, nowhere else and no substitute
+ARCH_ONLY = (N, U, U, U)  # packaged on Arch only: Fedora's Hyprland is COPR-only (CI run 46255446750), no substitute
 
 # columns: arch, debian, ubuntu, fedora
 EXPECTED = {
@@ -54,17 +54,17 @@ EXPECTED = {
     "hyprland.app.wpctl": ALL_UNSUPPORTED,  # wireplumber not mapped: reported
     "hyprland.app.brightnessctl": ALL_NATIVE,
     "hyprland.app.playerctl": ALL_UNSUPPORTED,  # not mapped: reported
-    "hyprland.app.hyprlock": ARCH_FEDORA,
+    "hyprland.app.hyprlock": ARCH_ONLY,
     "hyprland.path.ax-shell": ALL_UNSUPPORTED,  # D24: installer deferred
-    "hyprlock.app.hyprlock": ARCH_FEDORA,
+    "hyprlock.app.hyprlock": ARCH_ONLY,
     "hyprlock.path.ax-shell-colors": ALL_FALLBACK,  # D18 #3 linop-colors.conf
     "hyprlock.font.iosevka-nerd": ALL_FALLBACK,
     "hyprlock.path.current-wall": ALL_FALLBACK,
     "hyprlock.path.face-icon": ALL_FALLBACK,
-    "hypridle.app.hypridle": ARCH_FEDORA,
-    "hypridle.app.hyprlock": ARCH_FEDORA,
+    "hypridle.app.hypridle": ARCH_ONLY,
+    "hypridle.app.hyprlock": ARCH_ONLY,
     "hypridle.app.brightnessctl": ALL_NATIVE,
-    "hypridle.app.hyprctl": ARCH_FEDORA,
+    "hypridle.app.hyprctl": ARCH_ONLY,
     "hypridle.app.loginctl": ALL_NATIVE,
     "hypridle.app.systemctl": ALL_NATIVE,
     "kitty.font.jetbrains-nerd": (N, B, B, B),  # ttf-jetbrains-mono-nerd on Arch only

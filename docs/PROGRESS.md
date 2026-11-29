@@ -1556,7 +1556,7 @@ checks the 13 rows, their `UNIT TESTED (M10)` and NOT TESTED notes, SYS-033, tha
 | Files created or modified | see "Files" below |
 | Tests executed | devops `unit` job on every test file (four runs, golden included), devops `lint` job |
 | Test results | 1517 passed, 1 skipped (PyYAML not in the dev environment; the CI lint job parses the workflow), 0 failed; lint green |
-| CI run | pending — filled by orchestrator (the container results exist only after a push) |
+| CI run | 46255446750 (commit 0f2dd73): lint success; unit 3.11/3.12/3.13 failure (one host-dependent `--check` test, fixed in f991dc0); container arch SUCCESS (every stage); container debian-13 / ubuntu-24.04 / ubuntu-26.04 / fedora: bootstrap, check, plan, REAL apply, second apply = no change, rollback, reset dry run all green, `verify_catalog` FAILED (INTEGRATION TESTED, container). Mapping fixed in `fix(m11): katalog bulguları ve uyumluluk matrisi`; NOT yet re-verified by a CI run |
 | Features carried forward | none |
 | Known issues | container jobs never ran yet (no push from the worktree); `ubuntu:26.04` image availability unknown |
 | Next milestone | M12 — Stable release docs |
@@ -1625,12 +1625,23 @@ No product code under `fai_linop/` changed (no bug exposed at unit level); `conf
 - Closing: `lint` `20261129-140204-fd2e-lint` → exit 0; every test file in four runs: `20261129-140208-9920-unit` →
   `562 passed`, `20261129-140210-35d0-unit` → `311 passed, 1 skipped`, `20261129-140213-bcd9-unit` → `339 passed`,
   `20261129-140215-25a5-unit` → `305 passed` (1517 passed, 1 skipped, 0 failed).
-- CI run: pending — filled by orchestrator.
+- CI run: 46255446750 — see the table above. Catalog findings (`verify_catalog`, evidence "missing in <image> container,
+  CI run 46255446750") and the fix in `fai_linop/data/packages.toml`:
+  - debian-13: `nikto`, `radare2`, `theharvester`, `software-properties-common` → `unavailable` (reason in the row);
+    `lutris` → Flatpak `net.lutris.Lutris` (D22); `polkit-gnome` (was `policykit-1-gnome`) → `unavailable`, no verified
+    replacement name.
+  - fedora: `sqlmap`, `nikto`, `clamav-freshclam` (was `clamav-update`), `polkit-gnome` → `unavailable`; `hyprland`,
+    `hypridle`, `hyprlock`, `xdg-desktop-portal-hyprland` → `unavailable` (only in COPR, a third-party repository that is
+    never added automatically; Hyprland stays optional, D12 / D24).
+  - ubuntu-24.04 and ubuntu-26.04: `theharvester` → `unavailable`.
+  - No name was guessed: where no replacement is verified the row says `unavailable`. Tests updated to match
+    (`test_require_resolver.py`: Hyprland programs are Arch-only; `test_gaming_setup.py`: Lutris is a Flatpak on Debian).
+  - The fix is NOT re-verified: the next CI run must show `verify_catalog` green.
 
 ### What is NOT tested
 
-- The container jobs themselves: NOT RUN from this worktree (no push). Every container cell says `pending CI run`; the
-  orchestrator fills the run number and the real outcome. The workflow YAML is parsed only in the CI lint job (no PyYAML in
+- The fixed mapping against the real repositories (next CI run). GPU, monitors, desktops, gaming, services: NOT TESTED
+  (a container cannot show them). The workflow YAML is parsed only in the CI lint job (no PyYAML in
   the dev environment; the unit test checks it as text and skips the structural check).
 - Containers will never show GPU, monitors, desktop sessions, gaming, firewall / sysctl / sshd / USBGuard, resume after a
   real interruption or snapshot tools (rule 3). VM and NATIVE: NOT TESTED; the NATIVE checklist is for the owner (D20).

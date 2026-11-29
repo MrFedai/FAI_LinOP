@@ -57,7 +57,8 @@ def test_steam_and_heroic_fall_back_to_flathub_outside_arch(make_ctx, tmp_path, 
     plan = module.plan(ctx, {"items": ["steam", "heroic", "lutris", "wine", "gamemode", "mangohud"]})
     got = tokens(plan)
     assert {"com.valvesoftware.Steam", "com.heroicgameslauncher.hgl"} <= got  # D22, labelled Flatpak
-    assert {"lutris", "wine", "gamemode", "mangohud"} <= got
+    lutris = "net.lutris.Lutris" if distro == "debian" else "lutris"  # debian-13 has no lutris (CI run 46255446750)
+    assert {lutris, "wine", "gamemode", "mangohud"} <= got
     assert not {"steam", "lib32-gamemode", "lib32-mangohud", "heroic-games-launcher-bin"} & got
     assert "32-bit variants (lib32-gamemode, lib32-mangohud)" in notes(plan)
     assert "no 'gamemode' group on this system: membership not needed" in notes(plan)

@@ -402,15 +402,15 @@ description = "SQL injection tool"
 arch = "sqlmap"
 debian = "sqlmap"
 ubuntu = "sqlmap"
-fedora = "sqlmap"
+fedora = { unavailable = "missing in fedora container, CI run 46255446750" }
 
 [pkg.nikto]
 groups = ["cyber"]
 description = "Web server scanner"
 arch = "nikto"
-debian = "nikto"
+debian = { unavailable = "missing in debian-13 container, CI run 46255446750 (removed from Debian)" }
 ubuntu = "nikto"
-fedora = "nikto"
+fedora = { unavailable = "missing in fedora container, CI run 46255446750" }
 
 [pkg.hydra]
 groups = ["cyber"]
@@ -449,7 +449,7 @@ fedora = { flatpak = "org.ghidra_sre.Ghidra" }
 groups = ["cyber"]
 description = "Reverse engineering framework"
 arch = "radare2"
-debian = "radare2"
+debian = { unavailable = "missing in debian-13 container, CI run 46255446750" }
 ubuntu = "radare2"
 fedora = "radare2"
 
@@ -744,7 +744,7 @@ fedora = { unavailable = "Arch tooling" }
 groups = ["tooling"]
 description = "add-apt-repository (needed for PPAs)"
 arch = { unavailable = "Ubuntu tooling" }
-debian = "software-properties-common"
+debian = { unavailable = "missing in debian-13 container, CI run 46255446750 (Ubuntu tooling; PPAs are Ubuntu-only)" }
 ubuntu = "software-properties-common"
 fedora = { unavailable = "Ubuntu tooling" }
 
@@ -813,7 +813,7 @@ description = "Lutris game launcher"
 optional = true
 flatpak = "net.lutris.Lutris"
 arch = "lutris"
-debian = "lutris"
+debian = { flatpak = "net.lutris.Lutris" }
 ubuntu = "lutris"
 fedora = "lutris"
 
@@ -1044,7 +1044,7 @@ description = "ClamAV signature updater"
 arch = { repo = "clamav", note = "freshclam ships in the clamav package" }
 debian = "clamav-freshclam"
 ubuntu = "clamav-freshclam"
-fedora = "clamav-update"
+fedora = { unavailable = "clamav-update missing in fedora container, CI run 46255446750; no verified replacement" }
 
 [pkg.firejail]
 groups = ["security"]
@@ -1151,8 +1151,8 @@ fedora = "bind-utils"
 groups = ["security"]
 description = "E-mail / subdomain / host OSINT gathering"
 arch = { unavailable = "not in the official repositories (BlackArch provides it, security.blackarch)" }
-debian = "theharvester"
-ubuntu = "theharvester"
+debian = { unavailable = "missing in debian-13 container, CI run 46255446750" }
+ubuntu = { unavailable = "missing in ubuntu-24.04 and ubuntu-26.04 containers, CI run 46255446750" }
 fedora = { unavailable = "not packaged in Fedora" }
 
 [pkg.sleuthkit]
@@ -1313,7 +1313,7 @@ description = "Hyprland compositor"
 arch = "hyprland"
 debian = { unavailable = "Debian status not verified; Hyprland is optional (D12)" }
 ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 check); newer releases not verified" }
-fedora = "hyprland"
+fedora = { unavailable = "missing in fedora container, CI run 46255446750; only in COPR there (third-party, never added automatically); Hyprland stays optional (D12, D24)" }
 
 [pkg.hypridle]
 groups = ["hyprland"]
@@ -1321,7 +1321,7 @@ description = "Hyprland idle daemon"
 arch = "hypridle"
 debian = { unavailable = "Debian status not verified" }
 ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 check)" }
-fedora = "hypridle"
+fedora = { unavailable = "missing in fedora container, CI run 46255446750; only in COPR there (third-party, never added automatically)" }
 
 [pkg.hyprlock]
 groups = ["hyprland"]
@@ -1329,7 +1329,7 @@ description = "Hyprland locker"
 arch = "hyprlock"
 debian = { unavailable = "Debian status not verified" }
 ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 check)" }
-fedora = "hyprlock"
+fedora = { unavailable = "missing in fedora container, CI run 46255446750; only in COPR there (third-party, never added automatically)" }
 
 [pkg.xdg-desktop-portal-hyprland]
 groups = ["hyprland"]
@@ -1337,7 +1337,7 @@ description = "Hyprland portal"
 arch = "xdg-desktop-portal-hyprland"
 debian = { unavailable = "Debian status not verified" }
 ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 check)" }
-fedora = "xdg-desktop-portal-hyprland"
+fedora = { unavailable = "missing in fedora container, CI run 46255446750; only in COPR there (third-party, never added automatically)" }
 
 [pkg.waybar]
 groups = ["hyprland"]
@@ -1375,9 +1375,9 @@ fedora = "network-manager-applet"
 groups = ["hyprland"]
 description = "Polkit authentication agent"
 arch = "polkit-gnome"
-debian = "policykit-1-gnome"
+debian = { unavailable = "policykit-1-gnome missing in debian-13 container, CI run 46255446750; no verified replacement" }
 ubuntu = "policykit-1-gnome"
-fedora = "polkit-gnome"
+fedora = { unavailable = "polkit-gnome missing in fedora container, CI run 46255446750; no verified replacement" }
 
 [pkg.nautilus]
 groups = ["hyprland"]
