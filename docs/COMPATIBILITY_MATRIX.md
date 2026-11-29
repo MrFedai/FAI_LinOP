@@ -1,6 +1,6 @@
 # Compatibility matrix — FAI_LinOP v4.0.0
 
-**State at M4 (2026-11-29): the core foundation, system detection (M2), the package abstraction (M3) and the profile schema, D35 resolver and dotfile manager (M4) are UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
+**State at M5 (2026-11-29): the core foundation, system detection (M2), the package abstraction (M3), the profile schema, D35 resolver and dotfile manager (M4) and the terminal, shell and font modules (M5) are UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
 are distribution-independent and change nothing on the machine, so every per-distribution cell is still NOT TESTED until the
 M11 container runs.**
 Cells change only with evidence from a run (command + output in `docs/PROGRESS.md`), labelled with the highest level actually
@@ -69,6 +69,12 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 | Profile schema (unknown key / wrong type / invalid value with path + expectation), template ↔ schema, owner profile (D26), tomlkit round trip | CFG-005, CFG-006, SYS-023 | UNIT TESTED (M4) | tests/unit/test_profile_schema.py |
 | D35 resolver: 4 distro columns × 38 requirements (native / Flatpak / fallback / unsupported), missing mappings reported, read-only presence probe, `linop check` preview | CFG-007…CFG-011, DSK-002 (resolution only), SYS-019 (partial) | UNIT TESTED (M4) — the resolution is data-driven; no real distro was probed | tests/unit/test_require_resolver.py |
 | Dotfile manager (deploy / diff / capture, backup + journal before overwrite, dry run, idempotency) + D18 golden files + `configs/` sha256 lock | CFG-001…CFG-004, CFG-012, CFG-013 | UNIT TESTED (M4) — files written only under `tmp_path`; no real home, no dconf | tests/unit/test_dotfiles.py, tests/golden/test_golden.py |
+| Terminator: package + configs/terminator/config byte-identical (diff, backup, symlink kept, idempotent), D35 dependency lines | TRM-001…TRM-007 | UNIT TESTED (M5) | tests/unit/test_terminal.py, tests/golden/test_golden.py |
+| Kitty (kitty.conf only when absent, include block; theme pin pending), Alacritty (pinned alacritty-theme + tomlkit import), GNOME Terminal | TRM-007…TRM-010 (TRM-008 partial) | UNIT TESTED (M5) | tests/unit/test_terminal.py |
+| Zsh + Oh-My-Zsh: pinned `git fetch` (no `curl \| sh`, ONE-WAY), plugins gated by their command, themes, managed `~/.zshrc` block (outside bytes kept, backup, idempotent, rollback), chsh only when needed | TRM-011…TRM-016 (TRM-016 partial) | UNIT TESTED (M5) | tests/unit/test_zsh.py |
+| Fish / Bash Starship blocks, Starship package (Fedora COPR only with consent, Debian / Ubuntu reported), presets (user edits kept) | TRM-017…TRM-019 | UNIT TESTED (M5) | tests/unit/test_terminal.py |
+| Font manager (fc-list / fc-match / fc-cache, Turkish + Unicode glyph check, Nerd Font only on demand), `50-linop-fallback.conf` (XML, alias + accept, managed file) | CFG-016 (font side), TRM-020…TRM-022 | UNIT TESTED (M5) | tests/unit/test_fonts.py |
+| Every M5 module: lifecycle, dry run writes / executes nothing, unknown distro blocked, no `desktop/*` import (D12), menu wiring | TRM-*, CFG-016, SYS-016 (M5 questions) | UNIT TESTED (M5) | tests/unit/test_terminal.py, test_module_registry.py |
 | `setup.sh` run, CI on GitHub | SYS-026, SYS-027 | NOT TESTED (syntax / content checks only) | lint job (`bash -n`), tests/unit/test_architecture.py |
 
 ## Desktop and hardware (VM / native only)

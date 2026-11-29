@@ -88,6 +88,31 @@ def test_m4_rows_are_done_or_reasoned_partial(rows):
             assert row["status"] in DONE, f"{row['id']} is {row['status']}"
 
 
+M5_IDS = ("CFG-016 TRM-001 TRM-002 TRM-003 TRM-004 TRM-005 TRM-006 TRM-007 TRM-008 TRM-009 TRM-010 TRM-011 "
+          "TRM-012 TRM-013 TRM-014 TRM-015 TRM-016 TRM-017 TRM-018 TRM-019 TRM-020 TRM-021 TRM-022").split()
+
+
+def test_m5_rows_are_done_or_reasoned_partial(rows):
+    m5 = F.milestone_rows(rows, "M5")
+    assert sorted(r["id"] for r in m5) == sorted(M5_IDS)
+    for row in m5:
+        text = row.get("notes", "") + row.get("reason", "")
+        assert "UNIT TESTED (M5)" in text, row["id"]
+        if row["status"] == "Partially Supported":
+            assert row.get("reason"), row["id"]
+        else:
+            assert row["status"] in DONE, f"{row['id']} is {row['status']}"
+
+
+def test_m5_modules_implement_their_rows(rows):
+    """Every M5 row (except the GNOME dconf half of CFG-016, M6a) is claimed by a registered module."""
+    from fai_linop.core.registry import default_registry
+
+    claimed = {fid for m in default_registry().modules() for fid in m.features}
+    assert set(M5_IDS) <= claimed
+    assert claimed <= {r["id"] for r in rows}
+
+
 def test_registry_markdown_is_generated_and_in_sync(rows):
     current = F.REGISTRY_MD.read_text(encoding="utf-8")
     assert current == F.render_registry(rows), "run: python3 -m fai_linop.core.features"
