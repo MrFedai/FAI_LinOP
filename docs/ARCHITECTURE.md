@@ -1,0 +1,270 @@
+# FAI_LinOP v4.0.0 — Architecture
+
+Status: M0 design (no code yet). Fixes the "Target tree" of `CLAUDE.md` and the contracts every milestone builds on.
+Decisions referenced: D1, D4–D13, D15, D18–D36. Registry ids in brackets (`fai_linop/data/features.toml`).
+
+## 1. Principles
+
+1. **One axis:** `fai_linop/<domain>/<provider>.py`. No `platforms/`, `interfaces/`, `services/`, `utils/` trees (D34d).
+2. **Protect the owner's configuration first** (priority 1): dotfiles are deployed byte-identical except D18; never overwritten
+   without diff + journaled backup (D8, D10).
+3. **Every system call goes through `CommandRunner`** [SYS-020]; no `subprocess` elsewhere; argv lists only, never shell strings.
+4. **Plan before apply.** Every module produces a plan (data) first; dry run prints it; apply executes it; verify checks it.
+5. **Explicit registration**, no import-time discovery magic and no `if distro == …` chains: providers declare what they support.
+6. **Abstraction only where there is real variation** (package managers, desktops, display back-ends). Trivial code stays functions.
+7. **Linux only** (D31); runs as the normal user, elevates single commands (D15); English UI / logs / docs (D21).
+
+## 2. Repository tree (final for v4.0.0)
+
+```text
+FAI_LinOP/
+├── main.py                    thin: `python3 main.py [--dry-run|--check]` → fai_linop.cli.main (D34c)
+├── setup.sh                   thin bootstrap: install uv, sync env, exec `linop` (D1, D5) — no business logic
+├── pyproject.toml, uv.lock    entry point `linop` = fai_linop.cli:main; deps: rich, tomlkit (D21); Python >= 3.11 (tomllib)
+├── configs/                   owner dotfiles in native formats (D8) — byte-identical, never converted
+├── legacy/v2.5/               ArCoN v2.5 copy (reference, never executed)
+├── profiles/mrfedai.toml      owner profile (D26)
+├── tests/
+│   ├── unit/                  FakeRunner + tmp_path only; never touch the real system
+│   ├── golden/                D18 golden files (byte comparison)
+│   └── integration/           container runs (M11)
+├── docs/
+└── fai_linop/
+    ├── cli.py                 argparse: menu (default), apply, plan, check, dotfiles {deploy,capture,diff}, rollback, resume, reset
+    ├── ui/                    menu.py · checklist.py · report.py · progress.py   (rich; works over SSH; no TUI — D21, D34b)
+    ├── core/
+    │   ├── runner.py          CommandRunner, RealRunner, FakeRunner, Result
+    │   ├── module.py          Module base class, Plan, Action, ModuleResult
+    │   ├── registry.py        explicit module + provider registry, execution order
+    │   ├── flow.py            staged flow (D30) and batch flow (`apply`)
+    │   ├── profile.py         load (tomllib) / save (tomlkit) / validate
+    │   ├── journal.py         JSON-lines journal (D6)
+    │   ├── backup.py          per-file backup (first copy never overwritten)
+    │   ├── state.py           paths (D29), run id, lock file
+    │   ├── features.py        features.toml loader, FEATURE_REGISTRY.md generator, no-drop check (D36)
+    │   ├── preflight.py       disk, network, sudo, speed, live system, root refusal
+    │   ├── log.py             log file + console verbosity (D30: short by default, -v for tables)
+    │   └── errors.py          exception hierarchy + exit codes
+    ├── detect/                distro.py · session.py · hardware.py · gpu.py · monitor.py (EDID) · virt.py
+    ├── package/               base.py · pacman.py · aur.py · apt.py · dnf.py · flatpak.py · mapping.py · repos.py
+    ├── require/               resolver.py (D35)
+    ├── dotfiles/              deploy.py · capture.py · diff.py · substitute.py (D18 rules)
+    ├── fonts/                 manager.py · fallback.py (D34e)
+    ├── terminal/              terminator.py · kitty.py · alacritty.py · zsh.py · fish.py · bash.py · starship.py
+    ├── desktop/               base.py · gnome.py · hyprland.py · kde.py · xfce.py · generic.py · shortcuts.py · theme.py
+    ├── display/               select.py (D13) · mutter.py · hyprland.py · kscreen.py · xrandr.py
+    ├── apps/                  catalog.py · install.py · services.py
+    ├── security/              tools.py · scan.py · firewall.py · hardening.py · ssh.py · hardened.py · blackarch.py
+    ├── gaming/                gaming.py · drivers.py
+    ├── optimize/              steps.py · cleanup.py
+    ├── debloat/               review.py · gnome.py · protected.py
+    ├── recovery/              snapshot.py · rollback.py · resume.py · reset.py (D19)
+    └── data/                  features.toml · packages.toml · apps.toml · requirements.toml · fonts.toml ·
+                               optimizations.toml · profile.template.toml          (all TOML — D9, D34a)
+```
+
+A file is added only when its milestone needs it; the tree is the target, not a scaffold of empty modules (no placeholders).
+
+### Dependency direction
+
+```text
+cli → ui → core.flow → modules (terminal, desktop, display, apps, security, gaming, optimize, debloat, recovery)
+modules → package, dotfiles, fonts, require, detect → core (runner, journal, backup, profile, log)
+```
+`core` imports nothing above it. Gaming, terminal, shell and security modules never import `desktop/*` (D12, D34g); they may read
+`detect.session` facts.
+
+## 3. Core contracts
+
+### 3.1 CommandRunner [SYS-020]
+
+```text
+Result(argv, returncode, stdout, stderr, duration, dry_run: bool)
+
+CommandRunner
+  run(argv, *, sudo=False, check=False, timeout=None, input=None, env=None, cwd=None, mutating=True) -> Result
+  which(name) -> path | None
+```
+- `argv` is a list; no `shell=True`. `sudo=True` prefixes `sudo` (never stores a password).
+- `mutating=True` + dry run → nothing executes, the call is recorded and returned as `Result(dry_run=True)`;
+  read-only probes (`mutating=False`) still run in dry run so the plan is accurate.
+- Every call is logged (argv, rc, duration); configured secrets are masked. Default timeout per call; long calls stream progress.
+- `FakeRunner` (tests): scripted responses by argv pattern + a record of calls; unit tests assert on that record.
+- File writes go through `core.backup` / `dotfiles.deploy`, not through ad-hoc `open()` in modules, so they are journaled too.
+
+### 3.2 Module lifecycle [SYS-024]
+
+```text
+class Module:
+    id: str                 # e.g. "terminal.zsh"
+    title: str
+    features: list[str]     # registry ids it implements (checked by the registry test)
+    reversible: bool        # False for one-way actions (D16) — shown in the summary
+    order: int              # execution order in the staged flow
+
+    detect(ctx) -> Facts            # read-only: what exists now
+    validate(ctx, answers) -> list[Problem]   # can it run here? (distro, desktop, deps) — never raises for "unsupported"
+    questions(ctx, profile) -> list[Question] # D30: the module's own questions, defaults from the profile
+    plan(ctx, answers) -> Plan      # list of Actions; empty plan = nothing to do (idempotency)
+    apply(ctx, plan) -> ModuleResult   # executes Actions via runner/backup; journals each step
+    verify(ctx, plan) -> list[Check]   # confirms the result (e.g. dconf read-back, mode active, sshd -t)
+    rollback(ctx, journal_entries) -> ModuleResult   # undo what this module recorded; honest about what cannot be undone
+```
+
+`Action` = `{id, description (one line, D30), kind (command|file|package|service|dconf|…), reversible, needs_reboot, one_way}`.
+`ctx` carries `runner`, `detect` facts, `profile`, `journal`, `log`, `dry_run`, `verbose`.
+
+Rules: `plan()` never mutates; `apply()` re-checks and skips Actions already satisfied (idempotent re-runs, resume);
+`verify()` failures are reported, not hidden; `rollback()` never claims package removal it did not verify (D6).
+
+### 3.3 Registry [SYS-024]
+
+`core/registry.py` lists modules and providers explicitly (one import line each). Providers declare
+`supports(facts) -> bool` (e.g. `AptProvider` for `ID_LIKE` debian/ubuntu, D4). Selection = first provider that supports the
+facts; none → "unsupported" in the compatibility report (never a crash, D34j).
+
+## 4. Flows
+
+### 4.1 Staged flow — `linop` (D30) [SYS-015, SYS-016]
+
+```text
+linop
+ ├─ refuse root (D15) · Linux only (D31) · load profile · detect (read-only) · show system header (SYS-014)
+ ├─ main menu (numbered, brief §8): pick a module or "full run"
+ └─ for module in execution order:
+      1. "Configure <module>?"  (one yes/no; default from profile)
+      2. module.questions()      (only now — nothing is asked for a module before the previous one finished)
+      3. plan = module.plan()   → short summary (one line per action; -v: package names, full tables; diffs ALWAYS shown, D10)
+      4. one confirmation
+      5. first mutating module only: preflight (disk, network, sudo) + snapshot (D6, SYS-033)
+      6. apply → verify → journal → save answers to the profile (tomlkit, keeps comments)
+      7. next module
+ end: report from the journal (SYS-030) · reboot prompt only if an applied action needs it (SYS-031)
+```
+Mid-module prompts only when unavoidable: sudo password, AUR PKGBUILD review (D14 remnant).
+
+### 4.2 Batch flow — `linop apply` [SYS-017]
+
+Saved profile → all module plans → one combined summary → one confirmation (or `--yes`) → apply in order. Opt-in sections stay off
+unless the profile enables them (D23, D26).
+
+### 4.3 Dry run — `linop plan`, `python3 main.py --dry-run` [SYS-018]
+
+Same as batch up to the summary; `RealRunner` in dry-run mode; **no file is written** (profile, journal, state, backups included).
+
+### 4.4 Check — `python3 main.py --check` [SYS-019]
+
+Read-only compatibility report: detection, providers, per-module `validate()`, D35 dependency resolution preview, security state.
+
+## 5. Recovery model (D6) [REC-009…REC-013]
+
+| Piece | Where | Behaviour |
+|---|---|---|
+| Journal | `~/.local/state/linop/runs/<run-id>/journal.jsonl` | one JSON object per step: `{ts, module, action, kind, status, before, after, backup, reversible}`; always written (except dry run) |
+| File backup | `~/.local/state/linop/runs/<run-id>/backup/<abs path>` | before any write; first backup of a path in a run is never overwritten; root files copied via sudo; mode / owner preserved |
+| Snapshot | `recovery/snapshot.py` | Btrfs / Snapper / Timeshift when available, once before the first mutating module |
+| Rollback | `linop rollback [run-id]` | snapshot restore if one exists, else per-file restore + module `rollback()` in reverse order; package installs reported as "not rolled back" unless verified |
+| Resume | `linop resume` | replays the journal: completed actions skipped, the interrupted module re-planned (no line-number resume) |
+| Reset | `linop reset` (D19) | explicit path / package list in the plan, protected list, verified backup incl. `dconf dump /`, typed `CLEAN` |
+
+## 6. Dotfile pipeline (D8, D10, D11, D18) [CFG-001…CFG-004]
+
+```text
+configs/<file> ──read bytes──▶ substitute (only D18 rules for that file) ──▶ rendered bytes
+                                                                        │
+live file ──read──▶ diff(rendered, live) ──shown always──▶ confirm ──▶ backup(live) + journal ──▶ write ──▶ verify (read back)
+```
+- D18 rules live in `dotfiles/substitute.py` as a closed table: gno.conf `USER_PLACEHOLDER` + wallpaper keys;
+  hyprland.conf generated monitor block between the markers; hyprlock.conf Ax-Shell → `linop-colors.conf` source line.
+- Golden files in `tests/golden/` assert that rendered − repo = exactly those substitutions (acceptance test of D8).
+- `gno.conf` is applied with `dconf load /` in the user's D-Bus session after `dconf dump /` backup; the app-folders reset is scoped
+  to `/org/gnome/desktop/app-folders/` (as v2.5).
+- `capture` copies live → `configs/` after diff + one confirmation; never automatic (D11).
+
+## 7. Configuration dependency resolver (D35) [CFG-007…CFG-011]
+
+`data/requirements.toml` — per dotfile, a list of requirements:
+
+```toml
+[[requirement]]
+dotfile = "configs/terminator/config"
+kind = "font"            # font | gtk-theme | icon-theme | extension | app | path
+name = "Adwaita Mono"
+packages = "adwaita-fonts"   # logical id → data/packages.toml mapping (M3)
+fallback = "monospace"       # fonts: resolved through the D34e fontconfig chain
+```
+Resolution per requirement and distro: **native package → Flatpak (where it makes sense, D22) → fallback → "unsupported" report**.
+No external downloads for appearance dependencies in v4.0 (owner 2026-11-29). The summary always shows how each one was
+satisfied (installed / already present / Flatpak / fallback: X / unsupported). Missing mapping = reported, never guessed.
+
+## 8. Fonts (D34e) [TRM-020…TRM-022]
+
+`fonts/manager.py` detects installed families (`fc-list`), installs mapped packages, runs `fc-cache`, verifies with `fc-match`.
+`fonts/fallback.py` writes FAI_LinOP's own file `~/.config/fontconfig/conf.d/50-linop-fallback.conf`:
+
+```xml
+<alias binding="same">
+  <family>Adwaita Mono</family>          <!-- requested by a dotfile -->
+  <accept><family>JetBrains Mono</family><family>Noto Sans Mono</family><family>DejaVu Sans Mono</family></accept>
+</alias>
+```
+The requested font wins when installed; otherwise the profile's preference order (`fonts.monospace`, `fonts.sans`) applies.
+No dotfile is changed; no new D18 substitution. The file is journaled and removable by rollback.
+
+## 9. Packages (M3) [SYS-034…SYS-046]
+
+- `package/base.py`: `PackageProvider` — `refresh`, `install(names)`, `remove(names)`, `is_installed`, `exists`, `info` (sizes),
+  `search`, `upgrade`, `clean_cache(keep)`, `orphans()`, `impact(names)`.
+- Providers: `pacman`, `aur` (yay, optional paru; PKGBUILD review), `apt` (Debian + Ubuntu, one provider, D4), `dnf`, `flatpak`.
+- `data/packages.toml`: logical id → per distro `{source = "official"|"aur"|"flatpak"|"unavailable", name = …}`. M0 records
+  "mapping: M3" only; M3 fills and verifies it per distro (v3.0 catalog reusable after re-verification, D17).
+- `package/repos.py`: third-party repositories (AUR, PPA, COPR, BlackArch, Flathub, multilib) are separate Actions with explicit
+  intent and a backup of the file they change (rule 4).
+
+## 10. Desktop and display
+
+- `desktop/base.py`: `DesktopAdapter` — `apply_theme`, `apply_shortcuts(model)`, `apply_fonts`, `instructions()` (generic fallback).
+  GNOME and Hyprland deploy their native files (D8); KDE / XFCE generate from the portable shortcut model (D34f, D34g).
+- `desktop/shortcuts.py`: the model is extracted from gno.conf + hyprland.conf into the profile; a unit test checks the model
+  against both files; conflicts are detected and never overwritten without consent.
+- `display/select.py` (D13): monitors matched by EDID identity; mode = maximum supported, tie-break resolution first
+  (profile `display.prefer = "resolution"|"refresh"`); apply via `mutter.py` (D-Bus DisplayConfig; Mutter persists `monitors.xml`),
+  `hyprland.py` (generated block, D18 #2), `kscreen.py`, `xrandr.py`; verify active mode, fall back to the next best, report.
+  Layout (position, scale, primary) comes from the profile; rollback re-applies the captured previous layout.
+
+## 11. Profile (D9, D21, D26)
+
+`profiles/<name>.toml`, read with `tomllib`, rewritten with `tomlkit` (comments and order kept). Sections: `[modules]` (on/off),
+`[packages]` (groups, extra, custom_file), `[terminal]`, `[shell]`, `[fonts]`, `[desktop]`, `[display]` (layout, prefer),
+`[shortcuts]`, `[wallpaper]` (default none → solid black, `repo`), `[security]`, `[gaming]`, `[cleanup]`. No hardware assumptions:
+monitors are referenced by identity, not connector. `data/profile.template.toml` documents every key.
+
+## 12. Paths and names (D29)
+
+| What | Path |
+|---|---|
+| user config | `~/.config/linop/` |
+| state, journal, backups, logs | `~/.local/state/linop/` |
+| fontconfig fallback | `~/.config/fontconfig/conf.d/50-linop-fallback.conf` |
+| Hyprlock fallback colours | `~/.config/hypr/linop-colors.conf` |
+| sysctl drop-in | `/etc/sysctl.d/99-linop-security.conf` |
+| sshd drop-in | `/etc/ssh/sshd_config.d/10-linop.conf` |
+| environment variables | `LINOP_*` |
+
+## 13. Errors, exit codes, output
+
+Exceptions derive from `LinopError` (`errors.py`): `UnsupportedSystem`, `PreflightFailed`, `PlanError`, `ApplyError`,
+`UserAbort`. Exit codes: 0 ok · 1 failure · 2 usage · 3 partial (some actions failed) · 4 unsupported system · 130 aborted.
+A planning error is a failure (exit ≠ 0). Console output is short by default (one line per action); `-v` adds package names and
+tables; everything is also written to the log file (D30).
+
+## 14. Testing strategy (rule 3)
+
+| Level | What | Where |
+|---|---|---|
+| UNIT | every module with FakeRunner + `tmp_path`; golden D18 files; registry no-drop test; profile round-trip | `tests/unit`, `tests/golden` |
+| INTEGRATION | real runs in Arch / Debian 13 / Ubuntu 24.04 / 26.04 / Fedora containers (packages, files) | `tests/integration` (M11) |
+| VM | desktop sessions (GNOME, Hyprland, KDE, XFCE) | manual / scripted, labelled |
+| NATIVE | owner's Arch + NVIDIA machine: GPU, monitors, desktop, gaming (D20) | owner-run checklist |
+
+Containers never validate hardware, GPU, monitors, gaming or desktop behaviour. Labels in `COMPATIBILITY_MATRIX.md` only from runs.
