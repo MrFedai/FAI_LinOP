@@ -1,0 +1,451 @@
+"""Package provider interface (SYS-034…SYS-046, ARCHITECTURE §9).
+
+A provider wraps one package manager. It has three layers:
+
+- **command builders** (pure): ``refresh_argv``, ``install_argv``, ``remove_argv``, ``upgrade_argv``,
+  ``clean_cache_argv``. Plans are built from these, so a plan never runs anything.
+- **queries** (read-only, ``mutating=False``, run even in dry run so the plan is accurate): ``installed``,
+  ``available``, ``search``, ``info``, ``sizes``, ``dependency_impact``, ``orphans``.
+- **mutations** (``mutating=True``, one sudo per command, D15): ``refresh``, ``install``, ``remove``, ``upgrade``,
+  ``clean_cache``. They are idempotent: installed packages are not reinstalled, absent ones are not removed.
+
+Every command goes through the ``CommandRunner`` (dry run, logging, timeouts). Output is parsed with
+``LC_ALL=C`` so the parsers see the English labels. Package installs are never claimed to be rolled back (D6):
+install Actions are ``reversible=False``.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from abc import ABC, abstractmethod
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar
+
+from fai_linop.core.module import Action, ModuleResult
+from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
+
+if TYPE_CHECKING:
+    from fai_linop.core.module import Context
+    from fai_linop.core.runner import CommandRunner, Result
+
+C_ENV: Mapping[str, str] = {"LC_ALL": "C", "LANG": "C"}
+QUERY_TIMEOUT = 120.0
+INSTALL_TIMEOUT = 3600.0  # large package sets on slow mirrors
+
+FAMILIES = ("arch", "debian", "fedora")
+
+# --------------------------------------------------------------------- data
+
+
+@dataclass(frozen=True)
+class PackageInfo:
+    name: str
+    version: str = ""
+    description: str = ""
+    repository: str = ""
+    installed: bool = False
+    download_size: int | None = None  # bytes
+    installed_size: int | None = None  # bytes
+    depends: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    name: str
+    version: str = ""
+    description: str = ""
+    repository: str = ""
+    installed: bool = False
+
+
+@dataclass(frozen=True)
+class Impact:
+    """What removing ``requested`` would take with it (pacman -Rsp, apt-get -s remove, dnf --assumeno)."""
+
+    requested: tuple[str, ...]
+    removed: tuple[str, ...] = ()
+    freed_bytes: int | None = None
+    ok: bool = True
+    message: str = ""
+
+    @property
+    def extra(self) -> tuple[str, ...]:
+        """Packages removed on top of the requested ones (dependencies nothing else needs)."""
+        asked = set(self.requested)
+        return tuple(n for n in self.removed if n not in asked)
+
+
+# ---------------------------------------------------------------- parsing
+
+_UNITS = {
+    "b": 1, "byte": 1, "bytes": 1,
+    "k": 1024, "kib": 1024, "kb": 1000,
+    "m": 1024**2, "mib": 1024**2, "mb": 1000**2,
+    "g": 1024**3, "gib": 1024**3, "gb": 1000**3,
+    "t": 1024**4, "tib": 1024**4, "tb": 1000**4,
+}
+_SIZE_RE = re.compile(r"^\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*([A-Za-z]*)\s*$")
+
+
+def parse_size(text: str) -> int | None:
+    """``"7.82 MiB"`` / ``"3.2 M"`` (dnf4, binary) / ``"18.9 MB"`` (apt, flatpak: SI) / ``"512 B"`` → bytes.
+
+    Lower-case single letters (``k``) are dnf4's binary units; ``kB``/``MB`` are SI as apt and flatpak print them.
+    Unknown text → None (never a guess).
+    """
+    m = _SIZE_RE.match(text or "")
+    if not m:
+        return None
+    number = float(m.group(1).replace(",", ""))
+    unit = m.group(2)
+    factor = _UNITS.get(unit.lower()) if unit else 1
+    if factor is None:
+        return None
+    return int(round(number * factor))
+
+
+def human_size(n: int | None) -> str:
+    if n is None:
+        return "unknown size"
+    value = float(n)
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if abs(value) < 1024 or unit == "GiB":
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} GiB"  # pragma: no cover - loop always returns
+
+
+def parse_key_values(block: str, sep: str = ":", *, indented_keys: bool = False) -> dict[str, str]:
+    """``Key   : value`` blocks (pacman -Qi, dnf info, apt-cache show, flatpak remote-info).
+
+    Indented continuation lines (and dnf's ``      : more``) are appended to the previous key.
+    ``indented_keys=True`` (flatpak, which right-aligns its keys): an indented line is a new key when it has
+    ``sep`` and does not start with it.
+    """
+    data: dict[str, str] = {}
+    last = ""
+    for raw in block.splitlines():
+        if not raw.strip():
+            continue
+        stripped = raw.strip()
+        continuation = stripped.startswith(sep) or (sep not in stripped if indented_keys else True)
+        if raw[:1].isspace() and last and continuation:
+            extra = stripped[1:].strip() if stripped.startswith(sep) else stripped
+            data[last] = f"{data[last]} {extra}".strip()
+            continue
+        if sep not in raw:
+            continue
+        key, _, value = raw.partition(sep)
+        key = key.strip()
+        if not key:
+            continue
+        data[key] = value.strip()
+        last = key
+    return data
+
+
+def split_blocks(text: str) -> list[str]:
+    """Records separated by blank lines."""
+    return [b for b in re.split(r"\n\s*\n", text.strip()) if b.strip()]
+
+
+def none_list(value: str) -> tuple[str, ...]:
+    """pacman's ``Depends On : a  b>=1  c`` → ``("a", "b", "c")``; ``None`` → ``()``."""
+    if not value or value.strip() == "None":
+        return ()
+    return tuple(re.split(r"[<>=]", part, maxsplit=1)[0] for part in value.split() if part)
+
+
+# ------------------------------------------------------------- file actions
+
+
+def unified_diff(old: str, new: str, path: str) -> str:
+    return "".join(difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True),
+                                        fromfile=path, tofile=path))
+
+
+@dataclass
+class PathAction(Action):
+    """An Action on one file: ``kind="backup"`` copies it (BackupStore), ``kind="file"`` backs it up and then
+    writes ``content`` (root-owned files through ``sudo install``). ``diff`` is always shown (D10)."""
+
+    path: str = ""
+    content: str | None = None
+    mode: str = "0644"
+
+
+# ---------------------------------------------------------------- provider
+
+
+class PackageProvider(ABC):
+    """One package manager. Subclasses fill the command builders and the parsers."""
+
+    name: ClassVar[str]  # "pacman", "apt", "dnf", "flatpak", "aur"
+    source: ClassVar[str]  # catalog method it serves: "repo" | "aur" | "flatpak"
+    families: ClassVar[tuple[str, ...]] = ()
+    binary: ClassVar[str] = ""
+    needs_sudo: ClassVar[bool] = True
+
+    def __init__(self, runner: CommandRunner) -> None:
+        self.runner = runner
+
+    # ---------------------------------------------------------- selection
+    @classmethod
+    def supports(cls, facts: Mapping[str, Any]) -> bool:
+        """Registry hook (core/registry.py): ``facts["family"]`` ∈ {"arch", "debian", "fedora"} (from M2)."""
+        return facts.get("family") in cls.families
+
+    def present(self) -> bool:
+        return self.runner.which(self.binary) is not None
+
+    # --------------------------------------------------- command builders
+    @abstractmethod
+    def refresh_argv(self) -> tuple[str, ...]: ...
+
+    @abstractmethod
+    def install_argv(self, names: Sequence[str]) -> tuple[str, ...]: ...
+
+    @abstractmethod
+    def remove_argv(self, names: Sequence[str]) -> tuple[str, ...]: ...
+
+    @abstractmethod
+    def upgrade_argv(self) -> tuple[str, ...]: ...
+
+    @abstractmethod
+    def clean_cache_argv(self, keep: int = 2) -> tuple[str, ...]:
+        """Safe cache cleaning (rule 2: never ``pacman -Scc``). Empty tuple = this provider has nothing to clean."""
+
+    # ------------------------------------------------------------ queries
+    @abstractmethod
+    def installed(self, names: Sequence[str]) -> set[str]:
+        """Which of ``names`` are installed (one batch call)."""
+
+    @abstractmethod
+    def available(self, names: Sequence[str]) -> set[str]:
+        """Which of ``names`` the configured repositories offer (one batch call)."""
+
+    @abstractmethod
+    def search(self, term: str) -> list[SearchHit]: ...
+
+    @abstractmethod
+    def info(self, name: str) -> PackageInfo | None: ...
+
+    @abstractmethod
+    def dependency_impact(self, names: Sequence[str]) -> Impact: ...
+
+    @abstractmethod
+    def orphans(self) -> list[str]: ...
+
+    def is_installed(self, name: str) -> bool:
+        return name in self.installed([name])
+
+    def is_available(self, name: str) -> bool:
+        return name in self.available([name])
+
+    def sizes(self, names: Sequence[str]) -> dict[str, tuple[int | None, int | None]]:
+        """``{name: (download bytes, installed bytes)}``; unknown packages are left out."""
+        out: dict[str, tuple[int | None, int | None]] = {}
+        for name in names:
+            info = self.info(name)
+            if info is not None:
+                out[name] = (info.download_size, info.installed_size)
+        return out
+
+    # ---------------------------------------------------------- mutations
+    def refresh(self) -> Result:
+        return self._mutate(self.refresh_argv())
+
+    def install(self, names: Sequence[str]) -> Result | None:
+        """Install the missing ones only; None when everything is already installed (idempotent)."""
+        missing = self.missing(names)
+        return self._mutate(self.install_argv(missing), timeout=INSTALL_TIMEOUT) if missing else None
+
+    def remove(self, names: Sequence[str]) -> Result | None:
+        """Remove the installed ones only; None when none of them is installed."""
+        present = self.present_of(names)
+        return self._mutate(self.remove_argv(present)) if present else None
+
+    def upgrade(self) -> Result:
+        return self._mutate(self.upgrade_argv(), timeout=INSTALL_TIMEOUT)
+
+    def clean_cache(self, keep: int = 2) -> Result | None:
+        argv = self.clean_cache_argv(keep)
+        return self._mutate(argv) if argv else None
+
+    # ------------------------------------------------------------- plans
+    def missing(self, names: Sequence[str]) -> list[str]:
+        names = list(dict.fromkeys(names))
+        have = self.installed(names) if names else set()
+        return [n for n in names if n not in have]
+
+    def present_of(self, names: Sequence[str]) -> list[str]:
+        names = list(dict.fromkeys(names))
+        have = self.installed(names) if names else set()
+        return [n for n in names if n in have]
+
+    def install_action(self, names: Sequence[str], *, label: str = "") -> Action | None:
+        """One batch install Action for the missing names (None = nothing to do)."""
+        missing = self.missing(names)
+        if not missing:
+            return None
+        tag = f" ({label})" if label else ""
+        return Action(
+            id=f"{self.name}.install",
+            description=f"Install {len(missing)} package(s) with {self.name}{tag}",
+            kind="package",
+            reversible=False,  # D6: installs are not rolled back unless verified
+            needs_network=True,
+            argv=self.install_argv(missing),
+            sudo=self.needs_sudo,
+            details=[f"{n}{tag}" for n in missing],
+        )
+
+    def remove_action(self, names: Sequence[str]) -> Action | None:
+        present = self.present_of(names)
+        if not present:
+            return None
+        impact = self.dependency_impact(present)
+        details = list(present)
+        if impact.extra:
+            details.append("also removes: " + " ".join(impact.extra))
+        if impact.freed_bytes is not None:
+            details.append(f"frees {human_size(impact.freed_bytes)}")
+        if not impact.ok and impact.message:
+            details.append(f"impact unknown: {impact.message}")
+        return Action(
+            id=f"{self.name}.remove",
+            description=f"Remove {len(present)} package(s) with {self.name}",
+            kind="package",
+            reversible=False,  # reinstalling is possible, but rollback never claims it (D6)
+            argv=self.remove_argv(present),
+            sudo=self.needs_sudo,
+            details=details,
+        )
+
+    def clean_cache_action(self, keep: int = 2) -> Action | None:
+        argv = self.clean_cache_argv(keep)
+        if not argv:
+            return None
+        return Action(
+            id=f"{self.name}.clean-cache",
+            description=f"Clean the {self.name} package cache (safe: keeps installed versions)",
+            kind="command",
+            reversible=False,
+            argv=argv,
+            sudo=self.needs_sudo,
+        )
+
+    def upgrade_action(self) -> Action:
+        return Action(
+            id=f"{self.name}.upgrade",
+            description=f"Upgrade all packages with {self.name}",
+            kind="package",
+            reversible=False,
+            needs_network=True,
+            argv=self.upgrade_argv(),
+            sudo=self.needs_sudo,
+        )
+
+    def refresh_action(self) -> Action:
+        return Action(
+            id=f"{self.name}.refresh",
+            description=f"Refresh the {self.name} package database",
+            kind="command",
+            reversible=False,
+            needs_network=True,
+            argv=self.refresh_argv(),
+            sudo=self.needs_sudo,
+        )
+
+    # ------------------------------------------------------------ helpers
+    def _query(self, argv: Sequence[str], *, sudo: bool = False, timeout: float = QUERY_TIMEOUT) -> Result:
+        if sudo:  # sudo resets the environment: pass the locale through env(1)
+            return self.runner.run(["env", "LC_ALL=C", *argv], sudo=True, mutating=False, timeout=timeout)
+        return self.runner.run(list(argv), mutating=False, env=C_ENV, timeout=timeout)
+
+    def _mutate(self, argv: Sequence[str], *, timeout: float | None = None) -> Result:
+        return self.runner.run(list(argv), sudo=self.needs_sudo, mutating=True, timeout=timeout)
+
+
+# ------------------------------------------------------------- execution
+
+
+def write_root_file(ctx: Context, path: Path, content: str, mode: str = "0644") -> bool:
+    """Back up ``path`` (verified copy, journal-able) and replace it with ``content`` via ``sudo install``.
+
+    In dry run nothing is written. Returns True when the file was (or would be) changed.
+    """
+    current = path.read_text(encoding="utf-8") if path.is_file() else None
+    if current == content:
+        return False
+    if current is not None:
+        ctx.backup.backup(path)
+    staging = ctx.paths.run_dir(ctx.journal.run_id or "staging") / "staging" / path.name
+    if not ctx.dry_run:
+        staging.parent.mkdir(parents=True, exist_ok=True)
+        staging.write_text(content, encoding="utf-8")
+    ctx.runner.run(["install", "-m", mode, str(staging), str(path)], sudo=True, mutating=True, check=True)
+    return True
+
+
+def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> ModuleResult:
+    """Execute package / repo / file Actions in order, journaling each step (used by package-installing modules).
+
+    ``PathAction`` kinds ``backup`` and ``file`` go through the BackupStore; every other Action runs its argv.
+    A failed step stops the sequence: later steps (e.g. "restore pacman.conf") are reported as not run.
+    """
+    result = ModuleResult(module_id)
+    pending = list(actions)
+    for index, action in enumerate(pending):
+        ctx.journal.record(module_id, action.id, "started", kind=action.kind, phase="apply",
+                           reversible=action.reversible, one_way=action.one_way or None)
+        ok = True
+        rc: int | None = None
+        if isinstance(action, PathAction) and action.kind in ("backup", "file"):
+            target = Path(action.path)
+            if action.kind == "backup":
+                if target.is_file():
+                    ctx.backup.backup(target)
+            else:
+                write_root_file(ctx, target, action.content or "", action.mode)
+        elif action.argv:
+            res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating,
+                                 timeout=INSTALL_TIMEOUT if action.kind == "package" else None)
+            ok, rc = res.ok, res.returncode
+        else:
+            ctx.journal.record(module_id, action.id, SKIPPED, kind=action.kind, phase="apply",
+                               detail="nothing to execute")
+            continue
+        ctx.journal.record(module_id, action.id, COMPLETED if ok else FAILED, kind=action.kind, phase="apply",
+                           rc=rc, dry_run=ctx.dry_run or None)
+        if ok:
+            result.done.append(action.id)
+            result.needs_reboot = result.needs_reboot or action.needs_reboot
+            continue
+        result.failed.append(action.id)
+        for later in pending[index + 1:]:
+            result.messages.append(f"{later.id}: not run because {action.id} failed")
+        break
+    if result.failed:
+        result.status = FAILED if not result.done else "partial"
+    return result
+
+
+@dataclass
+class Report:
+    """Problems found while planning: shown in the summary, never hidden (SYS-040)."""
+
+    unavailable: list[str] = field(default_factory=list)
+    unknown: list[str] = field(default_factory=list)
+    needs_repo: list[str] = field(default_factory=list)
+    flatpak: list[str] = field(default_factory=list)
+
+    def lines(self) -> list[str]:
+        out = [f"unavailable: {x}" for x in self.unavailable]
+        out += [f"unknown package (reported, not guessed): {x}" for x in self.unknown]
+        out += [f"needs a third-party repository that was not approved: {x}" for x in self.needs_repo]
+        out += [f"Flatpak: {x}" for x in self.flatpak]
+        return out

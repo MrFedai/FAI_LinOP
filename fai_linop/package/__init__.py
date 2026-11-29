@@ -1,0 +1,231 @@
+"""Package domain (M3): provider selection (SYS-008) and the planner modules use to install / remove packages.
+
+``select_provider(family, runner, distro_id)`` picks the native provider from an explicit list (no ``if OS ==``
+chains): ``family`` ∈ {"arch", "debian", "fedora"} comes from detection (M2); ``distro_id == "ubuntu"`` selects the
+Ubuntu variant of the one apt provider (D4).
+
+``PackageManager`` turns logical ids (data/packages.toml) into a plan:
+native repo installs (one batch), AUR installs (PKGBUILD review list), Flathub installs labelled "Flatpak" (D22),
+and third-party repositories as separate, approval-gated lines (repos.py). Installed packages are skipped
+(idempotent); unknown / unavailable ids and names missing from the repositories are reported, never guessed.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from fai_linop.core.errors import UnsupportedSystem
+from fai_linop.core.module import Action, Context, ModuleResult, Plan
+from fai_linop.core.runner import CommandRunner
+from fai_linop.core.state import Paths
+from fai_linop.package.apt import AptProvider, UbuntuAptProvider
+from fai_linop.package.aur import AurProvider
+from fai_linop.package.base import FAMILIES, PackageProvider, Report, run_actions
+from fai_linop.package.dnf import DnfProvider
+from fai_linop.package.flatpak import FlatpakProvider
+from fai_linop.package.mapping import Catalog, Resolution, column_for
+from fai_linop.package.pacman import PacmanProvider
+from fai_linop.package.repos import RepoState, gate
+
+# Explicit registration, most specific first (Ubuntu before generic Debian).
+NATIVE_PROVIDERS: tuple[type[PackageProvider], ...] = (PacmanProvider, UbuntuAptProvider, AptProvider, DnfProvider)
+BASE_IDS = ("bc", "git", "base-devel")  # SYS-044 (v2.5: bc git base-devel reflector / build-essential)
+
+
+def select_provider(family: str, runner: CommandRunner, distro_id: str | None = None) -> PackageProvider:
+    facts = {"family": family, "distro_id": distro_id}
+    for cls in NATIVE_PROVIDERS:
+        if cls.supports(facts):
+            return cls(runner)
+    raise UnsupportedSystem(f"no package provider for family '{family}' (supported: {', '.join(FAMILIES)})")
+
+
+def register_providers(registry: Any, runner: CommandRunner) -> None:
+    """Add the native providers to the core registry (``registry.select_provider("package", facts)``)."""
+    for cls in NATIVE_PROVIDERS:
+        registry.register_provider("package", cls(runner))
+
+
+@dataclass
+class PackagePlan(Plan):
+    report: Report = field(default_factory=Report)
+    aur_review: list[str] = field(default_factory=list)  # PKGBUILDs to show before the AUR install
+    refused_repos: list[str] = field(default_factory=list)  # ask the user, then plan again with them approved
+
+
+class PackageManager:
+    def __init__(
+        self,
+        runner: CommandRunner,
+        family: str,
+        *,
+        distro_id: str | None = None,
+        version: str | None = None,
+        catalog: Catalog | None = None,
+        aur_helper: str = "yay",
+        aur_commit: str = "",
+        flatpak_fallback: bool = True,
+        state_dir: Path | None = None,
+        repo_state: RepoState | None = None,
+    ) -> None:
+        self.runner = runner
+        self.family = family
+        self.column = column_for(family, distro_id)
+        self.version = version
+        self.catalog = catalog or Catalog.load()
+        self.native = select_provider(family, runner, distro_id)
+        self.flatpak = FlatpakProvider(runner)
+        helper = AurProvider.detect_helper(runner, aur_helper) or aur_helper if family == "arch" else ""
+        self.aur = AurProvider(runner, helper) if family == "arch" else None
+        self.aur_commit = aur_commit
+        self.flatpak_fallback = flatpak_fallback
+        self.state_dir = state_dir or Paths.from_env().state_dir
+        self.repos = repo_state or RepoState(runner)
+
+    # ------------------------------------------------------------ resolve
+    def resolve(self, ids: Iterable[str]) -> list[Resolution]:
+        return self.catalog.resolve_all(ids, self.column, self.version)
+
+    def native_names(self, ids: Iterable[str]) -> list[str]:
+        """Native package names of the ids that install from the distro repositories (for detection)."""
+        return [r.name for r in self.resolve(ids) if r.method in ("repo", "ppa", "copr")]
+
+    # ------------------------------------------------------------ install
+    def plan_install(self, ids: Iterable[str] = (), *, custom: Sequence[str] = (), approved: Collection[str] = (),
+                     module_id: str = "packages") -> PackagePlan:
+        plan = PackagePlan(module_id)
+        report = plan.report
+        native: list[tuple[str, str, str]] = []  # (id, name, required repo)
+        aur: list[str] = []
+        flat: list[str] = []
+        for r in self.resolve(ids):
+            if r.method == "unknown":
+                report.unknown.append(f"{r.id}: {r.reason}")
+            elif r.method == "unavailable":
+                if r.fallback and self.flatpak_fallback:
+                    flat.append(r.fallback)
+                    report.flatpak.append(f"{r.id} → {r.fallback} ({r.reason})")
+                else:
+                    report.unavailable.append(f"{r.id} on {self.column}: {r.reason}")
+            elif r.method == "flatpak":
+                flat.append(r.name)
+            elif r.method == "aur":
+                aur.append(r.name)
+            else:
+                native.append((r.id, r.name, r.repo))
+
+        # names the repositories do not offer: Flathub fallback (D22) or a report — never an AUR guess (SYS-040)
+        checkable = [n for _, n, repo in native if not repo or self.repos.enabled(repo)]
+        offered = self.native.available(checkable) if checkable else set()
+        kept: list[tuple[str, str, str]] = []
+        for pid, name, repo in native:
+            if name in checkable and name not in offered:
+                fallback = self.catalog.packages[pid].flatpak if pid in self.catalog else ""
+                if fallback and self.flatpak_fallback:
+                    flat.append(fallback)
+                    report.flatpak.append(f"{pid} → {fallback} ({name} is not in the {self.column} repositories)")
+                else:
+                    report.unavailable.append(f"{pid}: {name} is not in the {self.column} repositories")
+                continue
+            kept.append((pid, name, repo))
+        custom_offered = self.native.available(list(custom)) if custom else set()
+        for name in custom:
+            if name in custom_offered:
+                kept.append((name, name, ""))
+            else:
+                report.unknown.append(f"{name}: not in the {self.column} repositories (custom list; not sent to the AUR)")
+
+        # third-party / optional repositories: separate lines, only with approval (SYS-041)
+        allowed = set(approved) | ({"flathub"} if self.flatpak_fallback else set())
+        needed = [repo for _, _, repo in kept if repo] + (["aur"] if aur else []) + (["flathub"] if flat else [])
+        gated = gate(needed, allowed, self.repos, distro=self.column, state_dir=self.state_dir, version=self.version,
+                     aur_helper=self.aur.helper if self.aur else "yay", aur_commit=self.aur_commit)
+        plan.refused_repos = gated.refused
+        refused = set(gated.refused)
+        for pid, name, repo in kept:
+            if repo in refused:
+                report.needs_repo.append(f"{pid} ({repo})")
+        if "aur" in refused:
+            report.needs_repo += [f"{n} (aur)" for n in aur]
+            aur = []
+        if "flathub" in refused:
+            report.needs_repo += [f"{n} (flathub)" for n in flat]
+            flat = []
+        native_names = [name for _, name, repo in kept if repo not in refused]
+        if flat and not self.flatpak.present():
+            native_names += self.native_names(["flatpak"])
+
+        plan.actions += gated.actions
+        actions: list[Action | None] = [
+            self.native.install_action(native_names),
+            self.aur.install_action(aur, label="AUR") if self.aur and aur else None,
+            self.flatpak.install_action(flat, label="Flatpak") if flat else None,
+        ]
+        plan.actions += [a for a in actions if a is not None]
+        if self.aur and aur:
+            plan.aur_review = self.aur.missing(aur)
+        plan.notes += report.lines() + gated.messages
+        return plan
+
+    # ------------------------------------------------------------- remove
+    def plan_remove(self, ids: Iterable[str] = (), *, names: Sequence[str] = (),
+                    module_id: str = "packages") -> PackagePlan:
+        """Remove installed packages only; each line shows the dependency impact (what else goes, space freed)."""
+        plan = PackagePlan(module_id)
+        native, aur, flat = list(names), [], []
+        for r in self.resolve(ids):
+            if r.method in ("repo", "ppa", "copr"):
+                native.append(r.name)
+            elif r.method == "aur":
+                aur.append(r.name)
+            elif r.method == "flatpak":
+                flat.append(r.name)
+            elif r.method == "unknown":
+                plan.report.unknown.append(f"{r.id}: {r.reason}")
+            else:
+                plan.report.unavailable.append(f"{r.id} on {self.column}: {r.reason}")
+        native += aur  # AUR packages are removed through pacman
+        actions = [self.native.remove_action(native), self.flatpak.remove_action(flat) if flat else None]
+        plan.actions += [a for a in actions if a is not None]
+        plan.notes += plan.report.lines()
+        return plan
+
+    # ------------------------------------------------------- cache, upgrade
+    def plan_clean(self, keep: int = 2, *, module_id: str = "packages") -> PackagePlan:
+        plan = PackagePlan(module_id)
+        action = self.native.clean_cache_action(keep)
+        if action is None and isinstance(self.native, PacmanProvider):
+            plan.notes.append("paccache (pacman-contrib) is not installed: cache not cleaned (pacman -Scc is never used)")
+        actions = [action, self.flatpak.clean_cache_action(keep) if self.flatpak.present() else None]
+        plan.actions += [a for a in actions if a is not None]
+        return plan
+
+    def plan_upgrade(self, *, module_id: str = "packages") -> PackagePlan:
+        plan = PackagePlan(module_id, [self.native.upgrade_action()])
+        if self.aur and self.aur.present():
+            plan.actions.append(self.aur.upgrade_action())
+        if self.flatpak.present():
+            plan.actions.append(self.flatpak.upgrade_action())
+        return plan
+
+    def plan_base(self, *, module_id: str = "system.base") -> PackagePlan:
+        """SYS-044: build prerequisites + full upgrade. Arch: ``-Syu`` first (no install on a stale database)."""
+        ids = list(BASE_IDS) + (["reflector"] if self.family == "arch" else [])
+        install = self.plan_install(ids, module_id=module_id)
+        plan = PackagePlan(module_id, notes=install.notes, report=install.report)
+        if self.family == "arch":
+            plan.actions = [self.native.upgrade_action(), *install.actions]
+        else:
+            plan.actions = [self.native.refresh_action(), *install.actions, self.native.upgrade_action()]
+        return plan
+
+    # -------------------------------------------------------------- apply
+    @staticmethod
+    def apply(ctx: Context, plan: Plan) -> ModuleResult:
+        result = run_actions(ctx, plan.module_id, plan.actions)
+        if any(a.kind == "package" and a.id.endswith(".install") for a in plan.actions if a.id in result.done):
+            result.messages.append("package installs are not rolled back automatically (D6)")
+        return result

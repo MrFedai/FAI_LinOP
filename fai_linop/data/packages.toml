@@ -1,0 +1,1280 @@
+# FAI_LinOP package mapping table (SYS-039, D28, ARCHITECTURE §9). Reader: fai_linop/package/mapping.py.
+#
+# One table per logical id. All four target distros are written out explicitly (no column defaults to another):
+#   arch / debian / ubuntu / fedora = "name"                         official repositories
+#                                   = { repo = "x", requires = "multilib" | "rpmfusion-nonfree" | "debian-contrib" … }
+#                                   = { aur = "x" }                   Arch User Repository (helper + PKGBUILD review)
+#                                   = { flatpak = "app.id" }          Flathub (D22, labelled "Flatpak")
+#                                   = { ppa = "owner/name", name = "x" }   Ubuntu PPA, opt-in
+#                                   = { copr = "owner/project", name = "x" } Fedora COPR, opt-in
+#                                   = { unavailable = "reason" }      not offered; the reason is reported
+#   optional on an entry: since = "24.10" (+ older = { … }), note = "…"
+#   per package: groups, description, flatpak (Flathub id used when the native name is missing at runtime, D22),
+#                alternatives, optional, v25 (ArCoN v2.5 name when it differs from the id)
+#
+# Third-party sources (AUR, PPA, COPR, RPM Fusion, multilib, Flathub) are never enabled by this table: the planner
+# shows them as separate plan lines and adds them only with explicit approval (package/repos.py, SYS-041).
+#
+# Sources: v3.1.0 catalog (133 entries, D17 re-verification) + registry "mapping: M3" names (bc, lutris,
+# heroic, wine, GNOME debloat set). Changes against v3.1.0 are listed in docs/PROGRESS.md (M3).
+# Verification against real package managers: scripts/verify_catalog.py (CI containers, M11). Until a column is
+# verified there it is NOT VERIFIED — the runtime availability check decides, a missing name is reported.
+
+[meta]
+schema = 1
+distros = ["arch", "debian", "ubuntu", "fedora"]
+verified = { arch = "NOT VERIFIED", debian = "NOT VERIFIED", ubuntu = "NOT VERIFIED (v3.1.0: 24.04 names checked 2026-09-24)", fedora = "NOT VERIFIED", flathub = "NOT VERIFIED" }
+
+# ======================================================================= base (always, D28)
+
+[pkg.curl]
+groups = ["base"]
+description = "HTTP client"
+arch = "curl"
+debian = "curl"
+ubuntu = "curl"
+fedora = "curl"
+
+[pkg.dosfstools]
+groups = ["base"]
+description = "FAT file system tools"
+arch = "dosfstools"
+debian = "dosfstools"
+ubuntu = "dosfstools"
+fedora = "dosfstools"
+
+[pkg.git]
+groups = ["base", "tooling"]
+description = "Git version control"
+arch = "git"
+debian = "git"
+ubuntu = "git"
+fedora = "git"
+
+[pkg.man-db]
+groups = ["base"]
+description = "Manual page reader"
+arch = "man-db"
+debian = "man-db"
+ubuntu = "man-db"
+fedora = "man-db"
+
+[pkg.man-pages]
+groups = ["base"]
+description = "Linux manual pages"
+arch = "man-pages"
+debian = "manpages"
+ubuntu = "manpages"
+fedora = "man-pages"
+
+[pkg.ntfs-3g]
+groups = ["base"]
+description = "NTFS driver"
+arch = "ntfs-3g"
+debian = "ntfs-3g"
+ubuntu = "ntfs-3g"
+fedora = "ntfs-3g"
+
+[pkg.unzip]
+groups = ["base"]
+description = "ZIP extraction"
+arch = "unzip"
+debian = "unzip"
+ubuntu = "unzip"
+fedora = "unzip"
+
+[pkg.wget]
+groups = ["base"]
+description = "HTTP downloader"
+arch = "wget"
+debian = "wget"
+ubuntu = "wget"
+fedora = { repo = "wget2-wget", note = "Fedora 40+ ships wget2; wget2-wget provides the wget command" }
+
+[pkg.zip]
+groups = ["base"]
+description = "ZIP archiver"
+arch = "zip"
+debian = "zip"
+ubuntu = "zip"
+fedora = "zip"
+
+# ======================================================================= essentials (D28)
+
+[pkg.vim]
+groups = ["essentials"]
+description = "Vim editor"
+arch = "vim"
+debian = "vim"
+ubuntu = "vim"
+fedora = "vim-enhanced"
+
+[pkg.neovim]
+groups = ["essentials"]
+description = "Neovim editor"
+arch = "neovim"
+debian = "neovim"
+ubuntu = "neovim"
+fedora = "neovim"
+
+[pkg.code]
+groups = ["essentials"]
+description = "Visual Studio Code / Code - OSS"
+flatpak = "com.visualstudio.code"
+arch = { repo = "code", note = "Code - OSS build in [extra]" }
+debian = { flatpak = "com.visualstudio.code", note = "Microsoft's apt repository is third-party and not added" }
+ubuntu = { flatpak = "com.visualstudio.code", note = "Microsoft's apt repository is third-party and not added" }
+fedora = { flatpak = "com.visualstudio.code", note = "Microsoft's rpm repository is third-party and not added" }
+
+[pkg.google-chrome]
+groups = ["essentials"]
+description = "Google Chrome browser"
+flatpak = "com.google.Chrome"
+alternatives = ["firefox"]
+arch = { aur = "google-chrome" }
+debian = { flatpak = "com.google.Chrome" }
+ubuntu = { flatpak = "com.google.Chrome" }
+fedora = { flatpak = "com.google.Chrome", note = "Google's rpm repository is third-party and not added" }
+
+[pkg.firefox]
+groups = ["essentials"]
+description = "Firefox browser"
+flatpak = "org.mozilla.firefox"
+arch = "firefox"
+debian = "firefox-esr"
+ubuntu = { flatpak = "org.mozilla.firefox", note = "the apt 'firefox' package on Ubuntu is a transitional package that installs the snap" }
+fedora = "firefox"
+
+[pkg.telegram-desktop]
+groups = ["essentials"]
+description = "Telegram messenger"
+flatpak = "org.telegram.desktop"
+arch = "telegram-desktop"
+debian = { flatpak = "org.telegram.desktop", note = "Debian's build lags upstream; v3.1.0 chose Flathub" }
+ubuntu = { flatpak = "org.telegram.desktop", note = "v3.1.0 chose Flathub" }
+fedora = { flatpak = "org.telegram.desktop", note = "packaged only in RPM Fusion (third-party)" }
+
+[pkg.localsend]
+groups = ["essentials"]
+description = "LAN file sharing"
+v25 = "localsend-bin"
+flatpak = "org.localsend.localsend_app"
+arch = { aur = "localsend-bin" }
+debian = { flatpak = "org.localsend.localsend_app" }
+ubuntu = { flatpak = "org.localsend.localsend_app" }
+fedora = { flatpak = "org.localsend.localsend_app" }
+
+[pkg.vlc]
+groups = ["essentials"]
+description = "VLC media player"
+flatpak = "org.videolan.VLC"
+arch = "vlc"
+debian = "vlc"
+ubuntu = "vlc"
+fedora = "vlc"
+
+[pkg.btop]
+groups = ["essentials"]
+description = "Resource monitor"
+arch = "btop"
+debian = "btop"
+ubuntu = "btop"
+fedora = "btop"
+
+[pkg.fastfetch]
+groups = ["essentials"]
+description = "System information"
+arch = "fastfetch"
+debian = "fastfetch"
+ubuntu = { repo = "fastfetch", since = "24.10", older = { unavailable = "not packaged for Ubuntu 24.04 (v3.1.0 check: missing); upstream PPA zhangsongcui3371/fastfetch is opt-in" } }
+fedora = "fastfetch"
+
+[pkg.planify]
+groups = ["essentials"]
+description = "Planify task manager"
+flatpak = "io.github.alainm23.planify"
+arch = { flatpak = "io.github.alainm23.planify", note = "v3.1.0 guessed 'planify' official-then-AUR; repository status not verified, Flathub is certain" }
+debian = { flatpak = "io.github.alainm23.planify" }
+ubuntu = { flatpak = "io.github.alainm23.planify" }
+fedora = { flatpak = "io.github.alainm23.planify" }
+
+# ======================================================================= media (D28)
+
+[pkg.libreoffice]
+groups = ["media"]
+description = "Office suite"
+v25 = "libreoffice-fresh"
+flatpak = "org.libreoffice.LibreOffice"
+arch = "libreoffice-fresh"
+debian = "libreoffice"
+ubuntu = "libreoffice"
+fedora = "libreoffice"
+
+[pkg.gimp]
+groups = ["media"]
+description = "Image editor"
+flatpak = "org.gimp.GIMP"
+arch = "gimp"
+debian = "gimp"
+ubuntu = "gimp"
+fedora = "gimp"
+
+[pkg.inkscape]
+groups = ["media"]
+description = "Vector editor"
+flatpak = "org.inkscape.Inkscape"
+arch = "inkscape"
+debian = "inkscape"
+ubuntu = "inkscape"
+fedora = "inkscape"
+
+[pkg.blender]
+groups = ["media"]
+description = "3D suite"
+flatpak = "org.blender.Blender"
+arch = "blender"
+debian = "blender"
+ubuntu = "blender"
+fedora = "blender"
+
+[pkg.kdenlive]
+groups = ["media"]
+description = "Video editor"
+flatpak = "org.kde.kdenlive"
+arch = "kdenlive"
+debian = "kdenlive"
+ubuntu = "kdenlive"
+fedora = "kdenlive"
+
+[pkg.losslesscut]
+groups = ["media"]
+description = "Lossless video cutter"
+v25 = "losslesscut-bin"
+flatpak = "no.mifi.losslesscut"
+arch = { aur = "losslesscut-bin" }
+debian = { flatpak = "no.mifi.losslesscut" }
+ubuntu = { flatpak = "no.mifi.losslesscut" }
+fedora = { flatpak = "no.mifi.losslesscut" }
+
+[pkg.obs-studio]
+groups = ["media"]
+description = "Streaming / recording"
+flatpak = "com.obsproject.Studio"
+arch = "obs-studio"
+debian = "obs-studio"
+ubuntu = "obs-studio"
+fedora = "obs-studio"
+
+[pkg.audacity]
+groups = ["media"]
+description = "Audio editor"
+flatpak = "org.audacityteam.Audacity"
+arch = "audacity"
+debian = "audacity"
+ubuntu = "audacity"
+fedora = "audacity"
+
+[pkg.easyeffects]
+groups = ["media"]
+description = "PipeWire audio effects"
+flatpak = "com.github.wwmm.easyeffects"
+arch = "easyeffects"
+debian = "easyeffects"
+ubuntu = "easyeffects"
+fedora = "easyeffects"
+
+[pkg.spotify]
+groups = ["media"]
+description = "Spotify client"
+flatpak = "com.spotify.Client"
+arch = { aur = "spotify" }
+debian = { flatpak = "com.spotify.Client" }
+ubuntu = { flatpak = "com.spotify.Client" }
+fedora = { flatpak = "com.spotify.Client" }
+
+[pkg.shortwave]
+groups = ["media"]
+description = "Internet radio"
+flatpak = "de.haeckerfelix.Shortwave"
+arch = "shortwave"
+debian = { flatpak = "de.haeckerfelix.Shortwave", note = "missing on Ubuntu 24.04 in the v3.1.0 check; Debian status not verified" }
+ubuntu = { flatpak = "de.haeckerfelix.Shortwave", note = "v3.1.0 check on 24.04: missing" }
+fedora = { flatpak = "de.haeckerfelix.Shortwave" }
+
+[pkg.discord]
+groups = ["media"]
+description = "Discord chat"
+flatpak = "com.discordapp.Discord"
+arch = "discord"
+debian = { flatpak = "com.discordapp.Discord" }
+ubuntu = { flatpak = "com.discordapp.Discord" }
+fedora = { flatpak = "com.discordapp.Discord", note = "packaged only in RPM Fusion (third-party)" }
+
+[pkg.obsidian]
+groups = ["media"]
+description = "Markdown knowledge base"
+flatpak = "md.obsidian.Obsidian"
+arch = "obsidian"
+debian = { flatpak = "md.obsidian.Obsidian" }
+ubuntu = { flatpak = "md.obsidian.Obsidian" }
+fedora = { flatpak = "md.obsidian.Obsidian" }
+
+[pkg.upscayl]
+groups = ["media"]
+description = "AI image upscaler"
+v25 = "upscayl-bin"
+flatpak = "org.upscayl.Upscayl"
+arch = { aur = "upscayl-bin" }
+debian = { flatpak = "org.upscayl.Upscayl" }
+ubuntu = { flatpak = "org.upscayl.Upscayl" }
+fedora = { flatpak = "org.upscayl.Upscayl" }
+
+# ======================================================================= cyber (D28)
+
+[pkg.nmap]
+groups = ["cyber"]
+description = "Network scanner"
+arch = "nmap"
+debian = "nmap"
+ubuntu = "nmap"
+fedora = "nmap"
+
+[pkg.masscan]
+groups = ["cyber"]
+description = "Mass IP port scanner"
+arch = "masscan"
+debian = "masscan"
+ubuntu = "masscan"
+fedora = "masscan"
+
+[pkg.wireshark]
+groups = ["cyber"]
+description = "Packet analyzer"
+v25 = "wireshark-qt"
+arch = "wireshark-qt"
+debian = "wireshark"
+ubuntu = "wireshark"
+fedora = "wireshark"
+
+[pkg.aircrack-ng]
+groups = ["cyber"]
+description = "Wi-Fi security suite"
+arch = "aircrack-ng"
+debian = "aircrack-ng"
+ubuntu = "aircrack-ng"
+fedora = "aircrack-ng"
+
+[pkg.metasploit]
+groups = ["cyber"]
+description = "Exploitation framework"
+arch = "metasploit"
+debian = { unavailable = "not in Debian (Kali only); the vendor installer is curl | sh and is not used" }
+ubuntu = { unavailable = "not in Ubuntu; the vendor installer is curl | sh and is not used" }
+fedora = { unavailable = "not in Fedora; the vendor installer is curl | sh and is not used" }
+
+[pkg.exploitdb]
+groups = ["cyber"]
+description = "Exploit database (searchsploit)"
+arch = "exploitdb"
+debian = { unavailable = "not in Debian (Kali only)" }
+ubuntu = { unavailable = "not in Ubuntu" }
+fedora = { unavailable = "not in Fedora" }
+
+[pkg.burpsuite]
+groups = ["cyber"]
+description = "Web security proxy"
+arch = { aur = "burpsuite", note = "not in the official repositories (v3.1.0 relied on an AUR fallback by guess)" }
+debian = { unavailable = "vendor installer only" }
+ubuntu = { unavailable = "vendor installer only" }
+fedora = { unavailable = "vendor installer only" }
+
+[pkg.gobuster]
+groups = ["cyber"]
+description = "Directory / DNS brute forcer"
+arch = "gobuster"
+debian = "gobuster"
+ubuntu = "gobuster"
+fedora = { unavailable = "not packaged in Fedora" }
+
+[pkg.sqlmap]
+groups = ["cyber"]
+description = "SQL injection tool"
+arch = "sqlmap"
+debian = "sqlmap"
+ubuntu = "sqlmap"
+fedora = "sqlmap"
+
+[pkg.nikto]
+groups = ["cyber"]
+description = "Web server scanner"
+arch = "nikto"
+debian = "nikto"
+ubuntu = "nikto"
+fedora = "nikto"
+
+[pkg.hydra]
+groups = ["cyber"]
+description = "Login brute forcer"
+arch = "hydra"
+debian = "hydra"
+ubuntu = "hydra"
+fedora = "hydra"
+
+[pkg.john]
+groups = ["cyber"]
+description = "John the Ripper"
+arch = "john"
+debian = "john"
+ubuntu = "john"
+fedora = "john"
+
+[pkg.hashcat]
+groups = ["cyber"]
+description = "Password recovery"
+arch = "hashcat"
+debian = "hashcat"
+ubuntu = "hashcat"
+fedora = "hashcat"
+
+[pkg.ghidra]
+groups = ["cyber"]
+description = "Reverse engineering suite"
+flatpak = "org.ghidra_sre.Ghidra"
+arch = "ghidra"
+debian = { flatpak = "org.ghidra_sre.Ghidra" }
+ubuntu = { flatpak = "org.ghidra_sre.Ghidra" }
+fedora = { flatpak = "org.ghidra_sre.Ghidra" }
+
+[pkg.radare2]
+groups = ["cyber"]
+description = "Reverse engineering framework"
+arch = "radare2"
+debian = "radare2"
+ubuntu = "radare2"
+fedora = "radare2"
+
+[pkg.bettercap]
+groups = ["cyber"]
+description = "Network attack / monitor tool"
+arch = "bettercap"
+debian = "bettercap"
+ubuntu = "bettercap"
+fedora = { unavailable = "not packaged in Fedora" }
+
+# ======================================================================= remote (D28)
+
+[pkg.anydesk]
+groups = ["remote"]
+description = "AnyDesk remote desktop"
+v25 = "anydesk-bin"
+flatpak = "com.anydesk.Anydesk"
+alternatives = ["rustdesk"]
+arch = { aur = "anydesk-bin" }
+debian = { flatpak = "com.anydesk.Anydesk" }
+ubuntu = { flatpak = "com.anydesk.Anydesk" }
+fedora = { flatpak = "com.anydesk.Anydesk" }
+
+[pkg.rustdesk]
+groups = ["remote"]
+description = "RustDesk remote desktop"
+v25 = "rustdesk-bin"
+flatpak = "com.rustdesk.RustDesk"
+alternatives = ["anydesk"]
+arch = { aur = "rustdesk-bin" }
+debian = { flatpak = "com.rustdesk.RustDesk" }
+ubuntu = { flatpak = "com.rustdesk.RustDesk" }
+fedora = { flatpak = "com.rustdesk.RustDesk" }
+
+[pkg.remmina]
+groups = ["remote"]
+description = "Remote desktop client"
+flatpak = "org.remmina.Remmina"
+arch = "remmina"
+debian = "remmina"
+ubuntu = "remmina"
+fedora = "remmina"
+
+[pkg.freerdp]
+groups = ["remote"]
+description = "RDP client"
+arch = "freerdp"
+debian = "freerdp3-x11"
+ubuntu = "freerdp3-x11"
+fedora = "freerdp"
+
+# ======================================================================= privacy (D28)
+
+[pkg.wireguard-tools]
+groups = ["privacy"]
+description = "WireGuard tools"
+arch = "wireguard-tools"
+debian = "wireguard-tools"
+ubuntu = "wireguard-tools"
+fedora = "wireguard-tools"
+
+[pkg.openvpn]
+groups = ["privacy"]
+description = "OpenVPN"
+arch = "openvpn"
+debian = "openvpn"
+ubuntu = "openvpn"
+fedora = "openvpn"
+
+[pkg.networkmanager-openvpn]
+groups = ["privacy"]
+description = "NetworkManager OpenVPN plugin"
+arch = "networkmanager-openvpn"
+debian = "network-manager-openvpn"
+ubuntu = "network-manager-openvpn"
+fedora = "NetworkManager-openvpn"
+
+[pkg.protonvpn]
+groups = ["privacy"]
+description = "Proton VPN"
+v25 = "proton-vpn-gtk-app"
+flatpak = "com.protonvpn.www"
+arch = "proton-vpn-gtk-app"
+debian = { flatpak = "com.protonvpn.www", note = "Proton's apt repository is third-party and not added" }
+ubuntu = { flatpak = "com.protonvpn.www", note = "Proton's apt repository is third-party and not added" }
+fedora = { flatpak = "com.protonvpn.www", note = "Proton's rpm repository is third-party and not added" }
+
+[pkg.riseup-vpn]
+groups = ["privacy"]
+description = "Riseup VPN client"
+arch = { aur = "riseup-vpn", note = "not in the official repositories (v3.1.0 relied on an AUR fallback by guess)" }
+debian = "riseup-vpn"
+ubuntu = "riseup-vpn"
+fedora = { unavailable = "not packaged in Fedora" }
+
+[pkg.torbrowser-launcher]
+groups = ["privacy"]
+description = "Tor Browser launcher"
+flatpak = "org.torproject.torbrowser-launcher"
+arch = "torbrowser-launcher"
+debian = { repo = "torbrowser-launcher", requires = "debian-contrib" }
+ubuntu = "torbrowser-launcher"
+fedora = "torbrowser-launcher"
+
+[pkg.onionshare]
+groups = ["privacy"]
+description = "Anonymous file sharing"
+flatpak = "org.onionshare.OnionShare"
+arch = "onionshare"
+debian = "onionshare"
+ubuntu = "onionshare"
+fedora = "onionshare"
+
+[pkg.metadata-cleaner]
+groups = ["privacy"]
+description = "Metadata cleaner"
+flatpak = "fr.romainvigier.MetadataCleaner"
+arch = "metadata-cleaner"
+debian = "metadata-cleaner"
+ubuntu = "metadata-cleaner"
+fedora = { flatpak = "fr.romainvigier.MetadataCleaner" }
+
+# ======================================================================= power (D28)
+
+[pkg.virt-manager]
+groups = ["power"]
+description = "Virtual machine manager"
+arch = "virt-manager"
+debian = "virt-manager"
+ubuntu = "virt-manager"
+fedora = "virt-manager"
+
+[pkg.qemu]
+groups = ["power"]
+description = "QEMU emulator"
+v25 = "qemu-desktop"
+arch = "qemu-desktop"
+debian = "qemu-system-x86"
+ubuntu = "qemu-system-x86"
+fedora = "qemu-kvm"
+
+[pkg.devtoys]
+groups = ["power"]
+description = "Developer utilities"
+v25 = "devtoys-bin"
+arch = { aur = "devtoys-bin" }
+debian = { unavailable = "no Debian package or Flathub app (vendor .deb only)" }
+ubuntu = { unavailable = "no Ubuntu package or Flathub app (vendor .deb only)" }
+fedora = { unavailable = "no Fedora package or Flathub app" }
+
+[pkg.clapgrep]
+groups = ["power"]
+description = "Document search GUI"
+flatpak = "de.leopoldluley.Clapgrep"
+arch = { flatpak = "de.leopoldluley.Clapgrep", note = "v3.1.0 guessed 'clapgrep' official-then-AUR; Flathub is certain" }
+debian = { flatpak = "de.leopoldluley.Clapgrep" }
+ubuntu = { flatpak = "de.leopoldluley.Clapgrep" }
+fedora = { flatpak = "de.leopoldluley.Clapgrep" }
+
+[pkg.converseen]
+groups = ["power"]
+description = "Batch image converter"
+flatpak = "net.fasterland.converseen"
+arch = "converseen"
+debian = "converseen"
+ubuntu = "converseen"
+fedora = "converseen"
+
+[pkg.bleachbit]
+groups = ["power"]
+description = "Disk cleaner"
+arch = "bleachbit"
+debian = "bleachbit"
+ubuntu = "bleachbit"
+fedora = "bleachbit"
+
+# ======================================================================= module-owned sets
+
+[pkg.timeshift]
+groups = ["recovery"]
+description = "System snapshots (rollback dependency, D6)"
+arch = "timeshift"
+debian = "timeshift"
+ubuntu = "timeshift"
+fedora = "timeshift"
+
+[pkg.ananicy-cpp]
+groups = ["optimization"]
+description = "Auto-nice daemon"
+arch = "ananicy-cpp"
+debian = { unavailable = "not packaged in Debian" }
+ubuntu = { unavailable = "not packaged in Ubuntu" }
+fedora = { unavailable = "COPR only (not added by default)" }
+
+[pkg.pacman-contrib]
+groups = ["optimization", "tooling"]
+description = "paccache and friends (safe cache cleaning)"
+arch = "pacman-contrib"
+debian = { unavailable = "Arch tooling" }
+ubuntu = { unavailable = "Arch tooling" }
+fedora = { unavailable = "Arch tooling" }
+
+[pkg.power-profiles-daemon]
+groups = ["optimization"]
+description = "Power profiles"
+arch = "power-profiles-daemon"
+debian = "power-profiles-daemon"
+ubuntu = "power-profiles-daemon"
+fedora = "power-profiles-daemon"
+
+[pkg.zram-generator]
+groups = ["optimization"]
+description = "zram swap generator"
+arch = "zram-generator"
+debian = "systemd-zram-generator"
+ubuntu = "systemd-zram-generator"
+fedora = "zram-generator"
+
+[pkg.bc]
+groups = ["tooling"]
+description = "Calculator (v2.5 base dependency)"
+arch = "bc"
+debian = "bc"
+ubuntu = "bc"
+fedora = "bc"
+
+[pkg.base-devel]
+groups = ["tooling"]
+description = "Compiler toolchain"
+arch = "base-devel"
+debian = "build-essential"
+ubuntu = "build-essential"
+fedora = "@development-tools"
+
+[pkg.flatpak]
+groups = ["tooling"]
+description = "Flatpak runtime"
+arch = "flatpak"
+debian = "flatpak"
+ubuntu = "flatpak"
+fedora = "flatpak"
+
+[pkg.reflector]
+groups = ["tooling"]
+description = "Arch mirror ranking"
+arch = "reflector"
+debian = { unavailable = "Arch tooling" }
+ubuntu = { unavailable = "Arch tooling" }
+fedora = { unavailable = "Arch tooling" }
+
+[pkg.archlinux-keyring]
+groups = ["tooling"]
+description = "Arch Linux signing keys"
+arch = "archlinux-keyring"
+debian = { unavailable = "Arch tooling" }
+ubuntu = { unavailable = "Arch tooling" }
+fedora = { unavailable = "Arch tooling" }
+
+[pkg.software-properties-common]
+groups = ["tooling"]
+description = "add-apt-repository (needed for PPAs)"
+arch = { unavailable = "Ubuntu tooling" }
+debian = "software-properties-common"
+ubuntu = "software-properties-common"
+fedora = { unavailable = "Ubuntu tooling" }
+
+[pkg.dnf-plugins-core]
+groups = ["tooling"]
+description = "dnf copr (needed for COPR repositories)"
+arch = { unavailable = "Fedora tooling" }
+debian = { unavailable = "Fedora tooling" }
+ubuntu = { unavailable = "Fedora tooling" }
+fedora = "dnf-plugins-core"
+
+# ----------------------------------------------------------------------- gaming
+
+[pkg.steam]
+groups = ["gaming"]
+description = "Steam client"
+flatpak = "com.valvesoftware.Steam"
+arch = { repo = "steam", requires = "multilib" }
+debian = { flatpak = "com.valvesoftware.Steam", note = "steam-installer needs contrib/non-free and the i386 architecture" }
+ubuntu = { flatpak = "com.valvesoftware.Steam", note = "steam-installer needs the i386 architecture" }
+fedora = { flatpak = "com.valvesoftware.Steam", note = "packaged only in RPM Fusion nonfree" }
+
+[pkg.gamemode]
+groups = ["gaming"]
+description = "Feral GameMode"
+arch = "gamemode"
+debian = "gamemode"
+ubuntu = "gamemode"
+fedora = "gamemode"
+
+[pkg.lib32-gamemode]
+groups = ["gaming"]
+description = "GameMode 32-bit"
+arch = { repo = "lib32-gamemode", requires = "multilib" }
+debian = { unavailable = "Arch multilib split package; 32-bit libraries come with the distro's multiarch" }
+ubuntu = { unavailable = "Arch multilib split package" }
+fedora = { unavailable = "Arch multilib split package" }
+
+[pkg.mangohud]
+groups = ["gaming"]
+description = "Performance overlay"
+arch = "mangohud"
+debian = "mangohud"
+ubuntu = "mangohud"
+fedora = "mangohud"
+
+[pkg.lib32-mangohud]
+groups = ["gaming"]
+description = "MangoHud 32-bit"
+arch = { repo = "lib32-mangohud", requires = "multilib" }
+debian = { unavailable = "Arch multilib split package" }
+ubuntu = { unavailable = "Arch multilib split package" }
+fedora = { unavailable = "Arch multilib split package" }
+
+[pkg.vulkan-tools]
+groups = ["gaming"]
+description = "vulkaninfo"
+arch = "vulkan-tools"
+debian = "vulkan-tools"
+ubuntu = "vulkan-tools"
+fedora = "vulkan-tools"
+
+[pkg.lutris]
+groups = ["gaming"]
+description = "Lutris game launcher"
+optional = true
+flatpak = "net.lutris.Lutris"
+arch = "lutris"
+debian = "lutris"
+ubuntu = "lutris"
+fedora = "lutris"
+
+[pkg.heroic]
+groups = ["gaming"]
+description = "Heroic Games Launcher (Epic / GOG)"
+optional = true
+flatpak = "com.heroicgameslauncher.hgl"
+arch = { aur = "heroic-games-launcher-bin" }
+debian = { flatpak = "com.heroicgameslauncher.hgl" }
+ubuntu = { flatpak = "com.heroicgameslauncher.hgl" }
+fedora = { flatpak = "com.heroicgameslauncher.hgl" }
+
+[pkg.wine]
+groups = ["gaming"]
+description = "Wine compatibility layer"
+optional = true
+arch = { repo = "wine", requires = "multilib" }
+debian = { repo = "wine", note = "32-bit programs also need the i386 architecture (not added automatically)" }
+ubuntu = { repo = "wine", note = "32-bit programs also need the i386 architecture (not added automatically)" }
+fedora = "wine"
+
+# ----------------------------------------------------------------------- GPU (gaming module, M8b)
+
+[pkg.mesa]
+groups = ["gpu"]
+description = "Mesa OpenGL drivers"
+arch = "mesa"
+debian = { repo = "libgl1-mesa-dri", note = "v3.1.0 mapped mesa-utils (glxinfo), which is not the driver" }
+ubuntu = { repo = "libgl1-mesa-dri", note = "v3.1.0 mapped mesa-utils (glxinfo), which is not the driver" }
+fedora = "mesa-dri-drivers"
+
+[pkg.lib32-mesa]
+groups = ["gpu"]
+description = "Mesa 32-bit"
+arch = { repo = "lib32-mesa", requires = "multilib" }
+debian = { unavailable = "Arch multilib split package" }
+ubuntu = { unavailable = "Arch multilib split package" }
+fedora = { unavailable = "Arch multilib split package" }
+
+[pkg.vulkan-intel]
+groups = ["gpu"]
+description = "Intel ANV Vulkan driver"
+arch = "vulkan-intel"
+debian = "mesa-vulkan-drivers"
+ubuntu = "mesa-vulkan-drivers"
+fedora = "mesa-vulkan-drivers"
+
+[pkg.vulkan-radeon]
+groups = ["gpu"]
+description = "AMD RADV Vulkan driver"
+arch = "vulkan-radeon"
+debian = "mesa-vulkan-drivers"
+ubuntu = "mesa-vulkan-drivers"
+fedora = "mesa-vulkan-drivers"
+
+[pkg.lib32-vulkan-intel]
+groups = ["gpu"]
+description = "Intel ANV Vulkan 32-bit"
+arch = { repo = "lib32-vulkan-intel", requires = "multilib" }
+debian = { unavailable = "Arch multilib split package" }
+ubuntu = { unavailable = "Arch multilib split package" }
+fedora = { unavailable = "Arch multilib split package" }
+
+[pkg.lib32-vulkan-radeon]
+groups = ["gpu"]
+description = "AMD RADV Vulkan 32-bit"
+arch = { repo = "lib32-vulkan-radeon", requires = "multilib" }
+debian = { unavailable = "Arch multilib split package" }
+ubuntu = { unavailable = "Arch multilib split package" }
+fedora = { unavailable = "Arch multilib split package" }
+
+[pkg.xf86-video-amdgpu]
+groups = ["gpu"]
+description = "AMDGPU Xorg driver"
+arch = "xf86-video-amdgpu"
+debian = "xserver-xorg-video-amdgpu"
+ubuntu = "xserver-xorg-video-amdgpu"
+fedora = "xorg-x11-drv-amdgpu"
+
+[pkg.nvidia-open]
+groups = ["gpu"]
+description = "NVIDIA open kernel modules (Turing and newer)"
+alternatives = ["nvidia-open-dkms"]
+arch = "nvidia-open"
+debian = { unavailable = "Debian ships NVIDIA drivers in non-free (nvidia-driver); the GPU module plans that path (M8b)" }
+ubuntu = { unavailable = "Ubuntu installs NVIDIA drivers with ubuntu-drivers; the GPU module plans that path (M8b)" }
+fedora = { unavailable = "NVIDIA drivers come from RPM Fusion nonfree (akmod-nvidia); the GPU module plans that path (M8b)" }
+
+[pkg.nvidia-open-dkms]
+groups = ["gpu"]
+description = "NVIDIA open kernel modules (DKMS, custom kernels)"
+optional = true
+alternatives = ["nvidia-open"]
+arch = "nvidia-open-dkms"
+debian = { unavailable = "see nvidia-open" }
+ubuntu = { unavailable = "see nvidia-open" }
+fedora = { unavailable = "see nvidia-open" }
+
+[pkg.nvidia-utils]
+groups = ["gpu"]
+description = "NVIDIA userspace"
+arch = "nvidia-utils"
+debian = { unavailable = "see nvidia-open" }
+ubuntu = { unavailable = "see nvidia-open" }
+fedora = { unavailable = "see nvidia-open" }
+
+[pkg.lib32-nvidia-utils]
+groups = ["gpu"]
+description = "NVIDIA userspace 32-bit"
+arch = { repo = "lib32-nvidia-utils", requires = "multilib" }
+debian = { unavailable = "Arch multilib split package" }
+ubuntu = { unavailable = "Arch multilib split package" }
+fedora = { unavailable = "Arch multilib split package" }
+
+[pkg.nvidia-settings]
+groups = ["gpu"]
+description = "NVIDIA settings GUI"
+arch = "nvidia-settings"
+debian = { unavailable = "see nvidia-open" }
+ubuntu = { unavailable = "see nvidia-open" }
+fedora = { unavailable = "see nvidia-open" }
+
+[pkg.ubuntu-drivers-common]
+groups = ["gpu"]
+description = "ubuntu-drivers (NVIDIA driver installer)"
+arch = { unavailable = "Ubuntu tooling" }
+debian = { unavailable = "Ubuntu tooling" }
+ubuntu = "ubuntu-drivers-common"
+fedora = { unavailable = "Ubuntu tooling" }
+
+# ----------------------------------------------------------------------- security (M8a)
+
+[pkg.arch-audit]
+groups = ["security"]
+description = "Arch CVE audit"
+arch = "arch-audit"
+debian = { unavailable = "Arch tooling (Debian: debsecan)" }
+ubuntu = { unavailable = "Arch tooling (Ubuntu: debsecan)" }
+fedora = { unavailable = "Arch tooling (Fedora: dnf updateinfo)" }
+
+[pkg.debsecan]
+groups = ["security"]
+description = "Debian CVE audit"
+arch = { unavailable = "Debian tooling (Arch: arch-audit)" }
+debian = "debsecan"
+ubuntu = "debsecan"
+fedora = { unavailable = "Debian tooling" }
+
+[pkg.clamav]
+groups = ["security"]
+description = "ClamAV antivirus"
+arch = "clamav"
+debian = "clamav"
+ubuntu = "clamav"
+fedora = "clamav"
+
+[pkg.clamav-freshclam]
+groups = ["security"]
+description = "ClamAV signature updater"
+arch = { repo = "clamav", note = "freshclam ships in the clamav package" }
+debian = "clamav-freshclam"
+ubuntu = "clamav-freshclam"
+fedora = "clamav-update"
+
+[pkg.firejail]
+groups = ["security"]
+description = "Application sandbox"
+arch = "firejail"
+debian = "firejail"
+ubuntu = "firejail"
+fedora = "firejail"
+
+[pkg.lynis]
+groups = ["security"]
+description = "Security auditing"
+arch = "lynis"
+debian = "lynis"
+ubuntu = "lynis"
+fedora = "lynis"
+
+[pkg.nethogs]
+groups = ["security"]
+description = "Per-process bandwidth"
+arch = "nethogs"
+debian = "nethogs"
+ubuntu = "nethogs"
+fedora = "nethogs"
+
+[pkg.rkhunter]
+groups = ["security"]
+description = "Rootkit hunter"
+arch = "rkhunter"
+debian = "rkhunter"
+ubuntu = "rkhunter"
+fedora = "rkhunter"
+
+[pkg.ufw]
+groups = ["security"]
+description = "Uncomplicated firewall"
+arch = "ufw"
+debian = "ufw"
+ubuntu = "ufw"
+fedora = { unavailable = "Fedora uses firewalld (security module, M8a)" }
+
+[pkg.opensnitch]
+groups = ["hardened"]
+description = "Application firewall"
+arch = "opensnitch"
+debian = "opensnitch"
+ubuntu = "opensnitch"
+fedora = { unavailable = "not in Fedora (upstream rpm / COPR only)" }
+
+[pkg.opensnitch-ui]
+groups = ["hardened"]
+description = "OpenSnitch UI"
+v25 = "python3-opensnitch-ui"
+arch = { repo = "opensnitch", note = "the UI ships in the opensnitch package" }
+debian = "python3-opensnitch-ui"
+ubuntu = "python3-opensnitch-ui"
+fedora = { unavailable = "not in Fedora" }
+
+[pkg.usbguard]
+groups = ["hardened"]
+description = "USB device authorization"
+arch = "usbguard"
+debian = "usbguard"
+ubuntu = "usbguard"
+fedora = "usbguard"
+
+# ----------------------------------------------------------------------- terminal + shell (M5)
+
+[pkg.terminator]
+groups = ["terminal"]
+description = "Terminator terminal"
+arch = "terminator"
+debian = "terminator"
+ubuntu = "terminator"
+fedora = "terminator"
+
+[pkg.kitty]
+groups = ["terminal"]
+description = "Kitty terminal"
+arch = "kitty"
+debian = "kitty"
+ubuntu = "kitty"
+fedora = "kitty"
+
+[pkg.alacritty]
+groups = ["terminal"]
+description = "Alacritty terminal"
+arch = "alacritty"
+debian = "alacritty"
+ubuntu = "alacritty"
+fedora = "alacritty"
+
+[pkg.gnome-terminal]
+groups = ["terminal"]
+description = "GNOME Terminal"
+arch = "gnome-terminal"
+debian = "gnome-terminal"
+ubuntu = "gnome-terminal"
+fedora = "gnome-terminal"
+
+[pkg.zsh]
+groups = ["shell"]
+description = "Z shell"
+arch = "zsh"
+debian = "zsh"
+ubuntu = "zsh"
+fedora = "zsh"
+
+[pkg.fish]
+groups = ["shell"]
+description = "Fish shell"
+arch = "fish"
+debian = "fish"
+ubuntu = "fish"
+fedora = "fish"
+
+[pkg.starship]
+groups = ["shell"]
+description = "Starship prompt"
+arch = "starship"
+debian = { unavailable = "Debian status not verified (missing on Ubuntu 24.04 in the v3.1.0 check); the upstream curl | sh installer is not used" }
+ubuntu = { unavailable = "missing on 24.04 (v3.1.0 check); the upstream curl | sh installer is not used" }
+fedora = { copr = "atim/starship", name = "starship" }
+
+[pkg.chsh]
+groups = ["shell"]
+description = "chsh (change the login shell)"
+arch = "util-linux"
+debian = "passwd"
+ubuntu = "passwd"
+fedora = { repo = "util-linux", note = "util-linux-user is only a provide, invisible to repoquery (v3.1.0 finding)" }
+
+[pkg.font-jetbrains-nerd]
+groups = ["shell"]
+description = "JetBrainsMono Nerd Font"
+arch = "ttf-jetbrains-mono-nerd"
+debian = { unavailable = "no package; fontconfig fallback (D34e, D35: no external downloads)" }
+ubuntu = { unavailable = "no package; fontconfig fallback (D34e, D35: no external downloads)" }
+fedora = { unavailable = "no package; fontconfig fallback (D34e, D35: no external downloads)" }
+
+# ----------------------------------------------------------------------- Hyprland (M6a, optional, D12)
+
+[pkg.hyprland]
+groups = ["hyprland"]
+description = "Hyprland compositor"
+arch = "hyprland"
+debian = { unavailable = "Debian status not verified; Hyprland is optional (D12)" }
+ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 check); newer releases not verified" }
+fedora = "hyprland"
+
+[pkg.hypridle]
+groups = ["hyprland"]
+description = "Hyprland idle daemon"
+arch = "hypridle"
+debian = { unavailable = "Debian status not verified" }
+ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 check)" }
+fedora = "hypridle"
+
+[pkg.hyprlock]
+groups = ["hyprland"]
+description = "Hyprland locker"
+arch = "hyprlock"
+debian = { unavailable = "Debian status not verified" }
+ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 check)" }
+fedora = "hyprlock"
+
+[pkg.xdg-desktop-portal-hyprland]
+groups = ["hyprland"]
+description = "Hyprland portal"
+arch = "xdg-desktop-portal-hyprland"
+debian = { unavailable = "Debian status not verified" }
+ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 check)" }
+fedora = "xdg-desktop-portal-hyprland"
+
+[pkg.waybar]
+groups = ["hyprland"]
+description = "Status bar"
+arch = "waybar"
+debian = "waybar"
+ubuntu = "waybar"
+fedora = "waybar"
+
+[pkg.wofi]
+groups = ["hyprland"]
+description = "Launcher"
+arch = "wofi"
+debian = "wofi"
+ubuntu = "wofi"
+fedora = "wofi"
+
+[pkg.brightnessctl]
+groups = ["hyprland"]
+description = "Backlight control (hypridle)"
+arch = "brightnessctl"
+debian = "brightnessctl"
+ubuntu = "brightnessctl"
+fedora = "brightnessctl"
+
+[pkg.network-manager-applet]
+groups = ["hyprland"]
+description = "nm-applet tray"
+arch = "network-manager-applet"
+debian = "network-manager-gnome"
+ubuntu = "network-manager-gnome"
+fedora = "network-manager-applet"
+
+[pkg.polkit-gnome]
+groups = ["hyprland"]
+description = "Polkit authentication agent"
+arch = "polkit-gnome"
+debian = "policykit-1-gnome"
+ubuntu = "policykit-1-gnome"
+fedora = "polkit-gnome"
+
+[pkg.nautilus]
+groups = ["hyprland"]
+description = "File manager (the Hyprland config launches it)"
+arch = "nautilus"
+debian = "nautilus"
+ubuntu = "nautilus"
+fedora = "nautilus"
+
+# ----------------------------------------------------------------------- GNOME (M6a)
+
+[pkg.adw-gtk-theme]
+groups = ["gnome"]
+description = "libadwaita look for GTK3 apps (gtk-theme 'adw-gtk3-dark', D8)"
+arch = "adw-gtk-theme"
+debian = { unavailable = "Debian status not verified; D35 reports the missing theme" }
+ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 catalog); D35 reports the missing theme" }
+fedora = "adw-gtk3-theme"
+
+[pkg.gnome-shell-extension-clipboard-indicator]
+groups = ["gnome"]
+description = "Clipboard indicator extension"
+arch = { aur = "gnome-shell-extension-clipboard-indicator" }
+debian = { unavailable = "not verified as a package; extensions are handled by the GNOME module (M6a)" }
+ubuntu = { unavailable = "not verified as a package; extensions are handled by the GNOME module (M6a)" }
+fedora = { unavailable = "not verified as a package; extensions are handled by the GNOME module (M6a)" }
+
+[pkg.wl-clipboard]
+groups = ["gnome"]
+description = "Wayland clipboard"
+arch = "wl-clipboard"
+debian = "wl-clipboard"
+ubuntu = "wl-clipboard"
+fedora = "wl-clipboard"
+
+# ----------------------------------------------------------------------- GNOME debloat (DBL-001, removal only)
+
+[pkg.gnome-tour]
+groups = ["debloat"]
+description = "GNOME welcome tour"
+arch = "gnome-tour"
+debian = "gnome-tour"
+ubuntu = "gnome-tour"
+fedora = "gnome-tour"
+
+[pkg.gnome-weather]
+groups = ["debloat"]
+description = "GNOME Weather"
+arch = "gnome-weather"
+debian = "gnome-weather"
+ubuntu = "gnome-weather"
+fedora = "gnome-weather"
+
+[pkg.gnome-maps]
+groups = ["debloat"]
+description = "GNOME Maps"
+arch = "gnome-maps"
+debian = "gnome-maps"
+ubuntu = "gnome-maps"
+fedora = "gnome-maps"
+
+[pkg.gnome-contacts]
+groups = ["debloat"]
+description = "GNOME Contacts"
+arch = "gnome-contacts"
+debian = "gnome-contacts"
+ubuntu = "gnome-contacts"
+fedora = "gnome-contacts"
+
+[pkg.gnome-music]
+groups = ["debloat"]
+description = "GNOME Music"
+arch = "gnome-music"
+debian = "gnome-music"
+ubuntu = "gnome-music"
+fedora = "gnome-music"
+
+[pkg.epiphany]
+groups = ["debloat"]
+description = "GNOME Web browser"
+arch = "epiphany"
+debian = "epiphany-browser"
+ubuntu = "epiphany-browser"
+fedora = "epiphany"
+
+# ----------------------------------------------------------------------- BlackArch prerequisites (Arch only, D16)
+
+[pkg.jdk17-openjdk]
+groups = ["blackarch"]
+description = "OpenJDK 17 (BlackArch provider lock)"
+arch = "jdk17-openjdk"
+debian = { unavailable = "BlackArch is Arch only" }
+ubuntu = { unavailable = "BlackArch is Arch only" }
+fedora = { unavailable = "BlackArch is Arch only" }
+
+[pkg.jdk11-openjdk]
+groups = ["blackarch"]
+description = "OpenJDK 11 (BlackArch provider lock)"
+arch = "jdk11-openjdk"
+debian = { unavailable = "BlackArch is Arch only" }
+ubuntu = { unavailable = "BlackArch is Arch only" }
+fedora = { unavailable = "BlackArch is Arch only" }
+
+[pkg.rust]
+groups = ["blackarch"]
+description = "Rust toolchain (BlackArch provider lock)"
+arch = "rust"
+debian = { unavailable = "BlackArch is Arch only" }
+ubuntu = { unavailable = "BlackArch is Arch only" }
+fedora = { unavailable = "BlackArch is Arch only" }
+
+[pkg.opencl-mesa]
+groups = ["blackarch"]
+description = "OpenCL for Mesa (BlackArch provider lock)"
+arch = "opencl-mesa"
+debian = { unavailable = "BlackArch is Arch only" }
+ubuntu = { unavailable = "BlackArch is Arch only" }
+fedora = { unavailable = "BlackArch is Arch only" }
