@@ -71,7 +71,8 @@ def test_registered_with_one_line_and_claims_the_m7_rows():
 
 # ------------------------------------------------------------------ plan
 def test_arch_plan_methods_installed_skipped_and_unapproved_aur(make_ctx, tmp_path):
-    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "essentials"]), installed={"git", "vim"})
+    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "essentials"], extra=["firefox", "planify", "vim"]),
+                                 installed={"git", "vim"})
     plan = plan_of(module, ctx)
     assert ids(plan) == ["repo.flathub", "pacman.install", "flatpak.install"]
     names = install_names(action(plan, "pacman.install"), ctx.facts["package_manager"].native)
@@ -80,7 +81,7 @@ def test_arch_plan_methods_installed_skipped_and_unapproved_aur(make_ctx, tmp_pa
     assert {"firefox", "code", "telegram-desktop", "curl"} <= set(names)
     assert action(plan, "flatpak.install").argv[-1] == "io.github.alainm23.planify"
     text = notes(plan)
-    assert "20 app(s) selected (presets: base, essentials; 0 single), 20 package(s) in the queue, 2 already installed" in text
+    assert "21 app(s) selected (presets: base, essentials; 3 single), 21 package(s) in the queue, 2 already installed" in text
     assert "not approved: google-chrome (aur)" in text and "not approved: localsend-bin (aur)" in text
     assert "choose 'Applications' in the menu to allow a source" in text
     assert not runner.executed_mutating  # planning only reads
@@ -95,7 +96,9 @@ def test_approved_aur_adds_the_helper_bootstrap_and_review(make_ctx, tmp_path):
 
 
 def test_debian_plan_maps_names_flatpak_and_refuses_contrib(make_ctx, tmp_path):
-    module, ctx, _ = setup(make_ctx, tmp_path, family="debian", text=profile(["base", "essentials", "privacy"]))
+    module, ctx, _ = setup(make_ctx, tmp_path, family="debian",
+                                 text=profile(["base", "essentials", "privacy"],
+                                              extra=["firefox", "networkmanager-openvpn", "torbrowser-launcher"]))
     plan = plan_of(module, ctx)
     pm = ctx.facts["package_manager"]
     names = install_names(action(plan, "apt.install"), pm.native)
@@ -224,7 +227,7 @@ def test_verify_reports_what_is_still_missing(make_ctx, tmp_path):
 
 
 def test_a_failed_repository_step_skips_only_what_depends_on_it(make_ctx, tmp_path):
-    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "essentials"]))
+    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "essentials"], extra=["planify"]))
     runner.on(["flatpak", "remote-add"], prefix=True, returncode=1)
     plan = plan_of(module, ctx)
     result = module.apply(ctx, plan)
@@ -260,23 +263,26 @@ def test_no_systemd_means_a_note_not_an_action(make_ctx, tmp_path):
 
 
 def test_anydesk_service_only_for_a_native_install(make_ctx, tmp_path):
-    module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base", "remote"], approved=["aur"]), programs=SYSTEMCTL)
+    module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base"], extra=["anydesk"], approved=["aur"]),
+                           programs=SYSTEMCTL)
     assert "service:anydesk.service" in ids(plan_of(module, ctx))
-    module, ctx, _ = setup(make_ctx, tmp_path, family="debian", text=profile(["base", "remote"]), programs=SYSTEMCTL)
+    module, ctx, _ = setup(make_ctx, tmp_path, family="debian", text=profile(["base"], extra=["anydesk"]),
+                           programs=SYSTEMCTL)
     plan = plan_of(module, ctx)
     assert "service:anydesk.service" not in ids(plan)
     assert "anydesk.service: AnyDesk is not installed natively here" in notes(plan)
 
 
 def test_anydesk_service_needs_the_aur_install(make_ctx, tmp_path):
-    module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base", "remote"]), programs=SYSTEMCTL)
+    module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base"], extra=["anydesk"]), programs=SYSTEMCTL)
     plan = plan_of(module, ctx)
     assert "service:anydesk.service" not in ids(plan)
     assert "anydesk.service: AnyDesk is not part of this install" in notes(plan)
 
 
 def test_service_is_skipped_when_its_package_failed(make_ctx, tmp_path):
-    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "power"]), programs=SYSTEMCTL)
+    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base"], extra=["virt-manager"]),
+                                 programs=SYSTEMCTL)
     runner.on(["pacman", "-S", "--needed", "--noconfirm"], prefix=True, respond=fail_batch(("libvirt",)))
     plan = plan_of(module, ctx)
     result = module.apply(ctx, plan)
@@ -286,7 +292,8 @@ def test_service_is_skipped_when_its_package_failed(make_ctx, tmp_path):
 
 
 def test_rollback_disables_only_the_units_it_enabled(make_ctx, tmp_path):
-    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "power"]), programs=SYSTEMCTL)
+    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base"], extra=["virt-manager"]),
+                                programs=SYSTEMCTL)
     module.apply(ctx, plan_of(module, ctx))
     foreign = {"module": "security.firewall", "kind": "service", "status": "completed", "unit": "ufw.service"}
     result = module.rollback(ctx, [*ctx.journal.entries, foreign])
@@ -298,8 +305,10 @@ def test_rollback_disables_only_the_units_it_enabled(make_ctx, tmp_path):
 
 # ------------------------------------------------------------------ checklist + flows (D30)
 PICK = ("1\n"  # Essential
-        "10\n"  # Firefox off
-        "i 10\n"  # details
+        "10\n"  # Firefox on (a single app, in no preset)
+        "11\n"  # Google Chrome (preset) off
+        "i 11\n"  # details
+        "11\n"  # Google Chrome on again
         "x\n"  # unknown command
         "\n"  # back
         "p power\n"  # preset on
@@ -309,19 +318,18 @@ PICK = ("1\n"  # Essential
         "y\n")  # allow the AUR
 
 
-SINGLES = ["google-chrome", "planify", "code", "vim", "neovim", "vlc", "localsend", "btop", "fastfetch",
-           "telegram-desktop"]
+SINGLES = ["firefox"]
 
 
 def test_checklist_category_single_toggle_preset_and_approval(make_ctx, tmp_path):
     module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base", "essentials"]))
     ui = ConsoleUI(ctx.log, stream=io.StringIO(PICK))
     answers = {q.key: ui.ask(q, ctx.profile.setting("packages", q.key)) for q in module.questions(ctx)}
-    assert answers == {"groups": ["base", "power"], "extra": SINGLES}
+    assert answers == {"groups": ["base", "essentials", "power"], "extra": SINGLES}
     assert approved_repos(ctx.profile) == ["aur"]
     text = output(ctx.log.console)
-    assert "Firefox: deselected" in text and "preset power: selected" in text
-    assert "Firefox — Web browser" in text and "package firefox: repo firefox" in text
+    assert "Firefox: selected" in text and "Google Chrome: deselected" in text and "preset power: selected" in text
+    assert "Google Chrome — " in text and "package google-chrome: " in text
     assert "Unknown choice 'x'" in text and "Unknown choice '99'" in text
     assert "[*]" in text  # base apps are shown locked
     assert "Arch User Repository" in text and "is needed for: Google Chrome" in text
@@ -330,7 +338,7 @@ def test_checklist_category_single_toggle_preset_and_approval(make_ctx, tmp_path
 
 def test_checklist_all_none_and_locked_base(make_ctx, tmp_path):
     module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base"]))
-    script = "2\nn\na\n\n1\n3\nn\n\n\n"  # Office: none, all; Essential: Git (locked), none
+    script = "3\nn\na\n\n1\n3\nn\n\n\n"  # Office: none, all; Essential: Git (locked), none
     ui = ConsoleUI(ctx.log, stream=io.StringIO(script))
     answers = {q.key: ui.ask(q, ctx.profile.setting("packages", q.key)) for q in module.questions(ctx)}
     assert answers == {"groups": ["base"], "extra": ["libreoffice", "obsidian", "planify"]}
@@ -348,14 +356,15 @@ def test_staged_flow_saves_the_answers_to_the_profile(make_ctx, tmp_path):
     ui = ConsoleUI(ctx.log, stream=io.StringIO("y\n" + PICK))
     StagedFlow(ctx, ui, Preflight(runner, ctx.log)).run([module])
     data = tomllib.loads(ctx.profile.path.read_text(encoding="utf-8"))
-    assert data["packages"]["groups"] == ["base", "power"] and data["packages"]["extra"] == SINGLES
+    assert data["packages"]["groups"] == ["base", "essentials", "power"] and data["packages"]["extra"] == SINGLES
     assert data["apps.install"]["approved_repos"] == ["aur"] and data["modules"]["apps.install"] is True
     known = [m.id for m in default_registry().modules()]
     assert validate_profile(data, known_modules=known, known_packages=Catalog.load().packages) == []
 
 
 def test_batch_flow_takes_the_selection_from_the_profile_without_asking(make_ctx, tmp_path):
-    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "remote"], enabled=True), dry_run=True)
+    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base"], extra=["remmina", "freerdp"], enabled=True),
+                                dry_run=True)
     ui = ConsoleUI(ctx.log, stream=io.StringIO(""))  # any prompt would hit end of input
     outcome = BatchFlow(ctx, ui, Preflight(runner, ctx.log)).run([module])
     (planned_module, plan), = outcome.planned

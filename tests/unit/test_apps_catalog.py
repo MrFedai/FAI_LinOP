@@ -10,9 +10,9 @@ from fai_linop.apps.catalog import APP_KEYS, APPS_TOML, BASE, PRESETS, AppCatalo
     read_custom_list
 from fai_linop.package.mapping import DISTROS, Catalog
 
-D28_SIZES = {"base": 9, "essentials": 11, "media": 14, "cyber": 16, "remote": 4, "privacy": 8, "power": 6}
-CATEGORIES = ["Essential", "Office", "Development", "Cybersecurity", "Gaming", "Media and Editing", "Networking",
-              "Virtualization", "Privacy", "System Utilities", "Remote Access", "Personal Applications"]
+D28_SIZES = {"base": 9, "essentials": 9, "media": 2, "cyber": 6, "remote": 1, "privacy": 1, "power": 3}  # D37
+CATEGORIES = ["Essential", "Internet & Communication", "Office & Notes", "Development", "Media", "System Tools",
+              "Remote Access", "VPN & Privacy", "Virtualization", "Cybersecurity", "Gaming"]
 
 
 @pytest.fixture(scope="module")
@@ -25,10 +25,11 @@ def test_apps_toml_is_valid(catalog):
     assert catalog.problems() == []
 
 
-def test_the_briefs_twelve_categories_each_with_apps(catalog):
+def test_the_eleven_categories_each_with_apps(catalog):
+    """D37: the brief's 12 categories regrouped into 11 (Networking -> VPN & Privacy, Personal -> Internet)."""
     assert list(catalog.categories.values()) == CATEGORIES
     assert all(catalog.in_category(key) for key in catalog.categories)
-    assert len(catalog.apps) == 75  # M8b added GameMode and MangoHud (gaming.setup items)
+    assert len(catalog.apps) == 76  # M8b: GameMode, MangoHud; D37: Ollama
 
 
 def test_every_app_resolves_on_all_four_distros_or_is_unavailable_with_a_reason(catalog):
@@ -60,8 +61,10 @@ def test_presets_are_exactly_the_d28_groups(catalog):
 
 
 def test_optional_apps_are_outside_every_preset(catalog):
-    assert [a.id for a in catalog.apps.values() if a.optional] == ["cmake", "steam", "lutris", "heroic", "wine",
-                                                                       "gamemode", "mangohud"]
+    recommended = {a.id for a in catalog.apps.values() if a.groups}
+    assert {"rustdesk", "protonvpn", "ollama", "google-chrome"} <= recommended
+    assert not {"anydesk", "remmina", "freerdp", "wireguard-tools", "mangohud", "firefox"} & recommended
+    assert all(a.optional for a in catalog.apps.values() if not a.groups)
     assert all(not a.groups for a in catalog.apps.values() if a.optional)
     assert all(a.locked for a in catalog.apps.values() if BASE in a.groups)
 
@@ -81,17 +84,17 @@ def test_problems_name_every_defect(tmp_path):
     bad = tmp_path / "apps.toml"
     bad.write_text(
         '[category]\nessential = "Essential"\nempty = "Empty"\n'
-        '[app.firefox]\nname = "Firefox"\ncategory = "nowhere"\npackages = ["firefox"]\noptional = true\ncolor = 1\n'
-        '[app.web]\nname = ""\ncategory = "essential"\npackages = ["vlc", "ghost", "firefox"]\nservices = ["x y"]\n',
+        '[app.google-chrome]\nname = "Chrome"\ncategory = "nowhere"\npackages = ["google-chrome"]\noptional = true\ncolor = 1\n'
+        '[app.web]\nname = ""\ncategory = "essential"\npackages = ["vlc", "ghost", "google-chrome"]\nservices = ["x y"]\n',
         encoding="utf-8")
     problems = "\n".join(AppCatalog.load(bad).problems())
-    assert "firefox: unknown keys ['color']" in problems
-    assert "firefox: unknown category 'nowhere'" in problems
-    assert "firefox: optional = true but the app is in the D28 preset(s) essentials" in problems
+    assert "google-chrome: unknown keys ['color']" in problems
+    assert "google-chrome: unknown category 'nowhere'" in problems
+    assert "google-chrome: optional = true but the app is in the D28 preset(s) essentials" in problems
     assert "web: missing name" in problems
     assert "web: the first package must be the app id (got 'vlc')" in problems
     assert "web: package 'ghost' is not in data/packages.toml" in problems
-    assert "web: package 'firefox' already belongs to app 'firefox'" in problems
+    assert "web: package 'google-chrome' already belongs to app 'google-chrome'" in problems
     assert "web: invalid service unit 'x y'" in problems
     assert "preset base: package 'git' belongs to no app" in problems
     assert "category empty: no apps" in problems
@@ -108,11 +111,10 @@ def test_selection_from_profile_presets_and_single_apps(catalog):
 
 def test_deselecting_one_app_turns_its_preset_into_single_apps(catalog):
     sel = Selection.from_profile(catalog, ["base", "essentials", "media"], [])
-    assert sel.toggle(catalog.apps["firefox"]) == "Firefox: deselected"
+    assert sel.toggle(catalog.apps["google-chrome"]) == "Google Chrome: deselected"
     groups, extra = sel.to_profile(catalog)
     assert groups == ["base", "media"]
-    assert extra == ["google-chrome", "planify", "code", "vim", "neovim", "vlc", "localsend", "btop", "fastfetch",
-                     "telegram-desktop"]
+    assert set(extra) == set(catalog.preset("essentials")) - {"google-chrome"}
     again = Selection.from_profile(catalog, groups, extra)
     assert again.apps == sel.apps  # round trip through the profile
 

@@ -102,7 +102,6 @@ fedora = "zip"
 # ======================================================================= essentials (D28)
 
 [pkg.vim]
-groups = ["essentials"]
 description = "Vim editor"
 arch = "vim"
 debian = "vim"
@@ -137,7 +136,6 @@ ubuntu = { flatpak = "com.google.Chrome" }
 fedora = { flatpak = "com.google.Chrome", note = "Google's rpm repository is third-party and not added" }
 
 [pkg.firefox]
-groups = ["essentials"]
 description = "Firefox browser"
 flatpak = "org.mozilla.firefox"
 arch = "firefox"
@@ -165,7 +163,7 @@ ubuntu = { flatpak = "org.localsend.localsend_app" }
 fedora = { flatpak = "org.localsend.localsend_app" }
 
 [pkg.vlc]
-groups = ["essentials"]
+groups = ["media"]
 description = "VLC media player"
 flatpak = "org.videolan.VLC"
 arch = "vlc"
@@ -190,7 +188,6 @@ ubuntu = { repo = "fastfetch", since = "24.10", older = { unavailable = "not pac
 fedora = "fastfetch"
 
 [pkg.planify]
-groups = ["essentials"]
 description = "Planify task manager"
 flatpak = "io.github.alainm23.planify"
 arch = { flatpak = "io.github.alainm23.planify", note = "v3.1.0 guessed 'planify' official-then-AUR; repository status not verified, Flathub is certain" }
@@ -201,7 +198,7 @@ fedora = { flatpak = "io.github.alainm23.planify" }
 # ======================================================================= media (D28)
 
 [pkg.libreoffice]
-groups = ["media"]
+groups = ["essentials"]
 description = "Office suite"
 v25 = "libreoffice-fresh"
 flatpak = "org.libreoffice.LibreOffice"
@@ -211,7 +208,6 @@ ubuntu = "libreoffice"
 fedora = "libreoffice"
 
 [pkg.gimp]
-groups = ["media"]
 description = "Image editor"
 flatpak = "org.gimp.GIMP"
 arch = "gimp"
@@ -220,7 +216,6 @@ ubuntu = "gimp"
 fedora = "gimp"
 
 [pkg.inkscape]
-groups = ["media"]
 description = "Vector editor"
 flatpak = "org.inkscape.Inkscape"
 arch = "inkscape"
@@ -229,7 +224,6 @@ ubuntu = "inkscape"
 fedora = "inkscape"
 
 [pkg.blender]
-groups = ["media"]
 description = "3D suite"
 flatpak = "org.blender.Blender"
 arch = "blender"
@@ -238,7 +232,6 @@ ubuntu = "blender"
 fedora = "blender"
 
 [pkg.kdenlive]
-groups = ["media"]
 description = "Video editor"
 flatpak = "org.kde.kdenlive"
 arch = "kdenlive"
@@ -247,7 +240,6 @@ ubuntu = "kdenlive"
 fedora = "kdenlive"
 
 [pkg.losslesscut]
-groups = ["media"]
 description = "Lossless video cutter"
 v25 = "losslesscut-bin"
 flatpak = "no.mifi.losslesscut"
@@ -266,7 +258,6 @@ ubuntu = "obs-studio"
 fedora = "obs-studio"
 
 [pkg.audacity]
-groups = ["media"]
 description = "Audio editor"
 flatpak = "org.audacityteam.Audacity"
 arch = "audacity"
@@ -275,7 +266,6 @@ ubuntu = "audacity"
 fedora = "audacity"
 
 [pkg.easyeffects]
-groups = ["media"]
 description = "PipeWire audio effects"
 flatpak = "com.github.wwmm.easyeffects"
 arch = "easyeffects"
@@ -284,7 +274,6 @@ ubuntu = "easyeffects"
 fedora = "easyeffects"
 
 [pkg.spotify]
-groups = ["media"]
 description = "Spotify client"
 flatpak = "com.spotify.Client"
 arch = { aur = "spotify" }
@@ -293,7 +282,6 @@ ubuntu = { flatpak = "com.spotify.Client" }
 fedora = { flatpak = "com.spotify.Client" }
 
 [pkg.shortwave]
-groups = ["media"]
 description = "Internet radio"
 flatpak = "de.haeckerfelix.Shortwave"
 arch = "shortwave"
@@ -302,7 +290,6 @@ ubuntu = { flatpak = "de.haeckerfelix.Shortwave", note = "v3.1.0 check on 24.04:
 fedora = { flatpak = "de.haeckerfelix.Shortwave" }
 
 [pkg.discord]
-groups = ["media"]
 description = "Discord chat"
 flatpak = "com.discordapp.Discord"
 arch = "discord"
@@ -311,7 +298,7 @@ ubuntu = { flatpak = "com.discordapp.Discord" }
 fedora = { flatpak = "com.discordapp.Discord", note = "packaged only in RPM Fusion (third-party)" }
 
 [pkg.obsidian]
-groups = ["media"]
+groups = ["essentials"]
 description = "Markdown knowledge base"
 flatpak = "md.obsidian.Obsidian"
 arch = "obsidian"
@@ -320,7 +307,6 @@ ubuntu = { flatpak = "md.obsidian.Obsidian" }
 fedora = { flatpak = "md.obsidian.Obsidian" }
 
 [pkg.upscayl]
-groups = ["media"]
 description = "AI image upscaler"
 v25 = "upscayl-bin"
 flatpak = "org.upscayl.Upscayl"
@@ -340,7 +326,6 @@ ubuntu = "nmap"
 fedora = "nmap"
 
 [pkg.masscan]
-groups = ["cyber"]
 description = "Mass IP port scanner"
 arch = "masscan"
 debian = "masscan"
@@ -357,7 +342,6 @@ ubuntu = "wireshark"
 fedora = "wireshark"
 
 [pkg.aircrack-ng]
-groups = ["cyber"]
 description = "Wi-Fi security suite"
 arch = "aircrack-ng"
 debian = "aircrack-ng"
@@ -365,7 +349,6 @@ ubuntu = "aircrack-ng"
 fedora = "aircrack-ng"
 
 [pkg.metasploit]
-groups = ["cyber"]
 description = "Exploitation framework"
 arch = "metasploit"
 debian = { unavailable = "not in Debian (Kali only); the vendor installer is curl | sh and is not used" }
@@ -373,7 +356,6 @@ ubuntu = { unavailable = "not in Ubuntu; the vendor installer is curl | sh and i
 fedora = { unavailable = "not in Fedora; the vendor installer is curl | sh and is not used" }
 
 [pkg.exploitdb]
-groups = ["cyber"]
 description = "Exploit database (searchsploit)"
 arch = "exploitdb"
 debian = { unavailable = "not in Debian (Kali only)" }
@@ -381,7 +363,6 @@ ubuntu = { unavailable = "not in Ubuntu" }
 fedora = { unavailable = "not in Fedora" }
 
 [pkg.burpsuite]
-groups = ["cyber"]
 description = "Web security proxy"
 arch = { aur = "burpsuite", note = "not in the official repositories (v3.1.0 relied on an AUR fallback by guess)" }
 debian = { unavailable = "vendor installer only" }
@@ -405,7 +386,6 @@ ubuntu = "sqlmap"
 fedora = { unavailable = "missing in fedora container, CI run 46255446750" }
 
 [pkg.nikto]
-groups = ["cyber"]
 description = "Web server scanner"
 arch = "nikto"
 debian = { unavailable = "missing in debian-13 container, CI run 46255446750 (removed from Debian)" }
@@ -421,7 +401,6 @@ ubuntu = "hydra"
 fedora = "hydra"
 
 [pkg.john]
-groups = ["cyber"]
 description = "John the Ripper"
 arch = "john"
 debian = "john"
@@ -437,7 +416,6 @@ ubuntu = "hashcat"
 fedora = "hashcat"
 
 [pkg.ghidra]
-groups = ["cyber"]
 description = "Reverse engineering suite"
 flatpak = "org.ghidra_sre.Ghidra"
 arch = "ghidra"
@@ -446,7 +424,6 @@ ubuntu = { flatpak = "org.ghidra_sre.Ghidra" }
 fedora = { flatpak = "org.ghidra_sre.Ghidra" }
 
 [pkg.radare2]
-groups = ["cyber"]
 description = "Reverse engineering framework"
 arch = "radare2"
 debian = { unavailable = "missing in debian-13 container, CI run 46255446750" }
@@ -454,7 +431,6 @@ ubuntu = "radare2"
 fedora = "radare2"
 
 [pkg.bettercap]
-groups = ["cyber"]
 description = "Network attack / monitor tool"
 arch = "bettercap"
 debian = "bettercap"
@@ -464,7 +440,6 @@ fedora = { unavailable = "not packaged in Fedora" }
 # ======================================================================= remote (D28)
 
 [pkg.anydesk]
-groups = ["remote"]
 description = "AnyDesk remote desktop"
 v25 = "anydesk-bin"
 flatpak = "com.anydesk.Anydesk"
@@ -486,7 +461,6 @@ ubuntu = { flatpak = "com.rustdesk.RustDesk" }
 fedora = { flatpak = "com.rustdesk.RustDesk" }
 
 [pkg.remmina]
-groups = ["remote"]
 description = "Remote desktop client"
 flatpak = "org.remmina.Remmina"
 arch = "remmina"
@@ -495,7 +469,6 @@ ubuntu = "remmina"
 fedora = "remmina"
 
 [pkg.freerdp]
-groups = ["remote"]
 description = "RDP client"
 arch = "freerdp"
 debian = "freerdp3-x11"
@@ -505,7 +478,6 @@ fedora = "freerdp"
 # ======================================================================= privacy (D28)
 
 [pkg.wireguard-tools]
-groups = ["privacy"]
 description = "WireGuard tools"
 arch = "wireguard-tools"
 debian = "wireguard-tools"
@@ -513,7 +485,6 @@ ubuntu = "wireguard-tools"
 fedora = "wireguard-tools"
 
 [pkg.openvpn]
-groups = ["privacy"]
 description = "OpenVPN"
 arch = "openvpn"
 debian = "openvpn"
@@ -521,7 +492,6 @@ ubuntu = "openvpn"
 fedora = "openvpn"
 
 [pkg.networkmanager-openvpn]
-groups = ["privacy"]
 description = "NetworkManager OpenVPN plugin"
 arch = "networkmanager-openvpn"
 debian = "network-manager-openvpn"
@@ -539,7 +509,6 @@ ubuntu = { flatpak = "com.protonvpn.www", note = "Proton's apt repository is thi
 fedora = { flatpak = "com.protonvpn.www", note = "Proton's rpm repository is third-party and not added" }
 
 [pkg.riseup-vpn]
-groups = ["privacy"]
 description = "Riseup VPN client"
 arch = { aur = "riseup-vpn", note = "not in the official repositories (v3.1.0 relied on an AUR fallback by guess)" }
 debian = "riseup-vpn"
@@ -547,7 +516,6 @@ ubuntu = "riseup-vpn"
 fedora = { unavailable = "not packaged in Fedora" }
 
 [pkg.torbrowser-launcher]
-groups = ["privacy"]
 description = "Tor Browser launcher"
 flatpak = "org.torproject.torbrowser-launcher"
 arch = "torbrowser-launcher"
@@ -556,7 +524,6 @@ ubuntu = "torbrowser-launcher"
 fedora = "torbrowser-launcher"
 
 [pkg.onionshare]
-groups = ["privacy"]
 description = "Anonymous file sharing"
 flatpak = "org.onionshare.OnionShare"
 arch = "onionshare"
@@ -565,7 +532,6 @@ ubuntu = "onionshare"
 fedora = "onionshare"
 
 [pkg.metadata-cleaner]
-groups = ["privacy"]
 description = "Metadata cleaner"
 flatpak = "fr.romainvigier.MetadataCleaner"
 arch = "metadata-cleaner"
@@ -601,7 +567,6 @@ ubuntu = "libvirt-daemon-system"
 fedora = "libvirt"
 
 [pkg.devtoys]
-groups = ["power"]
 description = "Developer utilities"
 v25 = "devtoys-bin"
 arch = { aur = "devtoys-bin" }
@@ -610,7 +575,6 @@ ubuntu = { unavailable = "no Ubuntu package or Flathub app (vendor .deb only)" }
 fedora = { unavailable = "no Fedora package or Flathub app" }
 
 [pkg.clapgrep]
-groups = ["power"]
 description = "Document search GUI"
 flatpak = "de.leopoldluley.Clapgrep"
 arch = { flatpak = "de.leopoldluley.Clapgrep", note = "v3.1.0 guessed 'clapgrep' official-then-AUR; Flathub is certain" }
@@ -619,7 +583,6 @@ ubuntu = { flatpak = "de.leopoldluley.Clapgrep" }
 fedora = { flatpak = "de.leopoldluley.Clapgrep" }
 
 [pkg.converseen]
-groups = ["power"]
 description = "Batch image converter"
 flatpak = "net.fasterland.converseen"
 arch = "converseen"
@@ -628,7 +591,6 @@ ubuntu = "converseen"
 fedora = "converseen"
 
 [pkg.bleachbit]
-groups = ["power"]
 description = "Disk cleaner"
 arch = "bleachbit"
 debian = "bleachbit"
@@ -782,6 +744,15 @@ arch = { repo = "lib32-gamemode", requires = "multilib" }
 debian = { unavailable = "Arch multilib split package; 32-bit libraries come with the distro's multiarch" }
 ubuntu = { unavailable = "Arch multilib split package" }
 fedora = { unavailable = "Arch multilib split package" }
+
+[pkg.ollama]
+groups = ["power"]
+description = "Run large language models locally"
+flatpak = "com.jeffser.Alpaca"
+arch = "ollama"
+debian = { flatpak = "com.jeffser.Alpaca", note = "Alpaca: GUI with Ollama built in; no Debian package (the vendor installer is curl | sh, not used)" }
+ubuntu = { flatpak = "com.jeffser.Alpaca", note = "Alpaca: GUI with Ollama built in; no Ubuntu package (the vendor installer is curl | sh, not used)" }
+fedora = "ollama"
 
 [pkg.mangohud]
 groups = ["gaming"]

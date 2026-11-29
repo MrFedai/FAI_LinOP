@@ -231,7 +231,8 @@ class Checklist:
 
         def render(pos: int) -> Any:
             table = self.category_table(title, apps, cursor=pos)
-            return Group(table, Text("↑/↓ move · Space select · a all · n none · i details · Enter back",
+            return Group(table, Text("★ recommended (the presets) · ↑/↓ move · Space select · a all · n none · "
+                                     "i details · Enter back",
                                      style=keys.HELP_STYLE))
 
         def handle(k: str, pos: int) -> Any:
@@ -332,7 +333,8 @@ class Checklist:
             st = self.state(app.id)
             mark = "[*]" if app.locked else "[x]" if self.selection.is_selected(app.id) else "[ ]"
             method = st.method + (f" (needs {', '.join(st.repos)})" if st.repos else "")
-            table.add_row(str(number), escape(mark), escape(app.name), escape(method), escape(st.status),
+            star = "★ " if any(g != BASE for g in app.groups) else ""  # recommended = in a preset (D37)
+            table.add_row(str(number), escape(mark), escape(star + app.name), escape(method), escape(st.status),
                           escape(app.description + (" (optional)" if app.optional else "")),
                           style=keys.CURSOR_STYLE if cursor == number - 1 else None)
         return table

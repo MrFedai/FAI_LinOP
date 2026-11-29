@@ -3,7 +3,7 @@
 # One table per application:
 #   [app.<id>]
 #   name        = "Shown name"                       (required)
-#   category    = one key of [category]              (required; the brief's 12 categories)
+#   category    = one key of [category]              (required; 11 categories, D37 — the brief's 12 regrouped)
 #   packages    = ["<logical id>", …]                (required; ids of data/packages.toml, the first one is the
 #                                                     app's own id — the per-distro names and methods live ONLY
 #                                                     in data/packages.toml: repo / AUR / Flatpak / PPA / COPR /
@@ -12,24 +12,24 @@
 #   optional    = true                               (the app is in no D28 preset: picked only one by one)
 #   services    = ["unit.service", …]                (APP-015: enabled after a NATIVE install, disabled by rollback)
 #
-# Presets = the D28 groups (base always, essentials, media, cyber, remote, privacy, power). An app belongs to the
+# Presets = the D28 groups (base always, essentials, media, cyber, remote, privacy, power) = the RECOMMENDED apps
+# only (D37: one useful pick, not every alternative; e.g. remote = RustDesk). An app belongs to the
 # groups its packages carry in data/packages.toml; every package of a D28 group belongs to exactly one app here
 # (tests/unit/test_apps_catalog.py). Selecting a preset never forces it: every app can be deselected, except the
 # base apps (D28: always installed).
 
 [category]
 essential = "Essential"
-office = "Office"
+internet = "Internet & Communication"
+office = "Office & Notes"
 development = "Development"
+media = "Media"
+system = "System Tools"
+remote = "Remote Access"
+privacy = "VPN & Privacy"
+virtualization = "Virtualization"
 cyber = "Cybersecurity"
 gaming = "Gaming"
-media = "Media and Editing"
-networking = "Networking"
-virtualization = "Virtualization"
-privacy = "Privacy"
-system = "System Utilities"
-remote = "Remote Access"
-personal = "Personal Applications"
 
 # ======================================================================= Essential
 
@@ -82,6 +82,7 @@ packages = ["dosfstools"]
 name = "Firefox"
 category = "essential"
 packages = ["firefox"]
+optional = true
 description = "Web browser"
 
 [app.google-chrome]
@@ -107,6 +108,7 @@ packages = ["obsidian"]
 name = "Planify"
 category = "office"
 packages = ["planify"]
+optional = true
 description = "Task manager and to-do lists"
 
 # ======================================================================= Development
@@ -121,6 +123,7 @@ description = "Code editor (Code - OSS on Arch, Flathub elsewhere)"
 name = "Vim"
 category = "development"
 packages = ["vim"]
+optional = true
 description = "Terminal text editor"
 
 [app.neovim]
@@ -133,6 +136,7 @@ description = "Extensible terminal text editor"
 name = "DevToys"
 category = "development"
 packages = ["devtoys"]
+optional = true
 description = "Developer utilities (formatters, converters, encoders)"
 
 [app.cmake]
@@ -152,6 +156,7 @@ packages = ["nmap"]
 name = "Masscan"
 category = "cyber"
 packages = ["masscan"]
+optional = true
 
 [app.wireshark]
 name = "Wireshark"
@@ -162,21 +167,25 @@ packages = ["wireshark"]
 name = "Aircrack-ng"
 category = "cyber"
 packages = ["aircrack-ng"]
+optional = true
 
 [app.metasploit]
 name = "Metasploit"
 category = "cyber"
 packages = ["metasploit"]
+optional = true
 
 [app.exploitdb]
 name = "Exploit-DB"
 category = "cyber"
 packages = ["exploitdb"]
+optional = true
 
 [app.burpsuite]
 name = "Burp Suite"
 category = "cyber"
 packages = ["burpsuite"]
+optional = true
 
 [app.gobuster]
 name = "Gobuster"
@@ -192,6 +201,7 @@ packages = ["sqlmap"]
 name = "Nikto"
 category = "cyber"
 packages = ["nikto"]
+optional = true
 
 [app.hydra]
 name = "THC Hydra"
@@ -202,6 +212,7 @@ packages = ["hydra"]
 name = "John the Ripper"
 category = "cyber"
 packages = ["john"]
+optional = true
 description = "Password cracker"
 
 [app.hashcat]
@@ -213,16 +224,19 @@ packages = ["hashcat"]
 name = "Ghidra"
 category = "cyber"
 packages = ["ghidra"]
+optional = true
 
 [app.radare2]
 name = "radare2"
 category = "cyber"
 packages = ["radare2"]
+optional = true
 
 [app.bettercap]
 name = "Bettercap"
 category = "cyber"
 packages = ["bettercap"]
+optional = true
 
 # ----------------------------------------------------------------------- security tool categories (M8a, SEC-019)
 #
@@ -316,26 +330,31 @@ packages = ["vlc"]
 name = "GIMP"
 category = "media"
 packages = ["gimp"]
+optional = true
 
 [app.inkscape]
 name = "Inkscape"
 category = "media"
 packages = ["inkscape"]
+optional = true
 
 [app.blender]
 name = "Blender"
 category = "media"
 packages = ["blender"]
+optional = true
 
 [app.kdenlive]
 name = "Kdenlive"
 category = "media"
 packages = ["kdenlive"]
+optional = true
 
 [app.losslesscut]
 name = "LosslessCut"
 category = "media"
 packages = ["losslesscut"]
+optional = true
 
 [app.obs-studio]
 name = "OBS Studio"
@@ -346,48 +365,56 @@ packages = ["obs-studio"]
 name = "Audacity"
 category = "media"
 packages = ["audacity"]
+optional = true
 
 [app.easyeffects]
 name = "Easy Effects"
 category = "media"
 packages = ["easyeffects"]
+optional = true
 
 [app.shortwave]
 name = "Shortwave"
 category = "media"
 packages = ["shortwave"]
+optional = true
 
 [app.upscayl]
 name = "Upscayl"
 category = "media"
 packages = ["upscayl"]
+optional = true
 
 [app.converseen]
 name = "Converseen"
 category = "media"
 packages = ["converseen"]
+optional = true
 
 # ======================================================================= Networking
 
 [app.localsend]
 name = "LocalSend"
-category = "networking"
+category = "internet"
 packages = ["localsend"]
 
 [app.wireguard-tools]
 name = "WireGuard tools"
-category = "networking"
+category = "privacy"
 packages = ["wireguard-tools"]
+optional = true
 
 [app.openvpn]
 name = "OpenVPN"
-category = "networking"
+category = "privacy"
 packages = ["openvpn"]
+optional = true
 
 [app.networkmanager-openvpn]
 name = "NetworkManager OpenVPN"
-category = "networking"
+category = "privacy"
 packages = ["networkmanager-openvpn"]
+optional = true
 
 # ======================================================================= Virtualization
 
@@ -405,6 +432,13 @@ packages = ["qemu"]
 
 # ======================================================================= Privacy
 
+[app.ollama]
+name = "Ollama"
+category = "virtualization"
+packages = ["ollama"]
+description = "Run AI language models locally (Alpaca app on Debian / Ubuntu)"
+services = ["ollama.service"]
+
 [app.protonvpn]
 name = "Proton VPN"
 category = "privacy"
@@ -414,21 +448,25 @@ packages = ["protonvpn"]
 name = "Riseup VPN"
 category = "privacy"
 packages = ["riseup-vpn"]
+optional = true
 
 [app.torbrowser-launcher]
 name = "Tor Browser"
 category = "privacy"
 packages = ["torbrowser-launcher"]
+optional = true
 
 [app.onionshare]
 name = "OnionShare"
 category = "privacy"
 packages = ["onionshare"]
+optional = true
 
 [app.metadata-cleaner]
 name = "Metadata Cleaner"
 category = "privacy"
 packages = ["metadata-cleaner"]
+optional = true
 
 # ======================================================================= System Utilities
 
@@ -446,11 +484,13 @@ packages = ["fastfetch"]
 name = "BleachBit"
 category = "system"
 packages = ["bleachbit"]
+optional = true
 
 [app.clapgrep]
 name = "Clapgrep"
 category = "system"
 packages = ["clapgrep"]
+optional = true
 
 # ======================================================================= Remote Access
 
@@ -458,6 +498,7 @@ packages = ["clapgrep"]
 name = "AnyDesk"
 category = "remote"
 packages = ["anydesk"]
+optional = true
 services = ["anydesk.service"]
 
 [app.rustdesk]
@@ -469,25 +510,29 @@ packages = ["rustdesk"]
 name = "Remmina"
 category = "remote"
 packages = ["remmina"]
+optional = true
 
 [app.freerdp]
 name = "FreeRDP"
 category = "remote"
 packages = ["freerdp"]
+optional = true
 
 # ======================================================================= Personal Applications
 
 [app.telegram-desktop]
 name = "Telegram"
-category = "personal"
+category = "internet"
 packages = ["telegram-desktop"]
 
 [app.discord]
 name = "Discord"
-category = "personal"
+category = "internet"
 packages = ["discord"]
+optional = true
 
 [app.spotify]
 name = "Spotify"
-category = "personal"
+category = "media"
 packages = ["spotify"]
+optional = true

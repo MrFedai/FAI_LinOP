@@ -18,15 +18,13 @@ from fai_linop.package.mapping import (
 # D28 (docs/PACKAGE_REVIEW.md in v3.1.0, CLAUDE.md D28): logical names per group, as the owner approved them
 D28 = {
     "base": "git curl wget unzip zip man-db man-pages ntfs-3g dosfstools",
-    "essentials": "vim neovim code google-chrome firefox telegram-desktop localsend vlc btop fastfetch planify",
-    "media": "libreoffice-fresh gimp inkscape blender kdenlive losslesscut obs-studio audacity easyeffects spotify "
-             "shortwave discord obsidian upscayl",
-    "cyber": "nmap masscan wireshark-qt aircrack-ng metasploit exploitdb burpsuite gobuster sqlmap nikto hydra john "
-             "hashcat ghidra radare2 bettercap",
-    "remote": "anydesk rustdesk remmina freerdp",
-    "privacy": "wireguard-tools openvpn networkmanager-openvpn proton-vpn-gtk-app riseup-vpn torbrowser-launcher "
-               "onionshare metadata-cleaner",
-    "power": "virt-manager qemu-desktop devtoys clapgrep converseen bleachbit",
+    # D37 (owner 2026-11-29): a preset holds the recommended apps only; the rest stay in the catalog, unticked
+    "essentials": "google-chrome telegram-desktop localsend libreoffice-fresh obsidian code neovim btop fastfetch",
+    "media": "vlc obs-studio",
+    "cyber": "nmap wireshark-qt sqlmap gobuster hydra hashcat",
+    "remote": "rustdesk",
+    "privacy": "proton-vpn-gtk-app",
+    "power": "virt-manager qemu-desktop ollama",
     "recovery": "timeshift",
     "optimization": "ananicy-cpp",
 }
@@ -77,7 +75,7 @@ def test_d28_groups_exact(catalog):
         for name in names.split():  # D28 names are logical ids or the v2.5 name (libreoffice-fresh …)
             pkg = catalog.by_v25(name)
             assert pkg is not None and pkg.id in members, (group, name)
-    assert sum(len(v.split()) for k, v in D28.items() if k not in ("recovery", "optimization")) == 68
+    assert sum(len(v.split()) for k, v in D28.items() if k not in ("recovery", "optimization")) == 31
 
 
 def test_d28_removed_are_absent(catalog):
