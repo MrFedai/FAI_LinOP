@@ -63,3 +63,56 @@ def test_console_ui_prompts_from_stream(console):
     assert ui.confirm("Go?", True) is True  # empty answer -> default
     assert ui.ask(Question("b", "Bool?", kind="bool"), True) is False
     assert ui.ask(Question("c", "Pick", kind="choice", choices=("alpha", "beta")), "alpha") == "beta"
+
+
+def test_choice_is_numbered_one_per_line_with_example(console):
+    from fai_linop.core.module import Question
+    from fai_linop.core.profile import ZSH_THEME_HINTS, ZSH_THEMES
+
+    ui = ConsoleUI(RunLog(console), stream=io.StringIO("9\n2\n\nbira\n"))
+    q = Question("zsh_theme", "Zsh theme", kind="choice", choices=ZSH_THEMES, hints=ZSH_THEME_HINTS)
+    assert ui.ask(q, "agnoster") == "robbyrussell"  # 9 is out of range -> asked again, 2 = robbyrussell
+    text = output(console)
+    assert " 1) agnoster  (Powerline:" in text and " 4) powerlevel10k  (" in text
+    assert "Select [1-4] (1)" in text and "number from 1 to 4" in text
+    assert ui.ask(q, "bira") == "bira"  # Enter keeps the default
+    assert ui.ask(q, "agnoster") == "bira"  # the name still works
+
+
+def _staged_registry():
+    from fai_linop.core.module import Plan
+
+    class Apps(DemoModule):
+        id, title, menu, order = "demo.apps", "Apps", "apps", 5
+
+        def plan(self, ctx, answers):
+            return Plan(self.id, [])
+
+    class Desk(Apps):
+        id, title, menu, order = "demo.desk", "Desk", "desktop", 20
+
+    return Registry([Apps, DemoModule, Desk])
+
+
+def test_menu_section_continues_with_the_next_one(console):
+    from fai_linop.ui.menu import run_menu
+
+    ran: list[list[str]] = []
+    # 2 = Applications; Enter -> next section (3. Terminal); n -> back to the menu; 0 = exit
+    ui = ConsoleUI(RunLog(console), stream=io.StringIO("2\n\nn\n0\n"))
+    run_menu(ui, _staged_registry(), run_modules=lambda ms: ran.append([m.id for m in ms]) or 0,
+             run_check=lambda: 0)
+    assert ran == [["demo.apps"], ["demo.echo"]]
+    text = output(console)
+    assert "Continue with 3. Terminal & Shell?" in text and "Continue with 4. Desktop Customization?" in text
+    assert "11. Full staged run" in text
+
+
+def test_menu_full_run_by_number_and_letter(console):
+    from fai_linop.ui.menu import run_menu
+
+    ran: list[list[str]] = []
+    ui = ConsoleUI(RunLog(console), stream=io.StringIO("11\nf\n0\n"))
+    run_menu(ui, _staged_registry(), run_modules=lambda ms: ran.append([m.id for m in ms]) or 0,
+             run_check=lambda: 0)
+    assert ran == [["demo.apps", "demo.echo", "demo.desk"]] * 2

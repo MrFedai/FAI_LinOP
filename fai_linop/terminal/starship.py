@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Action, Check, Context, Plan, Question
-from fai_linop.core.profile import STARSHIP_PRESETS
+from fai_linop.core.profile import STARSHIP_PRESET_HINTS, STARSHIP_PRESETS
 from fai_linop.dotfiles.diff import SAME, UPDATE, FileChange, read_bytes
 from fai_linop.fonts.manager import StepOutcome, apply_actions, distribution, write_file
 from fai_linop.require.resolver import home_of
@@ -55,7 +55,7 @@ class StarshipModule(TerminalModule):
     def questions(self, ctx: Context) -> list[Question]:
         p = ctx.profile
         qs = [Question("starship_preset", "Starship preset", kind="choice",
-                       default=p.setting("shell", "starship_preset"), choices=PRESETS)]
+                       default=p.setting("shell", "starship_preset"), choices=PRESETS, hints=STARSHIP_PRESET_HINTS)]
         dist = distribution(ctx)
         if dist is not None and dist.family == "fedora" and ctx.runner.which("starship") is None:
             qs.append(Question("starship_copr", "Starship is only in the third-party COPR atim/starship on Fedora. "

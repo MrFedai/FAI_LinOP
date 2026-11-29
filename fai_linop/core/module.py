@@ -46,6 +46,8 @@ class Question:
     kind: str = "bool"  # bool | choice | text
     default: Any = None
     choices: tuple[str, ...] = ()
+    # choice: option -> short example shown in brackets after it, one option per line ("agnoster (user@host ▶ ~)")
+    hints: dict[str, str] = field(default_factory=dict, compare=False, hash=False)
 
 
 @dataclass

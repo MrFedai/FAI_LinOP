@@ -85,9 +85,11 @@ class BlackArchModule(SecurityModule):
     def questions(self, ctx: Context) -> list[Question]:
         return [
             Question("action", "BlackArch: install or remove?", kind="choice", default="install",
-                     choices=("install", "remove")),
+                     choices=("install", "remove"),
+                     hints={"install": "add the BlackArch repository", "remove": "take the repository away again"}),
             Question("tools", "BlackArch tools: none, core (webapp, networking, wireless) or full (20 GB+)?",
-                     kind="choice", default="none", choices=("none", "core", "full")),
+                     kind="choice", default="none", choices=("none", "core", "full"),
+                     hints={"none": "repository only", "core": "webapp, networking, wireless", "full": "every tool, 20 GB+"}),
             Question("strap_checksum", "Pinned strap.sh checksum (sha256 or sha1 from blackarch.org/downloads.html; "
                      "empty = do not enable)", kind="text", default=""),
         ]

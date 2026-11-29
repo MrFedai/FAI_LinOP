@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fai_linop.core.module import Context, Question
-from fai_linop.core.profile import KITTY_THEMES
+from fai_linop.core.profile import KITTY_THEME_HINTS, KITTY_THEMES
 from fai_linop.dotfiles.diff import SAME, FileChange, read_bytes
 from fai_linop.require.resolver import home_of
 from fai_linop.terminal import (
@@ -46,7 +46,8 @@ class KittyModule(TerminalModule):
 
     def questions(self, ctx: Context) -> list[Question]:
         return [Question("kitty_theme", "Kitty theme", kind="choice",
-                         default=ctx.profile.setting("terminal", "kitty_theme"), choices=THEMES)]
+                         default=ctx.profile.setting("terminal", "kitty_theme"), choices=THEMES,
+                         hints=KITTY_THEME_HINTS)]
 
     def steps(self, ctx: Context, answers: dict[str, Any], out: StepPlan) -> None:
         home = home_of()

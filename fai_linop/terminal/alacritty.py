@@ -14,7 +14,7 @@ import tomlkit
 from tomlkit.exceptions import TOMLKitError
 
 from fai_linop.core.module import Context, Question
-from fai_linop.core.profile import ALACRITTY_THEMES
+from fai_linop.core.profile import ALACRITTY_THEME_HINTS, ALACRITTY_THEMES
 from fai_linop.dotfiles.diff import SAME, FileChange, read_bytes
 from fai_linop.require.resolver import home_of
 from fai_linop.terminal import StepPlan, TerminalModule, file_action, has_files, load_sources, plan_clone
@@ -58,7 +58,8 @@ class AlacrittyModule(TerminalModule):
 
     def questions(self, ctx: Context) -> list[Question]:
         return [Question("alacritty_theme", "Alacritty theme", kind="choice",
-                         default=ctx.profile.setting("terminal", "alacritty_theme"), choices=THEMES)]
+                         default=ctx.profile.setting("terminal", "alacritty_theme"), choices=THEMES,
+                         hints=ALACRITTY_THEME_HINTS)]
 
     def steps(self, ctx: Context, answers: dict[str, Any], out: StepPlan) -> None:
         theme = str(answers.get("alacritty_theme") or "none")

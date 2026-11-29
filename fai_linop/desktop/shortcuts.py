@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
+from fai_linop.core.profile import THEME_MODE_HINTS
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.fonts.manager import StepOutcome, apply_actions, rollback_files, verify_files
 
@@ -489,7 +490,8 @@ class GeneratedDesktop(Module):
     def questions(self, ctx: Context) -> list[Question]:
         return [
             Question("theme", f"Colour mode for {self.title} (keep = leave it as it is)", kind="choice",
-                     default=ctx.profile.setting("theme", "mode"), choices=("dark", "light", "keep")),
+                     default=ctx.profile.setting("theme", "mode"), choices=("dark", "light", "keep"),
+                     hints=THEME_MODE_HINTS),
             Question("shortcuts", f"Generate the portable shortcuts (Alt+W, Alt+Return, ...) for {self.title}?",
                      default=ctx.profile.setting("shortcuts", "apply")),
             Question("replace_conflicts", CONFLICT_QUESTION, default=False),

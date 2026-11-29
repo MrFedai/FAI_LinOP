@@ -22,6 +22,7 @@ from typing import Any
 
 from fai_linop.core.errors import PlanError
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
+from fai_linop.core.profile import SHELL_HINTS
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.dotfiles.diff import FileChange, read_bytes
 from fai_linop.fonts.manager import (  # noqa: F401 - FileAction / file_action are re-exported for the modules
@@ -381,7 +382,8 @@ class TerminalModule(Module):
 def login_questions(ctx: Context, shell: str) -> list[Question]:
     """The login-shell questions every shell module asks (saved in ``[shell]``)."""
     return [
-        Question("name", "Login shell", kind="choice", default=ctx.profile.setting("shell", "name"), choices=SHELLS),
+        Question("name", "Login shell", kind="choice", default=ctx.profile.setting("shell", "name"), choices=SHELLS,
+                 hints=SHELL_HINTS),
         Question("set_default", "Change the login shell with chsh when it is not already the one chosen above?",
                  default=ctx.profile.setting("shell", "set_default")),
     ]

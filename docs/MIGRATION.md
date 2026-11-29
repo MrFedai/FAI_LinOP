@@ -7,7 +7,7 @@ Per-feature details: [`MIGRATION_MATRIX.md`](MIGRATION_MATRIX.md); registry: `fa
 
 | v2.5 | 4.0 |
 |---|---|
-| `bash setup.sh` → menu 1 "Start installation" | `./setup.sh` → `linop` main menu, then one module at a time (D30) |
+| `bash setup.sh` → menu 1 "Start installation" | `./setup.sh` → `linop` main menu (`11` = full run, or any section; Enter after a section continues with the next), then one module at a time (D30) |
 | menu 2 "Smart Factory Reset" | `linop reset` (D19): explicit lists, protected list also for configs, verified backup first, typed `CLEAN`; try `linop --dry-run reset` |
 | "resume" (never worked) | `linop resume` (journal-driven) |
 | answers lost after the run | saved to `~/.config/linop/profile.toml`, reused as defaults |

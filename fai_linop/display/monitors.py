@@ -19,6 +19,7 @@ from typing import Any
 
 from fai_linop.core.errors import BackupError, PlanError
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
+from fai_linop.core.profile import TIE_BREAK_HINTS
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.display import Backend, DisplayError, DisplayState, backends, select_backend
 from fai_linop.display import hyprland as hypr
@@ -149,7 +150,7 @@ class MonitorsModule(Module):
     def questions(self, ctx: Context) -> list[Question]:
         return [Question("tie_break", "When the highest resolution and the highest refresh rate cannot be used "
                          "together, prefer", kind="choice", default=ctx.profile.setting("display", "tie_break"),
-                         choices=TIE_BREAKS)]
+                         choices=TIE_BREAKS, hints=TIE_BREAK_HINTS)]
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         backend = self.backend(ctx)

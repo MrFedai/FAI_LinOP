@@ -31,6 +31,7 @@ from typing import Any
 
 from fai_linop.core.errors import LinopError
 from fai_linop.core.module import Action, Check, Context, ModuleResult, Plan, Problem, Question
+from fai_linop.core.profile import THEME_MODE_HINTS
 from fai_linop.desktop import theme
 from fai_linop.desktop.base import DesktopModule, running_desktop
 from fai_linop.desktop.shortcuts import rollback_settings, setting_handler, verify_settings
@@ -120,7 +121,8 @@ class HyprlandModule(DesktopModule):
 
     def questions(self, ctx: Context) -> list[Question]:
         return [Question("theme", "Colour mode for GTK / libadwaita apps under Hyprland (keep = leave it as it is)",
-                         kind="choice", default=ctx.profile.setting("theme", "mode"), choices=theme.MODES)]
+                         kind="choice", default=ctx.profile.setting("theme", "mode"), choices=theme.MODES,
+                         hints=THEME_MODE_HINTS)]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         problems = super().validate(ctx, answers)

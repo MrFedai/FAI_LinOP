@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Context, Question
-from fai_linop.core.profile import ZSH_THEMES
+from fai_linop.core.profile import ZSH_THEME_HINTS, ZSH_THEMES
 from fai_linop.dotfiles.diff import SAME, read_bytes
 from fai_linop.require.resolver import home_of
 from fai_linop.terminal import (
@@ -77,7 +77,8 @@ class ZshModule(TerminalModule):
         return [
             *login_questions(ctx, "zsh"),
             Question("ohmyzsh", "Install Oh-My-Zsh (pinned git commit, ONE-WAY)?", default=p.setting("shell", "ohmyzsh")),
-            Question("zsh_theme", "Zsh theme", kind="choice", default=p.setting("shell", "zsh_theme"), choices=THEMES),
+            Question("zsh_theme", "Zsh theme", kind="choice", default=p.setting("shell", "zsh_theme"), choices=THEMES,
+                     hints=ZSH_THEME_HINTS),
         ]
 
     def package_ids(self, ctx: Context, answers: dict[str, Any]) -> list[str]:

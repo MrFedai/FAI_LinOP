@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, TextIO
 
+from rich.markup import escape
 from rich.prompt import Confirm, Prompt
 
 from fai_linop.core.log import RunLog
@@ -40,7 +41,8 @@ MENU: tuple[MenuEntry, ...] = (
     MenuEntry("9", "recovery", "Backup & Restore", "M10"),
     MenuEntry("10", "check", "Compatibility Check", "M2"),
 )
-FULL_RUN = "f"
+FULL_RUN = "11"
+FULL_RUN_ALIAS = "f"  # the letter of earlier builds still works
 EXIT = "0"
 
 
@@ -80,12 +82,33 @@ class ConsoleUI:
             return answer
         if question.kind == "bool":
             return self.confirm(question.prompt, bool(default))
-        choices = list(question.choices) or None
-        default_s = None if default is None else str(default)
-        answer = Prompt.ask(question.prompt, choices=choices, default=default_s, console=self.console,
-                            stream=self.stream)
+        if question.choices:
+            answer = self.pick(question.prompt, question.choices, default, question.hints)
+        else:
+            default_s = None if default is None else str(default)
+            answer = Prompt.ask(question.prompt, default=default_s, console=self.console, stream=self.stream)
         self.log.record("info", f"{question.prompt} -> {answer}", key=question.key)
         return answer
+
+    def pick(self, prompt: str, options: Sequence[str], default: Any = None,
+             hints: dict[str, str] | None = None) -> str:
+        """Numbered choice, one option per line with its example in brackets (v2.5 "1) agnoster (Powerline)").
+        The answer is the number; the option's name is accepted too. Enter keeps the default."""
+        options = list(options)
+        hints = hints or {}
+        self.console.print(f"[bold]{escape(prompt)}[/]")
+        for number, option in enumerate(options, 1):
+            hint = f"  [dim]({escape(hints[option])})[/]" if hints.get(option) else ""
+            self.console.print(f"  {number:>2}) [bold]{escape(option)}[/]{hint}")
+        default_n = str(options.index(default) + 1) if default in options else None
+        while True:
+            raw = Prompt.ask(f"Select [1-{len(options)}]", default=default_n, console=self.console,
+                             stream=self.stream).strip()
+            if raw.isdigit() and 1 <= int(raw) <= len(options):
+                return options[int(raw) - 1]
+            if raw in options:
+                return raw
+            self.console.print(f"[red]Please enter a number from 1 to {len(options)}.[/]")
 
     def choose(self, prompt: str, choices: Sequence[str]) -> str:
         answer = Prompt.ask(prompt, choices=list(choices), console=self.console, stream=self.stream,
@@ -118,7 +141,7 @@ def render_menu(ui: ConsoleUI, registry: Registry, commands: Sequence[str] = ("c
         suffix = "" if available else f"  [dim](not available yet — {entry.milestone})[/]"
         ui.console.print(f"{entry.number:>3}. {entry.title}{suffix}")
     full = "" if len(registry) else "  [dim](not available yet)[/]"
-    ui.console.print(f"{FULL_RUN.upper():>3}. Full staged run (every module in order){full}")
+    ui.console.print(f"{FULL_RUN:>3}. Full staged run (every module in order){full}")
     ui.console.print(f"{EXIT:>3}. Exit")
 
 
@@ -132,15 +155,15 @@ def run_menu(
 ) -> int:
     """Loop until Exit. Returns the exit code of the last action that ran (0 when nothing ran).
     ``run_recovery`` serves menu 9 (Backup & Restore: runs, rollback, resume, Smart Factory Reset — M10)."""
-    choices = [e.number for e in MENU] + [FULL_RUN, FULL_RUN.upper(), EXIT]
+    choices = [e.number for e in MENU] + [FULL_RUN, FULL_RUN_ALIAS, FULL_RUN_ALIAS.upper(), EXIT]
     commands = ("check", "recovery") if run_recovery is not None else ("check",)
     code = 0
     while True:
         render_menu(ui, registry, commands)
-        picked = ui.choose("Choose", choices).lower()
+        picked = ui.choose(f"Select [0-{FULL_RUN}]", choices).lower()
         if picked == EXIT:
             return code
-        if picked == FULL_RUN:
+        if picked in (FULL_RUN, FULL_RUN_ALIAS):
             modules, title = registry.modules(), "Full staged run"
         else:
             entry = next(e for e in MENU if e.number == picked)
@@ -150,8 +173,36 @@ def run_menu(
             if entry.key == "recovery" and run_recovery is not None:
                 code = run_recovery()
                 continue
-            modules, title = entry_modules(entry, registry), entry.title
+            code = _run_onward(ui, registry, entry, run_modules, code)
+            continue
         if not modules:
             ui.log.warning(f"{title}: not available yet (no module is registered for it in this build).")
             continue
         code = run_modules(modules)
+
+
+def _run_onward(ui: ConsoleUI, registry: Registry, entry: MenuEntry,
+                run_modules: Callable[[list[Module]], int], code: int) -> int:
+    """v2.5 ArCoN flow: when a section finishes, offer the next one in menu order (Enter = yes, n = back to the
+    menu). Sections without modules, commands (check, recovery) and modules this chain already ran are passed over."""
+    ran: set[str] = set()
+    current: MenuEntry | None = entry
+    while current is not None:
+        modules = [m for m in entry_modules(current, registry) if m.id not in ran]
+        if not modules:
+            ui.log.warning(f"{current.title}: not available yet (no module is registered for it in this build).")
+            return code
+        code = run_modules(modules)
+        ran.update(m.id for m in modules)
+        current = _next_entry(current, registry, ran)
+        if current is not None and not ui.confirm(f"Continue with {current.number}. {current.title}?", True):
+            return code
+    return code
+
+
+def _next_entry(entry: MenuEntry, registry: Registry, ran: set[str]) -> MenuEntry | None:
+    later = MENU[MENU.index(entry) + 1:]
+    for candidate in later:
+        if any(m.id not in ran for m in entry_modules(candidate, registry)):
+            return candidate
+    return None

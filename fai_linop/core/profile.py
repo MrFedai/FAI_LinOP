@@ -156,6 +156,46 @@ ZSH_THEMES = ("agnoster", "robbyrussell", "bira", "powerlevel10k")
 ZSH_PLUGINS = ("git", "zsh-autosuggestions", "zsh-syntax-highlighting")  # v2.5 set (TRM-013)
 STARSHIP_PRESETS = ("none", "pastel", "tokyo-night", "pure-preset", "gruvbox-rainbow")
 
+# Example shown in brackets next to each option of a numbered choice (ui ConsoleUI.ask, v2.5 "agnoster (Powerline)")
+SHELL_HINTS = {
+    "zsh": "Oh-My-Zsh, themes, plugins",
+    "fish": "suggestions as you type, built in",
+    "bash": "the default shell of most distributions",
+}
+ZSH_THEME_HINTS = {
+    "agnoster": "Powerline:  user@host ▶ ~/dir ▶ main ▶",
+    "robbyrussell": "simple:  ➜  dir git:(main)",
+    "bira": "two lines:  ╭─user@host ~/dir ‹main›  ╰─$",
+    "powerlevel10k": "most features, setup wizard on first start",
+}
+_TERMINAL_THEME_HINTS = {
+    "none": "the terminal's own default colours",
+    "dracula": "dark, purple / pink accents",
+    "nord": "cool blue-grey",
+    "gruvbox_dark": "warm retro brown / orange",
+    "tokyo_night": "dark navy with neon blue",
+    "cyberpunk": "black with neon pink / cyan",
+    "omni": "dark purple with pink",
+}
+KITTY_THEME_HINTS = {k: v for k, v in _TERMINAL_THEME_HINTS.items() if k in KITTY_THEMES}
+ALACRITTY_THEME_HINTS = {k: v for k, v in _TERMINAL_THEME_HINTS.items() if k in ALACRITTY_THEMES}
+STARSHIP_PRESET_HINTS = {
+    "none": "Starship's own default prompt",
+    "pastel": "pastel Powerline blocks:  user  ~/dir  main",
+    "tokyo-night": "dark navy Powerline blocks",
+    "pure-preset": "minimal:  ~/dir main  ❯",
+    "gruvbox-rainbow": "warm, colourful Powerline blocks",
+}
+THEME_MODE_HINTS = {
+    "dark": "dark windows, e.g. adw-gtk3-dark",
+    "light": "light windows, e.g. adw-gtk3",
+    "keep": "leave the colour mode as it is",
+}
+TIE_BREAK_HINTS = {
+    "resolution": "e.g. 3840x2160 at 60 Hz",
+    "refresh": "e.g. 2560x1440 at 144 Hz",
+}
+
 GNOME_PICTURE_OPTIONS = ("none", "wallpaper", "centered", "scaled", "stretched", "zoom", "spanned")
 DEFAULT_WALLPAPER_REPO = "https://github.com/MrFedai/wallp"  # D25 (owner decision 2026-11-27)
 _PNP = re.compile(r"^[A-Z]{3}$")
