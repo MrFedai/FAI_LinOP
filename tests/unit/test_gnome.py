@@ -1,0 +1,291 @@
+"""GNOME adapter (CFG-014…CFG-032, DSK-001, DSK-002, DSK-024): gno.conf through dconf with D18 only, backup, verify,
+rollback, clipboard extension (owner Q2), D35 reports. Fake dconf / gsettings behind the CommandRunner only."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from fai_linop.core.runner import Result
+from fai_linop.desktop import wallpaper
+from fai_linop.desktop.gnome import (
+    CLIPBOARD_UUID,
+    GnomeModule,
+    dconf_diff,
+    gvariant_list,
+    gvariant_strings,
+    normalize,
+    parse_keyfile,
+    render_keyfile,
+)
+from fai_linop.dotfiles import deploy as dot_deploy
+from fai_linop.dotfiles.substitute import check
+from m5kit import context, runner_for
+from test_display import facts
+
+REPO_GNO = dot_deploy.REPO_ROOT / "configs/gno.conf"
+PROGRAMS = {"dconf": "/usr/bin/dconf", "gsettings": "/usr/bin/gsettings",
+            "gnome-extensions": "/usr/bin/gnome-extensions", "yay": "/usr/bin/yay"}
+
+
+class Dconf:
+    """Fake dconf database + gsettings / gnome-extensions of a GNOME session."""
+
+    def __init__(self, text: str = "", *, enabled=(), shell_knows=True):
+        self.db = parse_keyfile(text)
+        self.enabled = list(enabled)
+        self.shell_knows = shell_knows  # False = extension installed in this run, Shell learns it at next login
+        self.log: list[tuple[str, ...]] = []
+        self.loads: list[str] = []
+        self.envs: list[dict | None] = []
+
+    def attach(self, runner):
+        original = runner._execute
+
+        def execute(argv, *, timeout, input, env, cwd):  # noqa: A002
+            bare = argv[2:] if argv[:2] == ("sudo", "--") else argv
+            self.envs.append(env)
+            if bare[0] in ("dconf", "gsettings", "gnome-extensions"):
+                self.log.append(tuple(bare))
+                return self.handle(tuple(bare), input)
+            return original(argv, timeout=timeout, input=input, env=env, cwd=cwd)
+
+        runner._execute = execute
+        return runner
+
+    def handle(self, argv, data):
+        if argv == ("dconf", "dump", "/"):
+            return Result(argv, 0, render_keyfile(self.db))
+        if argv[:3] == ("dconf", "reset", "-f"):
+            root = argv[3].strip("/")
+            for section in [s for s in self.db if s == root or s.startswith(root + "/")]:
+                del self.db[section]
+            return Result(argv, 0)
+        if argv[:2] == ("dconf", "reset"):
+            section, _, key = argv[2].strip("/").rpartition("/")
+            self.db.get(section, {}).pop(key, None)
+            return Result(argv, 0)
+        if argv == ("dconf", "load", "/"):
+            self.loads.append(data)
+            for section, keys in parse_keyfile(data).items():
+                self.db.setdefault(section, {}).update(keys)
+            return Result(argv, 0)
+        if argv[:2] == ("gsettings", "get"):
+            return Result(argv, 0, gvariant_list(self.enabled) if self.enabled else "@as []")
+        if argv[:2] == ("gsettings", "set"):
+            self.enabled = gvariant_strings(argv[4])
+            return Result(argv, 0)
+        if argv[:2] == ("gnome-extensions", "enable"):
+            if not self.shell_knows:
+                return Result(argv, 2, "", f"Extension “{argv[2]}” does not exist")
+            self.enabled.append(argv[2])
+            return Result(argv, 0)
+        raise AssertionError(argv)
+
+
+def gnome_ctx(make_ctx, tmp_path, *, dconf=None, family="arch", profile="", dry_run=False, installed=(),
+              programs=None, desktop="gnome", dbus=True):
+    dconf = dconf or Dconf()
+    runner = dconf.attach(runner_for(family, installed=installed, programs={**PROGRAMS, **(programs or {})}))
+    ctx = context(make_ctx, tmp_path, family=family, runner=runner, profile=profile, dry_run=dry_run)
+    ctx.facts["system"] = facts(desktop, dbus=dbus, family=family)
+    return ctx, dconf
+
+
+def module_for(tmp_path) -> GnomeModule:
+    module = GnomeModule()
+    module.root = tmp_path / "sysroot"  # never probe this machine's /usr/share
+    return module
+
+
+def run(module, ctx, answers=None):
+    answers = module.default_answers(ctx) if answers is None else answers
+    assert not [p for p in module.validate(ctx, answers) if p.blocking], module.validate(ctx, answers)
+    plan = module.plan(ctx, answers)
+    return plan, module.apply(ctx, plan), module.verify(ctx, plan)
+
+
+# ------------------------------------------------------------------ helpers
+def test_keyfile_helpers():
+    data = parse_keyfile("# c\n[a/b]\nx=1\n\n[c]\ny='q r'\n")
+    assert data == {"a/b": {"x": "1"}, "c": {"y": "'q r'"}}
+    assert normalize("['blackArch','devtools', 'x y']") == normalize("['blackArch', 'devtools', 'x y']")
+    assert normalize("'a b'") != normalize("'ab'")
+    assert gvariant_strings("['a', 'b']") == ["a", "b"] and gvariant_strings("@as []") == []
+    assert gvariant_strings("nonsense") == [] and gvariant_list(["it's"]) == "['it\\'s']"
+    current = {"s": {"k": "1"}, "org/gnome/desktop/app-folders/folders/x": {"a": "1"}}
+    diff = dconf_diff({"s": {"k": "1", "n": "2"}}, current)
+    assert [c[:2] for c in diff.changed] == [("s", "n")] and len(diff.removed_folders) == 1 and diff.total == 2
+
+
+# ------------------------------------------------------------------ D8 / D18 acceptance
+def test_rendered_gno_conf_differs_from_the_repo_only_by_d18(make_ctx, tmp_path):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path)
+    rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), GnomeModule().inputs(ctx))
+    user = GnomeModule().inputs(ctx).user
+    assert check("gno", REPO_GNO.read_bytes(), rendered, user) == []
+    text = rendered.decode()
+    for kept in ("color-scheme='prefer-dark'", "gtk-theme='adw-gtk3-dark'", "font-name='Adwaita Sans 11'",
+                 "monospace-font-name='Adwaita Mono 11'", "binding='<Alt>Return'",
+                 "favorite-apps=['org.gnome.Nautilus.desktop', 'terminator.desktop', 'google-chrome.desktop']"):
+        assert kept in text  # dark theme, fonts (CFG-016), keybindings, favourites survive unchanged
+    assert "picture-uri=''" in text and "picture-options='none'" in text and "USER_PLACEHOLDER" not in text
+
+
+def test_wallpaper_file_mode_drives_only_the_wallpaper_keys(make_ctx, tmp_path, isolated_home):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, profile='[wallpaper]\nmode = "file"\nfile = "~/Pictures/wallp/a b.jpg"\n')
+    rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), GnomeModule().inputs(ctx))
+    assert f"picture-uri='file://{isolated_home}/Pictures/wallp/a%20b.jpg'" in rendered.decode()
+    assert check("gno", REPO_GNO.read_bytes(), rendered, GnomeModule().inputs(ctx).user) == []
+
+
+# ------------------------------------------------------------------ plan / apply / verify
+def test_plan_apply_verify_on_arch(make_ctx, tmp_path):
+    ctx, dconf = gnome_ctx(make_ctx, tmp_path)
+    module = module_for(tmp_path)
+    plan, result, checks = run(module, ctx)
+    kinds = [a.kind for a in plan.actions]
+    assert kinds[-2:] == ["dconf", "extension"] and "package" in kinds
+    package_argv = [" ".join(a.argv) for a in plan.actions if a.kind == "package"]
+    assert any("adw-gtk-theme" in p and "wl-clipboard" in p for p in package_argv)
+    assert any("yay" in p and "gnome-shell-extension-clipboard-indicator" in p for p in package_argv)  # Q2: AUR ok
+    dconf_action = next(a for a in plan.actions if a.kind == "dconf")
+    assert dconf_action.diff and "color-scheme" in dconf_action.diff  # key diff always shown (D10)
+    assert result.status == "completed", result.messages
+    assert all(c.ok for c in checks), [c for c in checks if not c.ok]
+    sequence = [c for c in dconf.log if c[0] == "dconf"]
+    assert sequence[:3] == [("dconf", "dump", "/"), ("dconf", "dump", "/"),
+                            ("dconf", "reset", "-f", "/org/gnome/desktop/app-folders/")]
+    assert sequence[3] == ("dconf", "load", "/")
+    assert dconf.loads[0] == dconf_action.rendered and "USER_PLACEHOLDER" not in dconf.loads[0]
+    backup = next(e for e in ctx.journal.entries if e["action"] == "dconf:backup")
+    assert Path(backup["path"]).is_file() and backup["previous"]["org/gnome/desktop/interface/color-scheme"] is None
+    assert dconf.db["org/gnome/desktop/interface"]["color-scheme"] == "'prefer-dark'"
+    assert CLIPBOARD_UUID in dconf.enabled  # owner Q2: gnome-extensions enable
+
+
+def test_second_run_has_nothing_to_load(make_ctx, tmp_path):
+    installed = ("adw-gtk-theme", "wl-clipboard", "gnome-shell-extension-clipboard-indicator")
+    ctx, dconf = gnome_ctx(make_ctx, tmp_path, installed=installed)
+    module = module_for(tmp_path)
+    run(module, ctx)
+    plan = module.plan(ctx, module.default_answers(ctx))
+    assert [a.kind for a in plan.actions] == [], [a.description for a in plan.actions]
+
+
+def test_app_folders_not_in_gno_conf_are_reported_and_reset(make_ctx, tmp_path):
+    dconf = Dconf("[org/gnome/desktop/app-folders/folders/games]\nname='Games'\n")
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=dconf)
+    plan = module_for(tmp_path).plan(ctx, {"clipboard_indicator": False})
+    action = next(a for a in plan.actions if a.kind == "dconf")
+    assert "app-folder key(s) not in gno.conf removed" in action.description
+    assert "-[org/gnome/desktop/app-folders/folders/games] name" in action.diff
+
+
+def test_extension_turned_on_at_next_login_when_shell_does_not_know_it_yet(make_ctx, tmp_path):
+    ctx, dconf = gnome_ctx(make_ctx, tmp_path, dconf=Dconf(enabled=["other@x"], shell_knows=False))
+    plan, result, checks = run(module_for(tmp_path), ctx)
+    assert result.status == "completed" and all(c.ok for c in checks)
+    assert dconf.enabled == ["other@x", CLIPBOARD_UUID]
+    entry = next(e for e in ctx.journal.entries if e["action"] == "extension:enable")
+    assert entry["method"] == "enabled-extensions" and entry["previous"] == ["other@x"]
+
+
+def test_extension_question_off_plans_no_extension(make_ctx, tmp_path):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path)
+    plan = module_for(tmp_path).plan(ctx, {"clipboard_indicator": False})
+    assert "extension" not in [a.kind for a in plan.actions]
+    assert not any("clipboard-indicator" in " ".join(a.argv) for a in plan.actions)
+
+
+def test_rollback_restores_previous_keys_folders_and_extensions(make_ctx, tmp_path):
+    before = ("[org/gnome/desktop/interface]\ncolor-scheme='default'\nclock-format='24h'\n\n"
+              "[org/gnome/desktop/app-folders]\nfolder-children=['games']\n\n"
+              "[org/gnome/desktop/app-folders/folders/games]\nname='Games'\n")
+    dconf = Dconf(before, enabled=["other@x"])
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=dconf)
+    module = module_for(tmp_path)
+    run(module, ctx)
+    assert dconf.db["org/gnome/desktop/interface"]["color-scheme"] == "'prefer-dark'"
+    result = module.rollback(ctx, ctx.journal.entries)
+    assert result.status == "completed", result.messages
+    assert dconf.db["org/gnome/desktop/interface"] == {"color-scheme": "'default'", "clock-format": "'24h'"}
+    assert dconf.db["org/gnome/desktop/app-folders"] == {"folder-children": "['games']"}
+    assert dconf.db["org/gnome/desktop/app-folders/folders/games"] == {"name": "'Games'"}
+    assert "org/gnome/mutter" not in dconf.db or not dconf.db["org/gnome/mutter"]  # was default -> reset
+    assert dconf.enabled == ["other@x"]
+
+
+def test_dry_run_executes_nothing(make_ctx, tmp_path, paths):
+    ctx, dconf = gnome_ctx(make_ctx, tmp_path, dry_run=True)
+    plan, result, checks = run(module_for(tmp_path), ctx)
+    assert plan.actions and result.status == "completed" and checks == []
+    assert ctx.runner.executed_mutating == [] and dconf.loads == [] and not paths.runs_dir.exists()
+
+
+# ------------------------------------------------------------------ D35 reports
+def test_chrome_flatpak_favourite_is_reported_not_edited(make_ctx, tmp_path):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, family="debian")
+    plan = module_for(tmp_path).plan(ctx, {"clipboard_indicator": True})
+    text = "\n".join(plan.notes)
+    assert "com.google.Chrome.desktop" in text and "gno.conf is not edited" in text
+    assert "adw-gtk3-dark: fallback" in text  # not packaged on Debian: fallback + report (D35)
+    assert f"{CLIPBOARD_UUID}: not installable on this distribution" in text
+    assert "font Adwaita Sans: fallback" in text  # CFG-016: fonts via the fontconfig chain, keys via dconf
+    assert "extension" not in [a.kind for a in plan.actions]
+
+
+# ------------------------------------------------------------------ validate
+def test_validate(make_ctx, tmp_path):
+    module = module_for(tmp_path)
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dbus=False)
+    assert any(p.blocking and "D-Bus" in p.message for p in module.validate(ctx, {}))
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, programs={"dconf": ""})  # m5kit drops empty program paths
+    assert any(p.blocking and "dconf-cli" in p.message for p in module.validate(ctx, {}))
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, desktop="hyprland")
+    problems = module.validate(ctx, {})
+    assert problems and not any(p.blocking for p in problems) and "next GNOME login" in problems[0].message
+    assert any(p.blocking for p in module.validate(make_ctx(), {}))  # unknown distribution: blocked, no crash
+
+
+# ------------------------------------------------------------------ wallpaper repository (D25, DSK-024)
+WALL_PROFILE = '[wallpaper]\nmode = "file"\nfile = "~/Pictures/wallp/default.jpg"\n'
+
+
+def test_wallpaper_default_needs_no_repository(make_ctx, tmp_path):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path)
+    action, notes = wallpaper.plan_wallpaper(ctx)
+    assert action is None and "solid black" in notes[0]
+
+
+def test_wallpaper_repo_cloned_with_own_credentials_never_prompting(make_ctx, tmp_path, isolated_home):
+    ctx, dconf = gnome_ctx(make_ctx, tmp_path, profile=WALL_PROFILE)
+    action, _ = wallpaper.plan_wallpaper(ctx)
+    assert action.argv == ("git", "clone", "--depth", "1", "https://github.com/MrFedai/wallp",
+                           str(isolated_home / "Pictures/wallp"))
+    outcome = wallpaper.handler(ctx, "desktop.gnome", action)
+    assert outcome.ok and {"GIT_TERMINAL_PROMPT": "0"} in dconf.envs
+    ctx.runner.on(["git", "clone"], prefix=True, returncode=128)
+    failed = wallpaper.handler(ctx, "desktop.gnome", action)
+    assert not failed.ok and "stays solid black" in failed.message
+
+
+def test_wallpaper_existing_checkout_is_pulled_foreign_folder_left(make_ctx, tmp_path, isolated_home):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, profile=WALL_PROFILE)
+    (isolated_home / "Pictures/wallp/.git").mkdir(parents=True)
+    action, _ = wallpaper.plan_wallpaper(ctx)
+    assert action.argv[-2:] == ("pull", "--ff-only")
+    (isolated_home / "Pictures/wallp/.git").rmdir()
+    (isolated_home / "Pictures/wallp/mine.jpg").write_text("x")
+    action, notes = wallpaper.plan_wallpaper(ctx)
+    assert action is None and "left untouched" in notes[0]
+    (isolated_home / "Pictures/wallp/default.jpg").write_text("x")
+    assert wallpaper.plan_wallpaper(ctx) == (None, ["wallpaper: ~/Pictures/wallp/default.jpg"])
+
+
+@pytest.mark.parametrize("file", ["/elsewhere/a.jpg"])
+def test_wallpaper_outside_the_repo_folder_is_only_reported(make_ctx, tmp_path, file):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, profile=f'[wallpaper]\nmode = "file"\nfile = "{file}"\n')
+    action, notes = wallpaper.plan_wallpaper(ctx)
+    assert action is None and "solid black" in notes[0]

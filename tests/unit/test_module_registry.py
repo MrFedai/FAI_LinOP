@@ -30,12 +30,15 @@ def test_module_without_id_is_rejected():
 
 
 def test_registry_lists_the_m5_modules_explicitly():
-    """M1 shipped the core only; M5 registers the font, terminal and shell modules (one line each)."""
+    """M1 shipped the core only; M5 registers the font, terminal and shell modules, M6a the GNOME / Hyprland
+    adapters and the display module (one line each, in execution order)."""
     ids = [m.id for m in default_registry().modules()]
     assert len(MODULES) == len(ids)
     m5 = ["fonts.manager", "terminal.terminator", "terminal.kitty", "terminal.alacritty",
           "terminal.gnome_terminal", "terminal.starship", "terminal.zsh", "terminal.fish", "terminal.bash"]
+    m6a = ["desktop.gnome", "desktop.hyprland", "display.monitors"]
     assert [i for i in ids if i in m5] == m5  # later milestones add their own lines (M6b: tests/unit/test_m6b_rows.py)
+    assert [i for i in ids if i in m6a] == m6a and ids.index("display.monitors") > ids.index("desktop.hyprland")
 
 
 def test_provider_selection_first_supporting_wins():
