@@ -8,7 +8,7 @@ distro container; it holds no product logic — every change is made by `linop` 
 Stages: bootstrap (setup.sh → uv → linop --version) · check (`linop check -v`) · plan (owner profile
 profiles/mrfedai.toml, dry run) · apply (REAL apply of tests/integration/container.toml) · again (second apply must
 change nothing) · rollback (`linop rollback` of the first apply; files back to the baseline, packages stay — D6) ·
-catalog (scripts/verify_catalog.py against the real repositories).
+reset (`linop --dry-run reset`: Smart Factory Reset plan only, nothing changed — D19) · catalog (scripts/verify_catalog.py against the real repositories).
 
 Safety: it refuses to run unless LINOP_REAL_RUN=1 is set AND the process is inside a container (/.dockerenv,
 /run/.containerenv, /run/systemd/container or $container) AND it is not root (D15: linop refuses root anyway).
@@ -33,7 +33,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 PROFILE = REPO / "tests" / "integration" / "container.toml"
 OWNER_PROFILE = REPO / "profiles" / "mrfedai.toml"
-STAGES = ("bootstrap", "check", "plan", "apply", "again", "rollback", "catalog")
+STAGES = ("bootstrap", "check", "plan", "apply", "again", "rollback", "reset", "catalog")
 CONTAINER_MARKERS = ("/.dockerenv", "/run/.containerenv", "/run/systemd/container")
 # Files the container profile writes (relative to $HOME); rollback must bring each back to its baseline.
 WATCHED = (
@@ -230,6 +230,17 @@ class Harness:
         if problems:
             raise StageFailed("; ".join(problems))
         print("rollback: watched files and login shell are back to the baseline; packages stay installed (D6)")
+
+    def reset(self) -> None:
+        """Smart Factory Reset as a DRY RUN only (D19): the explicit plan is printed, nothing is deleted."""
+        before = snapshot(self.home, self.login_shell())
+        text = self.linop("--dry-run", "reset", name="reset-dry")
+        if "Dry run" not in text and "nothing to clean" not in text:
+            raise StageFailed("reset dry run printed neither its dry-run line nor 'nothing to clean'")
+        problems = compare(before, snapshot(self.home, self.login_shell()))
+        if problems:
+            raise StageFailed("reset dry run changed something: " + "; ".join(problems))
+        print("reset dry run: plan shown, nothing changed")
 
     def catalog(self) -> None:
         report = self.out / "catalog.md"

@@ -38,7 +38,8 @@ jobs:
 
   # One throw-away container per supported target (D4, D34j). Inside it, as the normal user `arcontest` with
   # password-less sudo (D15: linop refuses root): setup.sh bootstrap -> linop check -> plan (owner profile, dry run)
-  # -> REAL apply of tests/integration/container.toml -> second apply = no change -> rollback -> verify_catalog.
+  # -> REAL apply of tests/integration/container.toml -> second apply = no change -> rollback -> reset (dry run)
+  # -> verify_catalog.
   # The helper tests/integration/container_check.py refuses to run without LINOP_REAL_RUN=1 or outside a container.
   containers:
     name: container ${{ matrix.name }}
@@ -124,6 +125,9 @@ jobs:
       - name: linop rollback - files and login shell back, packages stay (D6)
         if: ${{ !cancelled() && steps.apply.outcome == 'success' }}
         run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py rollback
+      - name: linop reset (dry run) - explicit plan, nothing deleted (D19)
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py reset
       - name: verify_catalog - package mapping against the real repositories
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py catalog
