@@ -1,21 +1,22 @@
-"""X11 monitor back-end: xrandr (DSP-008; D13).
+"""X11 monitor back-end of ``display.monitors``: xrandr (DSP-008; D13).
 
-Contract (the display module wires it after M6a; this module selects nothing):
+    read    ``xrandr --verbose`` (read-only) -> ``parse_verbose`` (connector, connected / enabled / primary,
+            geometry, rotation / reflection, modes with the current / preferred flags, and the EDID identity from
+            the EDID block xrandr prints, parsed by ``detect.monitor.parse_edid``) -> ``to_state`` (display's
+            ``DisplayState``; connected outputs only, each with ``Output.identity`` set)
+    apply   ONE ``xrandr`` call for every output (``apply_argv``): ``--mode`` + ``--rate``, ``--pos``, ``--rotate`` /
+            ``--reflect`` from the Wayland-style transform, ``--primary``, ``--off`` for a disabled monitor
 
-  * ``query_argv()`` is the read-only command; ``parse_verbose(text)`` turns ``xrandr --verbose`` output into
-    ``Output`` states: connector, connected / enabled / primary, geometry, rotation, the available modes with the
-    current / preferred flags, and the EDID identity read from the EDID block xrandr prints (``Monitor``-style
-    ``(vendor, product, serial)``, parsed by ``detect.monitor.parse_edid``);
-  * ``Target`` is the input: what M6a's ``display/select.py`` decided per monitor — EDID identity, mode
-    (width / height / refresh, already the maximum supported one, D13), position, scale, transform, primary,
-    enabled. ``match(targets, outputs)`` pairs them BY IDENTITY ONLY, never by connector name (``HDMI-1`` here is
-    ``HDMI-A-1`` in the kernel); the connector is only the address xrandr needs at the moment of the call;
-  * ``build_apply(targets, outputs)`` -> (argv of ONE ``xrandr`` call for every output, notes): the mode is pinned
-    with ``--mode`` + ``--rate``, position with ``--pos``, ``--rotate`` / ``--reflect`` from the Wayland-style
-    transform, ``--primary``, ``--off`` for a disabled monitor. X11 has no per-monitor fractional scale: a scale
-    other than 1 is reported, not faked with ``--scale``;
-  * ``verify(targets, outputs)`` -> ``Check`` per target on a fresh query: the active mode, position and primary
-    flag must be the requested ones. A failed mode check is the trigger for M6a's fallback to the next mode.
+Identity: X11 names its outputs differently from the kernel (``HDMI-1`` / ``HDMI-A-0`` here is ``HDMI-A-1`` in
+sysfs), so the identity comes from the EDID xrandr prints and ``display/select.py`` matches by it — never by
+connector name (D13); the connector is only the address xrandr needs at the moment of the call. Mode choice,
+verification and fall-back are ``display/select.py`` (no second algorithm here).
+
+Scale: X11 has no per-monitor fractional scale, so every mode offers scale 1 only — ``select`` reports a profile
+scale other than 1 and uses 1; it is never faked with ``--scale``.
+
+Persistence: X11 keeps no monitor configuration. ``persists_itself`` is False and nothing is written: the layout
+lasts until the X session ends (log out / reboot) — the plan's recovery text says so. No autostart file is invented.
 """
 
 from __future__ import annotations
@@ -23,11 +24,13 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
-from fai_linop.core.module import Check
+from fai_linop.core.runner import CommandRunner
 from fai_linop.detect.monitor import parse_edid
-
-Identity = tuple[str, int, str]  # (EDID vendor PNP id, product code, serial) — D13
+from fai_linop.display import DisplayError, DisplayState, Identity, Target
+from fai_linop.display import Output as StateOutput
+from fai_linop.display import OutputMode as StateMode
 
 ROTATIONS = ("normal", "left", "inverted", "right")
 # Wayland / profile transform 0-7 -> (xrandr rotation, reflection)
@@ -35,11 +38,13 @@ TRANSFORMS: dict[int, tuple[str, str]] = {
     0: ("normal", "normal"), 1: ("left", "normal"), 2: ("inverted", "normal"), 3: ("right", "normal"),
     4: ("normal", "x"), 5: ("left", "x"), 6: ("inverted", "x"), 7: ("right", "x"),
 }
-REFRESH_TOLERANCE = 0.5  # Hz
+TIMEOUT = 20.0
 
 
 @dataclass(frozen=True)
 class OutputMode:
+    """One mode as the parser found it (``to_state`` turns it into display's ``OutputMode``)."""
+
     width: int
     height: int
     refresh: float
@@ -55,7 +60,8 @@ class OutputMode:
 
 @dataclass
 class Output:
-    """One connector as the back-end reports it (state only, no decisions)."""
+    """One connector as the parser found it, connected or not (state only, no decisions; ``to_state`` turns the
+    connected ones into display's ``Output``). Shared with ``display/kscreen.py``."""
 
     name: str
     connected: bool = False
@@ -76,34 +82,6 @@ class Output:
     def current(self) -> OutputMode | None:
         return next((m for m in self.modes if m.current), None)
 
-    def find_mode(self, width: int, height: int, refresh: float) -> OutputMode | None:
-        """The mode closest to ``refresh`` with exactly this size (within the tolerance), else None."""
-        same = [m for m in self.modes if (m.width, m.height) == (width, height) and not m.interlaced]
-        same = [m for m in same if abs(m.refresh - refresh) <= REFRESH_TOLERANCE]
-        return min(same, key=lambda m: abs(m.refresh - refresh)) if same else None
-
-
-@dataclass(frozen=True)
-class Target:
-    """What the display module asks for one monitor (decided by M6a's selection, D13)."""
-
-    identity: Identity
-    width: int = 0
-    height: int = 0
-    refresh: float = 0.0
-    x: int = 0
-    y: int = 0
-    scale: float = 1.0
-    transform: int = 0
-    primary: bool = False
-    enabled: bool = True
-    name: str = ""  # label for reports
-
-    @property
-    def label(self) -> str:
-        vendor, product, serial = self.identity
-        return self.name or f"{vendor} {product:04x}" + (f" #{serial}" if serial else "")
-
 
 def identity_from_edid(hex_text: str) -> Identity | None:
     try:
@@ -111,23 +89,6 @@ def identity_from_edid(hex_text: str) -> Identity | None:
     except ValueError:
         return None
     return edid.vendor, edid.product_code, edid.serial
-
-
-def match(targets: Sequence[Target], outputs: Sequence[Output]) -> tuple[list[tuple[Target, Output]], list[str]]:
-    """Pair each target with the connected output of the same EDID identity. Unmatched targets and ambiguous
-    identities (two outputs report the same one) are notes — never a guess by connector name (D13)."""
-    pairs: list[tuple[Target, Output]] = []
-    notes: list[str] = []
-    for target in targets:
-        found = [o for o in outputs if o.connected and o.identity == target.identity]
-        if not found:
-            notes.append(f"{target.label}: not connected (no output with this EDID identity) — skipped")
-        elif len(found) > 1:
-            notes.append(f"{target.label}: {len(found)} outputs report the same EDID identity "
-                         f"({', '.join(o.name for o in found)}) — skipped, set it in the display settings")
-        else:
-            pairs.append((target, found[0]))
-    return pairs, notes
 
 
 # ===================================================================== parse
@@ -214,53 +175,96 @@ def parse_verbose(text: str) -> list[Output]:
     return outputs
 
 
+
+
+# ===================================================================== DisplayState
+def transform_of(rotation: str, reflection: str) -> int:
+    """xrandr rotation + reflection -> the Wayland-style transform 0-7 (inverse of ``TRANSFORMS``); a Y or XY
+    reflection is the same picture as a half turn plus an X reflection / a half turn."""
+    turn = ROTATIONS.index(rotation) if rotation in ROTATIONS else 0
+    if reflection in ("y", "xy"):
+        turn = (turn + 2) % 4
+        reflection = "x" if reflection == "y" else "normal"
+    return turn + (4 if reflection == "x" else 0)
+
+
+def to_state(outputs: Sequence[Output]) -> DisplayState:
+    """Connected outputs as display's ``DisplayState``. Every mode offers scale 1 only (X11 has no per-monitor
+    fractional scale), so ``select`` keeps scale 1 and says so."""
+    states: list[StateOutput] = []
+    for out in outputs:
+        if not out.connected:
+            continue
+        modes = tuple(StateMode(m.id or m.text, m.width, m.height, m.refresh, m.preferred, m.interlaced, (1.0,))
+                      for m in out.modes)
+        current = next((s for s, m in zip(modes, out.modes) if m.current), None) if out.enabled else None
+        states.append(StateOutput(out.name, modes, current, enabled=out.enabled, x=out.x, y=out.y, scale=1.0,
+                                  transform=transform_of(out.rotation, out.reflection), primary=out.primary,
+                                  identity=out.identity))
+    return DisplayState(tuple(states))
+
+
 # ===================================================================== apply
-def build_apply(targets: Sequence[Target], outputs: Sequence[Output]) -> tuple[list[str], list[str]]:
-    """(argv, notes). ``argv`` is empty when nothing can be applied."""
-    pairs, notes = match(targets, outputs)
+def apply_argv(state: DisplayState, targets: Sequence[Target]) -> tuple[list[str], str]:
+    """(argv of ONE xrandr call for every target, error). The mode is pinned by size + ``--rate`` (the mode the
+    compositor listed, chosen by ``select``); a target whose output is gone is an error, nothing is guessed."""
     argv = ["xrandr"]
-    for target, output in pairs:
-        argv += ["--output", output.name]
-        if not target.enabled:
+    for t in sorted(targets, key=lambda t: t.mode is None):  # enable first, disable last
+        if state.output(t.connector) is None:
+            return [], f"{t.connector}: no longer connected"
+        argv += ["--output", t.connector]
+        if t.mode is None:
             argv.append("--off")
             continue
-        mode = output.find_mode(target.width, target.height, target.refresh)
-        if mode is None:
-            notes.append(f"{target.label}: {target.width}x{target.height}@{target.refresh:g} is not offered on "
-                         f"{output.name} — skipped (the display module picks the next mode)")
-            argv = argv[:-2]
-            continue
-        rotation, reflection = TRANSFORMS.get(target.transform, ("normal", "normal"))
-        argv += ["--mode", f"{mode.width}x{mode.height}", "--rate", f"{mode.refresh:.2f}",
-                 "--pos", f"{target.x}x{target.y}", "--rotate", rotation, "--reflect", reflection]
-        if target.primary:
+        m = t.mode
+        rotation, reflection = TRANSFORMS.get(t.transform, ("normal", "normal"))
+        argv += ["--mode", f"{m.width}x{m.height}{'i' if m.interlaced else ''}", "--rate", f"{m.refresh:.2f}",
+                 "--pos", f"{t.x}x{t.y}", "--rotate", rotation, "--reflect", reflection]
+        if t.primary:
             argv.append("--primary")
-        if abs(target.scale - 1.0) > 1e-6:
-            notes.append(f"{target.label}: scale {target.scale:g} — X11 has no per-monitor fractional scale; not "
-                         "applied (use the desktop's DPI / scaling setting)")
-    return (argv if len(argv) > 1 else []), notes
+    return (argv if len(argv) > 1 else []), ""
 
 
-def verify(targets: Sequence[Target], outputs: Sequence[Output]) -> list[Check]:
-    pairs, notes = match(targets, outputs)
-    checks = [Check(f"monitor:{t.label}", False, note) for t, note in zip(_unmatched(targets, pairs), notes)]
-    for target, output in pairs:
-        name = f"monitor:{target.label}"
-        if not target.enabled:
-            checks.append(Check(name, not output.enabled, f"{output.name} {'on' if output.enabled else 'off'}"))
-            continue
-        cur = output.current
-        ok_mode = cur is not None and (cur.width, cur.height) == (target.width, target.height) and \
-            abs(cur.refresh - target.refresh) <= REFRESH_TOLERANCE
-        checks.append(Check(f"{name}:mode", ok_mode, f"{output.name} {cur.text if cur else 'off'} (wanted "
-                            f"{target.width}x{target.height}@{target.refresh:g})"))
-        checks.append(Check(f"{name}:position", (output.x, output.y) == (target.x, target.y),
-                            f"{output.x},{output.y} (wanted {target.x},{target.y})"))
-        if target.primary:
-            checks.append(Check(f"{name}:primary", output.primary, output.name))
-    return checks
+class XrandrBackend:
+    name = "xrandr"
+    title = "X11 (xrandr)"
+    persists_itself = False  # X11 keeps no monitor configuration; FAI_LinOP writes none either
+    recovery = (
+        "X11 keeps no monitor configuration: the new layout lasts until you log out — run `linop` again after the "
+        "next login, or save it in your desktop's own display settings (XFCE: Settings → Display); no autostart "
+        "file is written",
+        "every change is applied with ONE xrandr call and read back; a mode that does not come up falls back to the "
+        "next best one, a refused one lowers the heaviest output first",
+        "screen dark or wrong: wait for the fallback, else log out and back in (X11 forgets the layout) or switch to "
+        "a text console (Ctrl+Alt+F3); FAI_LinOP's rollback re-applies the journaled previous layout with xrandr",
+    )
 
+    def supports(self, facts: dict[str, Any]) -> bool:
+        """A local X11 session that no earlier back-end owns (never GNOME / Hyprland / KDE, never over SSH)."""
+        session = getattr(facts.get("system"), "session", None)
+        return session is not None and session.display_server == "x11" and not session.remote and \
+            session.desktop not in ("gnome", "hyprland", "kde")
 
-def _unmatched(targets: Sequence[Target], pairs: Sequence[tuple[Target, Output]]) -> list[Target]:
-    done = {id(t) for t, _ in pairs}
-    return [t for t in targets if id(t) not in done]
+    def available(self, runner: CommandRunner) -> str:
+        return "" if runner.which("xrandr") else "xrandr is not on PATH (install xorg-xrandr / x11-xserver-utils)"
+
+    def read(self, runner: CommandRunner) -> DisplayState:
+        res = runner.run(query_argv(), mutating=False, timeout=TIMEOUT)
+        if not res.ok:
+            raise DisplayError(f"xrandr --verbose failed (exit code {res.returncode}): {res.stderr.strip()[:200]}")
+        state = to_state(parse_verbose(res.stdout))
+        if not state.outputs:
+            raise DisplayError("xrandr --verbose lists no connected output")
+        return state
+
+    def apply(self, runner: CommandRunner, state: DisplayState, targets: Sequence[Target], *,
+              persistent: bool) -> str:
+        """``persistent`` changes nothing: X11 has no saved configuration (``persists_itself`` is False, so the
+        display module never asks for it)."""
+        if not any(t.mode is not None for t in targets):
+            return "refusing a configuration that disables every monitor"
+        argv, err = apply_argv(state, targets)
+        if err or not argv:
+            return err
+        res = runner.run(argv, timeout=TIMEOUT)
+        return "" if res.ok else (res.stderr.strip()[:200] or f"xrandr failed (exit code {res.returncode})")

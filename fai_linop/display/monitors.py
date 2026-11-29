@@ -2,7 +2,8 @@
 
 DSP-002 maximum mode (resolution first, profile ``display.tie_break``) · DSP-003 verify + fall back ·
 DSP-004 GNOME through Mutter · DSP-005 Hyprland live + generated block · DSP-006 layout in the profile (identities
-recorded on the first run) · DSP-009 rollback re-applies the journaled previous layout.
+recorded on the first run) · DSP-007 KDE Plasma through kscreen-doctor · DSP-008 other X11 sessions through xrandr
+(no persistence on X11, said in the plan) · DSP-009 rollback re-applies the journaled previous layout.
 
 Plan (read-only): the back-end's current state + the EDID identities (M2) + the profile layout -> one line per
 monitor that changes, the recovery instructions, and — on the first run — the identities that will be recorded.
@@ -104,7 +105,7 @@ def block_change(targets: Sequence[Any], state: DisplayState | None, tie_break: 
 class MonitorsModule(Module):
     id = "display.monitors"
     title = "Monitors"
-    features = ("DSP-002", "DSP-003", "DSP-004", "DSP-005", "DSP-006", "DSP-009")
+    features = ("DSP-002", "DSP-003", "DSP-004", "DSP-005", "DSP-006", "DSP-007", "DSP-008", "DSP-009")
     reversible = True
     order = 520  # after the desktops: the Hyprland module deploys hyprland.conf with the block markers first
     menu = "desktop"
@@ -133,8 +134,10 @@ class MonitorsModule(Module):
         if backend is None:
             session = getattr(ctx.facts.get("system"), "session", None)
             desktop = getattr(session, "desktop", "") or "none"
-            return [Problem(f"no display back-end for this session (desktop: {desktop}): GNOME with a D-Bus session "
-                            "(Mutter) and Hyprland are supported here; KDE and X11 back-ends come with M6b")]
+            return [Problem(f"no display back-end for this session (desktop: {desktop}): supported are GNOME with a "
+                            "D-Bus session (Mutter), Hyprland (hyprctl), KDE Plasma with a D-Bus session "
+                            "(kscreen-doctor) and other local X11 sessions (xrandr); set the monitors in this "
+                            "desktop's own display settings")]
         reason = backend.available(ctx.runner)
         if reason:
             return [Problem(f"{backend.title}: {reason}")]
@@ -220,7 +223,7 @@ class MonitorsModule(Module):
             before = backend.read(ctx.runner)
         except DisplayError as exc:
             return StepOutcome(False, str(exc))
-        backup = self._backup_monitors_xml(ctx) if backend.persists_itself else None
+        backup = self._backup_monitors_xml(ctx) if backend.name == "mutter" else None
         ctx.journal.record(module_id, "display:previous", COMPLETED, kind="display", phase="apply",
                            backend=backend.name, previous=snapshot(before, system_monitors(ctx)),
                            monitors_xml=backup, dry_run=ctx.dry_run or None)
@@ -283,7 +286,7 @@ class MonitorsModule(Module):
                 problems = layout_problems(state, targets)
                 checks.append(Check("layout", not problems, "; ".join(problems)))
                 if action.backend.persists_itself:
-                    checks.append(Check("persistent", action.outcome.persisted, "Mutter keeps it (monitors.xml)"))
+                    checks.append(Check("persistent", action.outcome.persisted, f"{action.backend.title} keeps it"))
             elif isinstance(action, BlockAction) and action.planned is not None:
                 text = read_bytes(action.planned.target) or b""
                 checks.append(Check("file:hyprland-monitors", MONITOR_BEGIN.encode() in text,

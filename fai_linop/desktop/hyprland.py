@@ -12,7 +12,14 @@ manager: diff shown, verified backup + journal before any overwrite, only the D1
 Owner decision Q1: hyprland.conf's Ax-Shell ``source`` line, the Arch polkit-agent path and
 ``workspace=2, monitor:HDMI-A-2`` stay BYTE-IDENTICAL; their effect on this machine is reported (D18 unchanged).
 The per-distro polkit path and the ``$web`` command are D35 requirements (requirements.toml): reported, never edited.
-GTK / Qt dark theme for Hyprland is DSK-031 (M6b).
+
+Dark / light mode (DSK-031, ``theme.hyprland_dark_plan``): the ArCoN adw-gtk3 theme through the mapping table when
+the distro packages it (else GTK's built-in Adwaita, reported — D35), then ``color-scheme`` and ``gtk-theme`` of
+``org.gnome.desktop.interface`` through gsettings, each read first and set only when it differs (idempotent),
+previous value journaled (rollback restores it). Qt follows GTK only with ``QT_QPA_PLATFORMTHEME=gtk3`` in the user's
+own Hyprland config — an instruction, hyprland.conf stays untouched (D8); no Kvantum / qt5ct / theme installer.
+Those gsettings keys are GNOME's own too: inside a GNOME session they belong to desktop.gnome (gno.conf), so this
+module leaves them alone there and says so.
 """
 
 from __future__ import annotations
@@ -22,8 +29,11 @@ from getpass import getuser
 from pathlib import Path
 from typing import Any
 
-from fai_linop.core.module import Check, Context, ModuleResult, Plan, Problem
-from fai_linop.desktop.base import DesktopModule
+from fai_linop.core.errors import LinopError
+from fai_linop.core.module import Action, Check, Context, ModuleResult, Plan, Problem, Question
+from fai_linop.desktop import theme
+from fai_linop.desktop.base import DesktopModule, running_desktop
+from fai_linop.desktop.shortcuts import rollback_settings, setting_handler, verify_settings
 from fai_linop.display.hyprland import offline_block
 from fai_linop.dotfiles import deploy as dot_deploy
 from fai_linop.dotfiles.diff import SAME, read_bytes
@@ -76,13 +86,30 @@ def q1_report(source: str, home: Path, root: Path, connectors: set[str]) -> list
     return notes
 
 
+def plan_dark(ctx: Context, mode: str) -> tuple[list[Action], list[str]]:
+    """(actions, notes) of the Hyprland dark / light mode: adw-gtk3 package when packaged, then the gsettings steps
+    of ``theme.hyprland_dark_plan`` (only those that differ). Nothing inside a GNOME session (see the docstring)."""
+    if mode == "keep":
+        return [], []
+    if running_desktop(ctx) == "gnome":
+        return [], [f"GTK {mode} mode for Hyprland: not set from a GNOME session — the org.gnome.desktop.interface "
+                    "keys are GNOME's own (desktop.gnome, gno.conf) and Hyprland reads the same keys; run "
+                    "desktop.hyprland inside Hyprland to change them there"]
+    try:
+        adw, packages, notes = theme.adw_status(ctx, package_manager(ctx))
+    except LinopError as exc:
+        adw, packages, notes = False, [], [f"adw-gtk3 theme: {exc} — GTK's built-in Adwaita is used"]
+    steps, more = theme.hyprland_dark_plan(ctx, mode, adw_available=adw)
+    return [*packages, *steps], [*notes, *more]
+
+
 class HyprlandModule(DesktopModule):
     id = "desktop.hyprland"
     title = "Hyprland"
     features = (
         "DSK-003", "DSK-004", "DSK-006", "DSK-007", "DSK-008", "DSK-009", "DSK-010", "DSK-011", "DSK-012", "DSK-013",
         "DSK-014", "DSK-015", "DSK-016", "DSK-017", "DSK-018", "DSK-019", "DSK-020", "DSK-021", "DSK-022", "DSK-023",
-        "DSP-010",
+        "DSK-031", "DSP-010",
     )
     reversible = True  # files restored from their backups; packages are not rolled back (D6)
     order = 510
@@ -90,6 +117,10 @@ class HyprlandModule(DesktopModule):
 
     def detect(self, ctx: Context) -> dict[str, Any]:
         return {"hyprctl": ctx.runner.which("hyprctl") is not None}
+
+    def questions(self, ctx: Context) -> list[Question]:
+        return [Question("theme", "Colour mode for GTK / libadwaita apps under Hyprland (keep = leave it as it is)",
+                         kind="choice", default=ctx.profile.setting("theme", "mode"), choices=theme.MODES)]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         problems = super().validate(ctx, answers)
@@ -129,11 +160,13 @@ class HyprlandModule(DesktopModule):
                 plan.actions.append(file_action(change, f"Deploy {change.name} to ~/{change.target.relative_to(home)}"))
         source = (dot_deploy.REPO_ROOT / "configs/hypr/hyprland.conf").read_text(encoding="utf-8")
         plan.notes += q1_report(source, home, self.root, {getattr(m, "connector", "") for m in monitors})
-        plan.notes.append("GTK / Qt dark theme under Hyprland: desktop/theme.py (M6b, DSK-031)")
+        dark, notes = plan_dark(ctx, theme.theme_mode(answers, ctx))
+        plan.actions += dark
+        plan.notes += notes
         return plan
 
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
-        result = apply_actions(ctx, self.id, plan.actions)
+        result = apply_actions(ctx, self.id, plan.actions, {"setting": setting_handler})
         if any(a.kind == "package" for a in plan.actions if a.id in result.done):
             result.messages.append("package installs are not rolled back automatically (D6)")
         return result
@@ -141,12 +174,13 @@ class HyprlandModule(DesktopModule):
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:
         if ctx.dry_run:
             return []
-        checks = verify_files(plan)
+        checks = verify_files(plan) + verify_settings(ctx, plan.actions)
         if any(a.kind == "package" for a in plan.actions):
             checks.append(Check("command:hyprctl", ctx.runner.which("hyprctl") is not None))
         return checks
 
     def rollback(self, ctx: Context, entries: list[dict[str, Any]]) -> ModuleResult:
         result = rollback_files(ctx, self.id, entries)
+        result = rollback_settings(ctx, self.id, entries, result)
         result.messages.append("package installs are not rolled back (D6)")
         return result

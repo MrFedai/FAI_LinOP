@@ -12,8 +12,8 @@ settings, without installing a competing theme system (no Kvantum, no qt5ct / qt
     apps; Qt picks its gtk3 platform theme by itself on XFCE (Qt's list of GTK-based desktops), so it follows;
   * Hyprland: GTK reads the same ``org.gnome.desktop.interface`` keys (``hyprland_dark_plan``); Qt needs
     ``QT_QPA_PLATFORMTHEME=gtk3`` in the session environment, which only the user's own Hyprland config can set
-    (hyprland.conf is never edited, D8) — reported as an instruction. ``hyprland_dark_plan`` is a library
-    function: the Hyprland module (M6a) calls it once both branches are merged.
+    (hyprland.conf is never edited, D8) — reported as an instruction. ``desktop.hyprland`` calls
+    ``hyprland_dark_plan`` (``desktop/hyprland.py`` ``plan_dark``).
 
 Terminal themes stay where M5 put them (``[terminal] kitty_theme / alacritty_theme``); the Hyprland colours are
 ``configs/hypr/linop-colors.conf`` (D18). ``CATALOG`` lists every selectable ArCoN theme for reports and the
@@ -147,7 +147,7 @@ def gsettings_step(ctx: Context, key: str, value: str) -> SettingAction | None:
 def hyprland_dark_plan(ctx: Context, mode: str, *, adw_available: bool) -> tuple[list[Action], list[str]]:
     """Dark / light mode for a Hyprland session: GTK + libadwaita through gsettings, Qt as an instruction.
 
-    Contract for the Hyprland module (M6a): call it with the answered mode and whether the adw-gtk3 theme is (or
+    Contract (``desktop/hyprland.py`` ``plan_dark``): call it with the answered mode and whether the adw-gtk3 theme is (or
     will be) installed; append the actions (``SettingAction``: run with ``shortcuts.setting_handler``, roll back
     with ``shortcuts.rollback_settings``) and the notes to its plan. hyprland.conf is not touched (D8)."""
     if mode == "keep":

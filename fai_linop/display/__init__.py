@@ -6,7 +6,7 @@ the result, falls back to the next best mode when one does not become active, an
 
 Back-end contract — a back-end is a plain object with:
 
-    name: str                                   short label ("mutter", "hyprland")
+    name: str                                   short label ("mutter", "hyprland", "kscreen", "xrandr")
     title: str                                  what the summary shows ("GNOME (Mutter DisplayConfig)")
     supports(facts) -> bool                     facts = ``ctx.facts``; ``facts["system"]`` is the M2 SystemInfo
                                                 (session desktop / type / D-Bus, monitors with EDID identity)
@@ -22,17 +22,23 @@ Back-end contract — a back-end is a plain object with:
                                                 written to monitors.xml), ``persistent=True`` = keep it.
                                                 Returns "" on success, else the error text. Mutating calls only.
     persists_itself: bool                       True when ``apply(persistent=True)`` makes it permanent
-                                                (Mutter writes ~/.config/monitors.xml); False when permanence is a
-                                                config file FAI_LinOP writes (Hyprland: the D18 #2 monitor block)
-    recovery: tuple[str, ...]                   what the user does when the screen stays dark (shown in the plan)
+                                                (Mutter writes ~/.config/monitors.xml; KScreen saves every change
+                                                itself); False when permanence is a config file FAI_LinOP writes
+                                                (Hyprland: the D18 #2 monitor block) or does not exist (X11)
+    recovery: tuple[str, ...]                   what the user does when the screen stays dark and how long the
+                                                layout lasts (shown in the plan)
 
 Verification is generic: after ``apply`` the module calls ``read`` again and compares each output's current mode
 with the target (``select.is_active``). Modes come from the COMPOSITOR (Mutter state, ``hyprctl monitors``), never
 from the EDID: the M2 EDID parser does not read DisplayID extensions (a real AUO panel listed only its 60 Hz mode).
 The EDID gives the identity only (vendor / product / serial, D13); connectors are the live link, never stored.
+A back-end that reads the EDID itself (xrandr prints it) sets ``Output.identity``; otherwise ``select`` looks the
+identity up in the M2 monitors by connector (Mutter, Hyprland and KWin name outputs after the DRM connector).
 
-Adding a back-end (M6b: kscreen, xrandr) is ONE line in ``BACKENDS`` below; the first back-end whose
-``supports(facts)`` is true is used (explicit order, no import magic).
+Adding a back-end is ONE line in ``_backends`` below; the first back-end whose ``supports(facts)`` is true is used
+(explicit order, no import magic). Each ``supports`` checks the session desktop itself, so the order is a second
+guard: GNOME -> mutter, Hyprland -> hyprland, KDE Plasma -> kscreen, any other local X11 session -> xrandr;
+everything else (other Wayland compositors, no graphical session) has no back-end and is reported as unsupported.
 """
 
 from __future__ import annotations
@@ -93,6 +99,7 @@ class Output:
     primary: bool | None = False  # None = the compositor has no primary monitor (Hyprland)
     vendor: str = ""  # what the compositor reports (Mutter: PNP id) — a cross-check of the EDID identity
     description: str = ""  # Hyprland "desc:" string / Mutter display name, reports only
+    identity: Identity | None = None  # EDID identity read by the back-end itself (xrandr --verbose); else from M2
 
 
 @dataclass(frozen=True)
@@ -136,12 +143,16 @@ class Backend(Protocol):
 
 def _backends() -> tuple[Callable[[], Backend], ...]:
     from fai_linop.display.hyprland import HyprlandBackend
+    from fai_linop.display.kscreen import KScreenBackend
     from fai_linop.display.mutter import MutterBackend
+    from fai_linop.display.xrandr import XrandrBackend
 
-    # One line per back-end, in priority order (M6b adds kscreen / xrandr here).
+    # One line per back-end, in priority order; xrandr is last and never claims a GNOME / Hyprland / KDE session.
     return (
         MutterBackend,  # GNOME: Mutter DisplayConfig D-Bus (DSP-004)
         HyprlandBackend,  # Hyprland: hyprctl live + generated monitor block (DSP-005)
+        KScreenBackend,  # KDE Plasma (Wayland or X11): kscreen-doctor (DSP-007)
+        XrandrBackend,  # any other local X11 session (XFCE, ...): xrandr (DSP-008)
     )
 
 

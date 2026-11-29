@@ -20,7 +20,7 @@ from fai_linop.core.runner import FakeRunner, Result
 from fai_linop.detect.distro import Distribution
 from fai_linop.detect.monitor import Monitor, parse_edid
 from fai_linop.detect.session import Session
-from fai_linop.display import DisplayState, Output, OutputMode, Target, select_backend
+from fai_linop.display import DisplayState, Output, OutputMode, Target, backends, select_backend
 from fai_linop.display.select import (
     Choice,
     apply_with_fallback,
@@ -378,12 +378,27 @@ def test_choice_reports_what_changes():
 
 
 # ===================================================================== back-end registry
+def x11(desktop: str, *, dbus: bool = True, remote: bool = False):
+    session = Session(desktop=desktop, session_type="x11", display_server="x11", dbus=dbus, remote=remote)
+    return {"system": SimpleNamespace(session=session, monitors=(LAPTOP, EXTERNAL))}
+
+
 def test_backend_selection_is_explicit_and_never_crashes():
-    assert select_backend({"system": facts("gnome")}).name == "mutter"
-    assert select_backend({"system": facts("hyprland")}).name == "hyprland"
-    assert select_backend({"system": facts("gnome", dbus=False)}) is None
-    assert select_backend({"system": facts("kde")}) is None  # M6b plugs kscreen in with one line
-    assert select_backend({}) is None
+    def name(facts_):
+        backend = select_backend(facts_)
+        return backend.name if backend else None
+
+    assert name({"system": facts("gnome")}) == "mutter" and name(x11("gnome")) == "mutter"
+    assert name({"system": facts("hyprland")}) == "hyprland"
+    assert name({"system": facts("kde")}) == "kscreen" and name(x11("kde")) == "kscreen"
+    assert name(x11("xfce")) == "xrandr" and name(x11("mate")) == "xrandr" and name(x11("")) == "xrandr"
+    # a session whose own back-end cannot run is never stolen by xrandr (no fight with monitors.xml / KScreen)
+    assert name(x11("gnome", dbus=False)) is None and name(x11("kde", dbus=False)) is None
+    assert name({"system": facts("gnome", dbus=False)}) is None
+    assert name({"system": facts("sway")}) is None and name({"system": facts("xfce")}) is None  # Wayland, no tool
+    assert name(x11("xfce", remote=True)) is None  # X forwarded over SSH
+    assert name({"system": SimpleNamespace(session=None)}) is None and name({}) is None
+    assert [b.name for b in backends()] == ["mutter", "hyprland", "kscreen", "xrandr"]  # explicit order
 
 
 # ===================================================================== guards

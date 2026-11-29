@@ -28,16 +28,23 @@ def test_m6b_rows_are_done_or_reasoned_partial(rows):
             assert row["status"] in DONE, f"{row['id']} is {row['status']}"
 
 
+WIRED = ("DSK-026", "DSK-027", "DSK-031", "DSP-007", "DSP-008")  # closed by the M6 wiring follow-up (#28)
+
+
 def test_desktop_rows_claim_no_more_than_was_run(rows):
-    """Rule 3: a desktop / monitor row that was only unit tested says NOT TESTED for the live session."""
+    """Rule 3: the rows closed by the M6 wiring are Tested at UNIT level only and say NOT TESTED for the live
+    session; no reason of the old "wired after M6a" kind is left."""
     by_id = {r["id"]: r for r in rows}
-    for fid in ("DSK-026", "DSK-027", "DSK-031", "DSP-007", "DSP-008"):
-        assert by_id[fid]["status"] == "Partially Supported" and "NOT TESTED" in by_id[fid]["notes"], fid
+    for fid in WIRED:
+        row = by_id[fid]
+        assert row["status"] == "Tested", fid
+        assert "UNIT TESTED (M6" in row["notes"] and "NOT TESTED" in row["notes"], fid
+        assert "after the M6a merge" not in row["notes"] + row.get("reason", ""), fid
 
 
 def test_m6b_modules_claim_their_rows(rows):
     claimed = {fid for m in default_registry().modules() for fid in m.features}
-    assert {"DSK-026", "DSK-027", "DSK-028", "DSK-029", "DSK-030", "DSK-031"} <= claimed
+    assert {"DSK-026", "DSK-027", "DSK-028", "DSK-029", "DSK-030", "DSK-031", "DSP-007", "DSP-008"} <= claimed
     assert claimed <= {r["id"] for r in rows}
 
 

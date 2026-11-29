@@ -174,8 +174,10 @@ def test_rollback_with_nothing_recorded(make_ctx):
 def test_validate_reports_unsupported_sessions(make_ctx):
     ctx, _ = gnome_ctx(make_ctx)
     module = MonitorsModule()
-    ctx.facts["system"] = facts("kde")
-    assert "M6b" in module.validate(ctx, {})[0].message
+    ctx.facts["system"] = facts("sway")
+    message = module.validate(ctx, {})[0].message
+    assert "no display back-end" in message and "sway" in message and "kscreen-doctor" in message
+    assert "xrandr" in message
     ctx.facts["system"] = facts("gnome")
     ctx.runner.programs.pop("busctl")
     assert "busctl" in module.validate(ctx, {})[0].message

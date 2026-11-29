@@ -15,7 +15,7 @@ Generated, never copied: the portable shortcut model (``desktop/shortcuts.py``) 
     command-line tool in Plasma, so it is an instruction.
 
 Every setting journals its previous value (rollback restores it, or deletes a key that did not exist). Monitors
-are the kscreen back-end (``display/kscreen.py``), wired by the display module (M6a).
+are not this module's: ``display.monitors`` drives them on Plasma through its kscreen back-end (``display/kscreen.py``).
 """
 
 from __future__ import annotations

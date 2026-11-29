@@ -3,6 +3,7 @@ Q1 lines byte-identical and reported, D35 reports for the polkit path and $web."
 
 from __future__ import annotations
 
+from fai_linop.core.runner import Result
 from fai_linop.desktop.hyprland import HyprlandModule, existing_block
 from fai_linop.dotfiles import deploy as dot_deploy
 from fai_linop.dotfiles.substitute import LINOP_SOURCE, MONITOR_BEGIN, MONITOR_END, check
@@ -145,3 +146,87 @@ def test_rollback_and_dry_run(make_ctx, tmp_path, isolated_home, paths):
     assert conf.read_text() == "# my own config\n"  # overwritten file restored from its verified backup
     assert not (isolated_home / ".config/hypr/hypridle.conf").exists()  # created file removed
     assert "package installs are not rolled back (D6)" in result.messages
+
+
+# ------------------------------------------------------------------ dark mode (DSK-031, Hyprland half)
+GS = "org.gnome.desktop.interface"
+
+
+class GSettings:
+    """Stateful fake of the two org.gnome.desktop.interface keys behind ``gsettings``."""
+
+    def __init__(self, scheme="default", gtk="Adwaita"):
+        self.values = {"color-scheme": scheme, "gtk-theme": gtk}
+
+    def attach(self, runner):
+        runner.programs["gsettings"] = "/usr/bin/gsettings"
+        runner.on(["gsettings", "get"], prefix=True, respond=self.get)
+        runner.on(["gsettings", "set"], prefix=True, respond=self.set)
+        return runner
+
+    def get(self, argv):
+        return Result(argv, 0, f"'{self.values[argv[-1]]}'\n")
+
+    def set(self, argv):
+        self.values[argv[-2]] = argv[-1]
+        return Result(argv, 0, "")
+
+
+def dark_ctx(make_ctx, tmp_path, *, desktop="hyprland", gs=None, dry_run=False):
+    gs = gs or GSettings()
+    runner = gs.attach(runner_for("arch", programs={"hyprctl": "/usr/bin/hyprctl"}))
+    ctx = context(make_ctx, tmp_path, runner=runner, profile=PROFILE, dry_run=dry_run)
+    ctx.facts["system"] = facts(desktop, monitors=(LAPTOP, EXTERNAL))
+    return ctx, gs
+
+
+def settings(plan):
+    return [a for a in plan.actions if a.kind == "setting"]
+
+
+def test_dark_mode_inside_hyprland_sets_gtk_keys_installs_adw_and_verifies(make_ctx, tmp_path, isolated_home):
+    ctx, gs = dark_ctx(make_ctx, tmp_path)
+    plan, result, checks = run(module_for(tmp_path), ctx)
+    assert [a.argv for a in settings(plan)] == [("gsettings", "set", GS, "color-scheme", "prefer-dark"),
+                                                ("gsettings", "set", GS, "gtk-theme", "adw-gtk3-dark")]
+    packages = " ".join(" ".join(a.argv) for a in plan.actions if a.kind == "package")
+    assert "adw-gtk-theme" in packages  # the ArCoN GTK theme from the official repos first (D35)
+    kinds = [a.kind for a in plan.actions]
+    assert kinds.index("setting") > max(i for i, k in enumerate(kinds) if k == "package")  # theme installed first
+    assert any("QT_QPA_PLATFORMTHEME,gtk3" in n for n in plan.notes)  # Qt: instruction, hyprland.conf untouched
+    assert result.status == "completed", result.messages
+    assert all(c.ok for c in checks), [c for c in checks if not c.ok]
+    assert gs.values == {"color-scheme": "prefer-dark", "gtk-theme": "adw-gtk3-dark"}
+    assert check("hyprland", (REPO / "hyprland.conf").read_bytes(),
+                 (isolated_home / ".config/hypr/hyprland.conf").read_bytes()) == []  # D8: still only D18 #2
+
+
+def test_dark_mode_rerun_is_idempotent_and_rollback_restores(make_ctx, tmp_path, isolated_home):
+    ctx, gs = dark_ctx(make_ctx, tmp_path)
+    module = module_for(tmp_path)
+    run(module, ctx)
+    assert settings(module.plan(ctx, module.default_answers(ctx))) == []  # nothing differs any more
+    result = module.rollback(ctx, ctx.journal.entries)
+    assert gs.values == {"color-scheme": "default", "gtk-theme": "Adwaita"}, result.messages
+
+
+def test_dark_mode_dry_run_changes_nothing(make_ctx, tmp_path, isolated_home):
+    ctx, gs = dark_ctx(make_ctx, tmp_path, dry_run=True)
+    module = module_for(tmp_path)
+    plan = module.plan(ctx, module.default_answers(ctx))
+    assert len(settings(plan)) == 2
+    module.apply(ctx, plan)
+    assert gs.values == {"color-scheme": "default", "gtk-theme": "Adwaita"}
+    assert not [c for c in ctx.runner.executed_mutating if c.argv[0] == "gsettings"]
+
+
+def test_light_keep_and_gnome_session(make_ctx, tmp_path):
+    module = module_for(tmp_path)
+    ctx, _ = dark_ctx(make_ctx, tmp_path, gs=GSettings("prefer-dark", "adw-gtk3-dark"))
+    light = module.plan(ctx, dict(module.default_answers(ctx), theme="light"))
+    assert [a.argv[-1] for a in settings(light)] == ["default", "adw-gtk3"]
+    assert settings(module.plan(ctx, dict(module.default_answers(ctx), theme="keep"))) == []
+    ctx, _ = dark_ctx(make_ctx, tmp_path, desktop="gnome")
+    plan = module.plan(ctx, module.default_answers(ctx))
+    assert settings(plan) == [] and any("not set from a GNOME session" in n for n in plan.notes)
+    assert module.questions(ctx)[0].key == "theme" and module.default_answers(ctx)["theme"] == "dark"

@@ -157,11 +157,16 @@ def select(state: DisplayState, monitors: Sequence[Any], layout: Sequence[Mappin
     ``layout`` = profile ``display.monitors``."""
     sel = Selection()
     by_connector = {m.connector: m for m in monitors}
+    by_monitor_identity = {m.identity: m for m in monitors if getattr(m, "identity", None) is not None}
     by_identity = {entry_identity(e): e for e in layout}
     seen: set[Identity] = set()
     for out in state.outputs:
-        mon = by_connector.get(out.connector)
-        ident: Identity | None = getattr(mon, "identity", None) if mon is not None else None
+        ident: Identity | None
+        if out.identity is not None:  # the back-end read the EDID itself (X11 names differ from the kernel's)
+            mon, ident = by_monitor_identity.get(out.identity), out.identity
+        else:
+            mon = by_connector.get(out.connector)
+            ident = getattr(mon, "identity", None) if mon is not None else None
         name = getattr(getattr(mon, "edid", None), "name", "") if mon is not None else ""
         if ident is not None and out.vendor and out.vendor.upper() != ident[0]:
             sel.notes.append(f"{out.connector}: the compositor reports vendor {out.vendor} but the EDID says "
@@ -325,7 +330,7 @@ def snapshot(state: DisplayState, monitors: Sequence[Any]) -> list[dict[str, Any
     by_connector = {m.connector: m for m in monitors}
     out: list[dict[str, Any]] = []
     for o in state.outputs:
-        ident = getattr(by_connector.get(o.connector), "identity", None)
+        ident = o.identity or getattr(by_connector.get(o.connector), "identity", None)
         mode = o.current
         out.append({
             "connector": o.connector, "identity": list(ident) if ident else None, "enabled": o.enabled,
@@ -342,6 +347,7 @@ def restore_targets(previous: Sequence[Mapping[str, Any]], state: DisplayState,
     when the snapshot had no identity). Returns (targets, problems)."""
     problems: list[str] = []
     connector_of = {m.identity: m.connector for m in monitors if getattr(m, "identity", None) is not None}
+    connector_of.update({o.identity: o.connector for o in state.outputs if o.identity is not None})
     wanted: dict[str, Mapping[str, Any]] = {}
     for item in previous:
         raw = item.get("identity")
