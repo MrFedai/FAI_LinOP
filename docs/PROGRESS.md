@@ -500,3 +500,135 @@ their `UNIT TESTED (M4)` notes.
 ### Questions for the owner
 
 None (the appearance-dependency question is answered by D35: fallback + report, no download).
+
+## M5 — Terminal, fonts and Zsh (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M5 = brief phase 5 "Terminal, fonts, Zsh" (task #25, branch `task/25-m5-terminal-fontlar-zsh-v4-0-0-i`) |
+| Features implemented | 23 M5 registry rows: 20 Tested (UNIT) — TRM-001 … TRM-007, TRM-009 … TRM-015, TRM-017 … TRM-022; 3 Partially Supported with reason — CFG-016 (font side done, dconf load = M6a), TRM-008 (Kitty theme pin missing), TRM-016 (no repo capture of `~/.zshrc`) |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job with all 30 test files under `tests/unit` + `tests/golden/test_golden.py` (two runs: 15 + 16 files), devops `lint` job |
+| Test results | 726 passed (369 + 357), 0 failed; lint green |
+| Features carried forward | gno.conf font keys through dconf → GNOME module (M6a, CFG-014); Kitty theme pin (owner); final run report lines for installed dependencies → M6a (SYS-030) |
+| Known issues | `adwaita-fonts`, `font-iosevka-nerd`, `wireplumber`, `playerctl` still unmapped (not verified, never guessed); Kitty theme not applied until a pin exists |
+| Next milestone | M6a — Desktop: GNOME + Hyprland + monitors (needs owner answers Q1 / Q2 first) |
+
+### What was done
+
+- **Font manager** (`fonts/manager.py`, `fonts.manager`, TRM-020 / TRM-021, CFG-016 font side, TRM-004): `FontInspector` asks
+  fontconfig through the CommandRunner, read-only (`fc-list : family`, `fc-match -f %{family}`, `fc-list '<family>:charset=…'`
+  for the Turkish letters ç ğ ı İ ö ş ü Ç Ğ Ö Ş Ü and € – — “ ” …). The requested fonts come from `data/requirements.toml` for the
+  dotfiles the profile selects; a Nerd Font is pulled in only by a setting that needs it (Kitty, agnoster / powerlevel10k,
+  Starship presets with icons, hyprlock). Plan: mapped missing fonts installed through the M3 planner; when NO family of a chain
+  is installed, exactly one mapped family of it (`data/fonts.toml`); `fc-cache -f`; glyph gaps reported per installed font.
+  Verify: `fc-match` answers the requested family when installed, else the first installed family of the profile chain, and that
+  font covers the Turkish letters.
+- **`50-linop-fallback.conf`** (`fonts/fallback.py`, TRM-022, D34e): one `<alias binding="same">` + `<accept>` per requested
+  family in the profile order (the requested family never listed as its own fallback); content independent of what is installed
+  → idempotent; written as a managed file (diff before an overwrite, verified backup, journal); rollback restores or removes it.
+  No dotfile changes, no new D18 substitution.
+- **Terminator** (`terminal/terminator.py`, TRM-001 … TRM-007): package from the mapping table + `configs/terminator/config`
+  through the M4 dotfile manager (rule `verbatim`): byte-identical, symlink never replaced, D35 dependency lines in the summary.
+- **Kitty / Alacritty / GNOME Terminal** (TRM-007 … TRM-010): kitty.conf created only when absent (JetBrainsMono Nerd Font),
+  an existing one gets only FAI_LinOP's `include` block; Alacritty themes from alacritty-theme at the pinned commit in
+  `~/.local/share/linop/themes`, imported with tomlkit (`general.import`, the rest of the file kept, invalid TOML untouched);
+  GNOME Terminal = package only.
+- **Zsh + Oh-My-Zsh** (`terminal/zsh.py`, TRM-011 … TRM-016): zsh (+ git, + the chsh package only when `chsh` is missing);
+  Oh-My-Zsh, zsh-autosuggestions, zsh-syntax-highlighting and powerlevel10k by `git init` + `git fetch --depth 1 <SHA>` +
+  `checkout FETCH_HEAD` into a temporary folder renamed at the end — no `curl | sh` (D24), labelled ONE-WAY (D16), a foreign
+  `~/.oh-my-zsh` never touched, an unpinned source skipped and reported. `~/.zshrc`: one marked block
+  (`# >>> linop >>>` … `# <<< linop <<<`) with ZSH_THEME + plugins, placed before the user's own `oh-my-zsh.sh` source line (or
+  exporting ZSH and sourcing it when there is none); every byte outside the block kept; a damaged block refused. A plugin whose
+  command is missing, or that Oh-My-Zsh does not ship, is not enabled. `chsh -s <path from /etc/shells> <user>` as one sudo
+  command only when zsh is the chosen login shell and differs; the previous shell is journaled and restored by rollback.
+- **Fish / Bash / Starship** (TRM-017 … TRM-019): guarded Starship init blocks in `config.fish` / `~/.bashrc`; Starship from the
+  Arch package, on Fedora only through COPR atim/starship after an explicit yes (`shell.starship_copr`), reported on Debian /
+  Ubuntu; presets via `starship preset <name>` (bundled), replaced only while the file is the one FAI_LinOP wrote (hash in the
+  state folder) — a user-edited starship.toml is kept.
+- **Registration and menu**: the nine modules are listed in `core/registry.py` `MODULES` (ARCHITECTURE §3.3); "Personal
+  Configuration" walks the `personal` (fonts, Terminator) and `terminal` modules, "Terminal & Shell" the latter. Answers go to
+  `[terminal]` / `[shell]` / `[fonts]` (schema extended: `terminal.kitty_theme`, `terminal.alacritty_theme`,
+  `shell.starship_preset`, `shell.starship_copr`, `shell.zsh_theme` as a choice, `shell.zsh_plugins` default = the v2.5 set;
+  module id `terminal.gnome_terminal`); template + owner profile updated.
+
+### Design decisions (within ARCHITECTURE)
+
+- One step runner for M5 modules (`fonts.manager.apply_actions`): files through `dotfiles.deploy.write_changes` (the flow's plan
+  summary shows the diff via `Action.diff`, D10), git / chsh / preset steps through handlers, everything else through the runner;
+  a failed step stops the rest. It lives in `fonts/` because terminal modules may import fonts, never the reverse.
+- Pinned sources are a code table (`fai_linop.terminal.SOURCES`, like v3.1.0 `PINS`): `data/requirements.toml` must stay free of
+  URLs (M4 no-download test). OMZ / plugin / powerlevel10k SHAs (pinned 2026-09-24) and the alacritty-theme SHA (2026-11-28) are
+  copied from v3.1.0 `fai_linop/terminal/actions.py`; not re-verified in this task. The kitty-themes ref is empty on purpose.
+- Rollback: managed files restored / removed from the journal (`<module id>:<file>` entries of the dotfile writer), login shell
+  set back; third-party checkouts left in place (ONE-WAY); package installs never claimed (D6). `terminal.zsh` declares
+  `reversible = False` because of the ONE-WAY checkouts.
+- Fedora COPR consent is a module question saved in the profile (`shell.starship_copr`, default false); the planner's repository
+  gate (SYS-041) refuses it otherwise.
+
+### Mapping changes (evidence)
+
+Added to `data/packages.toml`: `fontconfig` (same name on all four), `font-jetbrains-mono` (ttf-jetbrains-mono /
+fonts-jetbrains-mono / jetbrains-mono-fonts), `font-dejavu-mono` and `font-dejavu-sans` (ttf-dejavu / fonts-dejavu-core /
+dejavu-sans-mono-fonts, dejavu-sans-fonts) — the distributions' font packaging names, NOT VERIFIED like the rest of the table
+(the runtime availability check reports a name the repositories do not offer). Not added (not verifiable from the repository):
+`adwaita-fonts`, `font-iosevka-nerd`, Noto Sans / Noto Sans Mono on Debian / Ubuntu — they stay fallback + report.
+
+### Files
+
+New: `fai_linop/fonts/{__init__,manager,fallback}.py`, `fai_linop/terminal/{__init__,terminator,kitty,alacritty,zsh,fish,bash,
+starship}.py`, `fai_linop/data/fonts.toml`, `tests/unit/{m5kit,test_fonts,test_zsh,test_terminal}.py`.
+Modified: `fai_linop/core/profile.py` (schema), `fai_linop/core/registry.py` (MODULES), `fai_linop/ui/menu.py` (entry
+includes), `fai_linop/data/{packages,requirements,profile.template,features}.toml`, `profiles/mrfedai.toml` (zsh_plugins),
+`docs/FEATURE_REGISTRY.md` (regenerated), `docs/COMPATIBILITY_MATRIX.md`, this file; tests adapted to the registered modules:
+`test_cli.py` (two tests pass an empty registry), `test_module_registry.py` (M5 registry), `test_profile_schema.py` (key list),
+`test_require_resolver.py` (starship row), `test_features.py` (M5 rows). `configs/`, `legacy/`, `CLAUDE.md`, `docs/SPEC.md`,
+`docs/ARCHITECTURE.md` and the other M0 documents untouched.
+
+### Evidence
+
+- `unit` job `20261129-091754-6fc4-unit` (first run, 8 files): `3 failed, 237 passed` — a dataclass field named `shell` tripped
+  the `shell=` scan of `test_subprocess_only_in_core_runner` (renamed `login`), pinned URLs in `requirements.toml` tripped the
+  no-download test (moved to `terminal.SOURCES`), the schema error text listed new keys (test updated).
+- `20261129-092107-2707-unit` → `1 failed, 253 passed` (test filtered the wrong journal entry); `20261129-092204-ccda-unit` →
+  `2 failed, 43 passed` (test-side typos); `20261129-092323-e670-unit` → `9 failed, 57 passed` (the dry-run snapshot counted
+  FAI_LinOP's own log file); `20261129-092340-8d19-unit` → `93 passed`.
+- Full suite: `unit` jobs `20261129-092712-734b-unit` (15 files) → `369 passed`, `20261129-092714-d41f-unit` (16 files incl.
+  golden) → `357 passed`; `lint` job `20261129-092710-f2ce-lint` → exit 0. M1–M4's tests are included and green, incl.
+  `test_subprocess_only_in_core_runner`, `test_no_placeholders` and the configs sha256 lock.
+- `FEATURE_REGISTRY.md` regenerated with `fai_linop.core.features.main([])` as a temporary test through the `unit` job
+  (`20261129-092617-110c-unit`, not committed); `test_registry_markdown_is_generated_and_in_sync` green.
+
+### What is NOT tested
+
+- Everything ran against `tmp_path` and FakeRunner: no real `fc-list` / `fc-match`, no `git fetch`, no `chsh`, no package
+  manager, no `starship`. INTEGRATION, VM and NATIVE are NOT TESTED; every per-distro cell stays NOT TESTED.
+- Whether the pinned SHAs still exist upstream and whether GitHub serves them to `git fetch --depth 1 <sha>` (worked for
+  v3.1.0 in 2026-09; not re-run here). Whether `starship preset <name>` prints to stdout on the installed version.
+- Terminator transparency, fonts on screen, Zsh themes rendering (desktop / terminal behaviour: VM or NATIVE only).
+
+### Risks
+
+- The new font package names are NOT VERIFIED (M3 risk); a wrong name is reported at plan time, never guessed further.
+- Kitty themes need an owner pin; until then only the Nerd Font default kitty.conf is written.
+- The block in `~/.zshrc` goes before the user's own `source …oh-my-zsh.sh`; a user who later moves that line above the block
+  makes the block's theme / plugins ineffective (reported nowhere — the outside lines are the user's).
+
+### Deviations from the rules
+
+- `fai_linop/core/registry.py` was edited (not in the task's file list) because ARCHITECTURE §3.3 makes it the one place that
+  lists modules explicitly; it imports the module packages at module level (core → modules, as §3.3 prescribes).
+- `terminal.gnome_terminal` lives in `fai_linop/terminal/__init__.py` (no `gnome_terminal.py` in the ARCHITECTURE tree; it is
+  a package-only module).
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 2, Partially Supported 9, Planned 130, Removed 7, Tested 75
+(M5: 20 rows Planned → Tested, CFG-016 / TRM-008 / TRM-016 Planned → Partially Supported with reason; SYS-016 / SYS-030 reasons
+updated). `tests/unit/test_features.py` checks the 23 rows, their `UNIT TESTED (M5)` notes and that registered modules claim them.
+
+### Questions for the owner
+
+- Kitty themes: a verified kitty-themes commit + theme file names for `SOURCES['kitty-themes']` (or keep Kitty without themes).
+- Optional: verified package names for Adwaita Sans / Mono and Iosevka Nerd Font (Arch first) to turn their fallback into native.
