@@ -75,14 +75,20 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 | Fish / Bash Starship blocks, Starship package (Fedora COPR only with consent, Debian / Ubuntu reported), presets (user edits kept) | TRM-017…TRM-019 | UNIT TESTED (M5) | tests/unit/test_terminal.py |
 | Font manager (fc-list / fc-match / fc-cache, Turkish + Unicode glyph check, Nerd Font only on demand), `50-linop-fallback.conf` (XML, alias + accept, managed file) | CFG-016 (font side), TRM-020…TRM-022 | UNIT TESTED (M5) | tests/unit/test_fonts.py |
 | Every M5 module: lifecycle, dry run writes / executes nothing, unknown distro blocked, no `desktop/*` import (D12), menu wiring | TRM-*, CFG-016, SYS-016 (M5 questions) | UNIT TESTED (M5) | tests/unit/test_terminal.py, test_module_registry.py |
+| Portable shortcut model ↔ gno.conf ↔ hyprland.conf (both read only), chord converters (GNOME / Hyprland / Qt / GTK), profile overrides | DSK-029 | UNIT TESTED (M6b) | tests/unit/test_shortcuts.py |
+| KDE Plasma: kwriteconfig6 / plasma-apply-colorscheme sequences, kglobalshortcutsrc conflicts kept unless confirmed, idempotent, dry run, verify, rollback | DSK-026, DSK-030, DSK-031 (KDE) | UNIT TESTED (M6b) — partial: no Plasma session | tests/unit/test_kde.py |
+| XFCE: xfconf-query sequences (shortcuts, xsettings, wallpaper), conflicts, uninitialised trees untouched, adw-gtk3 / Adwaita fallback (D35), verify, rollback | DSK-027, DSK-030, DSK-031 (XFCE) | UNIT TESTED (M6b) — partial: no XFCE session | tests/unit/test_xfce.py |
+| ArCoN theme values from gno.conf, Hyprland GTK + Qt dark mode (library for M6a), catalog | DSK-031 | UNIT TESTED (M6b) — partial: Hyprland wiring after M6a | tests/unit/test_theme.py |
+| Generic / unknown desktop: manual steps only, never a crash | DSK-028 | UNIT TESTED (M6b) | tests/unit/test_shortcuts_generic.py, test_m6b_rows.py (`linop plan`) |
+| kscreen-doctor / xrandr back-ends: parsers on fixtures, EDID identity matching, apply command, verify | DSP-007, DSP-008 | UNIT TESTED (M6b) — partial: wired into display.monitors after M6a | tests/unit/test_display_kscreen.py, test_display_xrandr.py |
 | `setup.sh` run, CI on GitHub | SYS-026, SYS-027 | NOT TESTED (syntax / content checks only) | lint job (`bash -n`), tests/unit/test_architecture.py |
 
 ## Desktop and hardware (VM / native only)
 
 | Area | GNOME (Wayland) | Hyprland | KDE Plasma | XFCE (X11) | Owner machine (Arch, NVIDIA, 2–3 monitors, D20) |
 |---|---|---|---|---|---|
-| Settings / theme / dark mode | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| Shortcuts | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| Monitor modes (D13) | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| Settings / theme / dark mode | NOT TESTED | NOT TESTED | NOT TESTED (Partial: unit only, M6b) | NOT TESTED (Partial: unit only, M6b) | NOT TESTED |
+| Shortcuts | NOT TESTED | NOT TESTED | NOT TESTED (Partial: unit only, M6b) | NOT TESTED (Partial: unit only, M6b) | NOT TESTED |
+| Monitor modes (D13) | NOT TESTED | NOT TESTED | NOT TESTED (kscreen back-end unit only, M6b) | NOT TESTED (xrandr back-end unit only, M6b) | NOT TESTED |
 | GPU drivers / gaming | — | — | — | — | NOT TESTED |
 | USBGuard / OpenSnitch | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |

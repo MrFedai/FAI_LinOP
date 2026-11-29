@@ -632,3 +632,128 @@ updated). `tests/unit/test_features.py` checks the 23 rows, their `UNIT TESTED (
 
 - Kitty themes: a verified kitty-themes commit + theme file names for `SOURCES['kitty-themes']` (or keep Kitty without themes).
 - Optional: verified package names for Adwaita Sans / Mono and Iosevka Nerd Font (Arch first) to turn their fallback into native.
+
+## M6b — Desktop: KDE + XFCE + portable shortcuts (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M6b = brief phase 6 part 2/2 (task #27, branch `task/27-m6b-masaustu-kde-xfce-tasinabili`; M6a runs in parallel) |
+| Features implemented | the 8 M6b registry rows: 3 Tested (UNIT) — DSK-028, DSK-029, DSK-030; 5 Partially Supported with reason — DSK-026 / DSK-027 (monitor wiring after M6a, no live session), DSK-031 (Hyprland half wired by M6a), DSP-007 / DSP-008 (back-ends wired after M6a) |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job on the 8 new test files + the affected M1–M5 files (incl. golden), devops `lint` job |
+| Test results | 861 passed (392 + 194 + 275), 0 failed; lint green |
+| Features carried forward | wiring of `display/kscreen.py` / `display/xrandr.py` into `display.monitors` and of `theme.hyprland_dark_plan` into the Hyprland module — after the M6a merge (orchestrator follow-up) |
+| Known issues | KDE / XFCE never ran in a live session (owner's machine is GNOME); KDE shortcuts take effect after the next login (kglobalaccel reads the file at login) |
+| Next milestone | M7 — Application selection + install (after M6a / M6b are merged) |
+
+### What was done
+
+- **Portable shortcut model** (`data/shortcuts.toml` + `desktop/shortcuts.py`, DSK-029, D34f): 26 bindings — close window
+  (Alt+W), terminal (Alt+Return → terminator), file manager / browser (Alt+G / Alt+F → the desktop's default app), launcher
+  (Super), workspaces 1–4 (Alt+N) and move-to-workspace 1–3 (Super+N), Alt+Tab / Alt+Shift+Tab, directional focus (Alt+arrows),
+  screenshot (Alt+T), volume, brightness, lock (Alt+L), log out (Alt+M). Each binding names its gno.conf key and / or its
+  hyprland.conf bind line; `keys` is gno.conf's chord when GNOME binds it (D12), else Hyprland's, else an explained `origin`
+  (launcher, lock). Converters between GNOME accelerators, Hyprland binds, Qt / KDE sequences and GTK / XFCE accelerators;
+  `[[shortcuts.binding]]` in the profile overrides keys / command by id (existing schema, unchanged). GNOME / Hyprland keep their
+  native files; nothing writes `configs/` (D8).
+- **Conflicts** (DSK-030): the current bindings are read first; a chord another action holds is reported and that binding is
+  skipped unless the module question "replace conflicting shortcuts" (default no) is answered yes — then the other binding's old
+  value is journaled and rollback puts it back. The model's chord is added next to an action's existing chords, so the user's own
+  chords for that action stay.
+- **KDE Plasma** (`desktop/kde.py`, `desktop.kde`, DSK-026): `kwriteconfig6` into `kglobalshortcutsrc` (value
+  `<active>,<default>,<name>`; launchers via `[services][<app>.desktop] _launch`, FAI_LinOP's own hidden
+  `~/.local/share/applications/linop-<id>.desktop` for a fixed command, the default browser / file manager from `xdg-settings` /
+  `xdg-mime`), `plasma-apply-colorscheme BreezeDark|BreezeLight`, breeze-dark icons and the gno.conf fonts in kdeglobals, wallpaper
+  file via `plasma-apply-wallpaperimage`, solid black (D18) as an instruction. Verify reads every value back with `kreadconfig6`.
+- **XFCE** (`desktop/xfce.py`, `desktop.xfce`, DSK-027): `xfconf-query` only — `/xfwm4/custom/<accel>` actions and
+  `/commands/custom/<accel>` commands after reading the whole channel; a tree XFCE has not initialised (no `…/custom/override`)
+  is left alone; volume / brightness stay with the panel plugin / power manager; xsettings ThemeName (adw-gtk3-dark, installed
+  through the mapping table where packaged, else GTK's built-in Adwaita-dark, reported — D35), icons, cursor, fonts; `color-scheme`
+  through gsettings for libadwaita apps; wallpaper solid black (D18) or the profile image on every backdrop.
+- **Theme** (`desktop/theme.py`, DSK-031): the ArCoN look read from gno.conf (`adw-gtk3-dark`, `prefer-dark`, Adwaita icons,
+  cursor `default` 15, Adwaita Sans / Mono 11); no Kvantum / qt5ct / theme installer. Qt: native on Plasma, gtk3 platform theme on
+  XFCE (Qt picks it by itself there), an instruction on Hyprland (hyprland.conf untouched, D8). `hyprland_dark_plan` is the
+  tested library entry for M6a's Hyprland module. `catalog()` lists the selectable ArCoN themes (incl. the M5 terminal themes).
+- **Generic desktop** (`desktop/generic.py`, `desktop.generic`, DSK-028): read-only manual steps (every shortcut, look, Qt,
+  monitors by EDID identity, wallpaper) with the settings location of known desktops; apply only prints them.
+- **Monitor back-ends** (DSP-007 / DSP-008): `display/kscreen.py` (`kscreen-doctor -j` parser, Plasma 6 `priority` / Plasma 5
+  `primary`, one `kscreen-doctor output.<name>.…` call) and `display/xrandr.py` (`xrandr --verbose` parser incl. the EDID block,
+  one `xrandr --output …` call, `--off`, transform → `--rotate` / `--reflect`; scale ≠ 1 reported, not faked). Both take the
+  targets M6a's `display/select.py` decides (`xrandr.Target`), match by EDID identity only (X11 names differ from the kernel's)
+  and verify mode / position / primary (+ scale on KDE). No second selection algorithm.
+- **Registration**: `desktop.kde`, `desktop.xfce`, `desktop.generic` in `core/registry.py` `MODULES` (menu "desktop"). They run
+  only inside their own session; elsewhere `validate()` returns a blocking "unsupported here" (never a crash), so `linop plan`
+  on the owner's GNOME machine lists them with the reason.
+
+### Design decisions (within ARCHITECTURE)
+
+- KDE / XFCE share `shortcuts.GeneratedDesktop` (a `Module` subclass): questions (theme mode dark / light / keep, shortcuts on /
+  off, replace conflicts), session check, apply through `fonts.manager.apply_actions` with a `setting` handler, verify, rollback.
+- Every desktop write is a `SettingAction`: the previous value is read at plan time; the handler journals the restore command
+  (`<id>:previous`); rollback runs those newest first (or deletes a key that did not exist). Package installs are never rolled
+  back (D6).
+- Empty package markers `fai_linop/desktop/__init__.py` and `fai_linop/display/__init__.py` (one-line docstring) because the M6b
+  modules import from these packages; M6a owns them, the merge is mechanical.
+
+### Files
+
+New: `fai_linop/desktop/{__init__,shortcuts,kde,xfce,generic,theme}.py`, `fai_linop/display/{__init__,kscreen,xrandr}.py`,
+`fai_linop/data/shortcuts.toml`, `tests/unit/{test_shortcuts,test_shortcuts_generic,test_kde,test_xfce,test_theme,
+test_display_kscreen,test_display_xrandr,test_m6b_rows}.py`.
+Modified: `fai_linop/core/registry.py` (three MODULES lines), `fai_linop/data/features.toml` (M6b rows only),
+`docs/FEATURE_REGISTRY.md`, `docs/COMPATIBILITY_MATRIX.md` (M6b rows / cells), this file, `tests/unit/test_module_registry.py`
+(the M5 list is checked as an ordered subset instead of the exact total), `tests/unit/test_terminal.py` (its M5 contract runs
+over the M5 modules, selected by menu).
+`configs/`, `core/profile.py`, the profile template and `profiles/mrfedai.toml` untouched.
+
+### Evidence
+
+- `unit` job `20261129-102324-cba5-unit` (test_shortcuts + test_kde): `1 failed, 49 passed` — the rollback test filtered the
+  journal by module, but managed files are journaled under `dotfiles` (test fixed); `20261129-102445-dd11-unit` (test_kde +
+  test_xfce) → `26 passed`.
+- `20261129-102637-19cf-unit` (theme, xrandr, kscreen, generic, shortcuts) → `7 failed, 69 passed`: a fixture built
+  `preferredModes` from an empty mode list (test fixed) and plain `xrandr` prints `60.00 +` with the flag after a space (parser
+  fixed); `20261129-102711-4827-unit` (xrandr + kscreen) → `18 passed`.
+- `20261129-102922-2349-unit` (16 files) → `1 failed, 333 passed`: `test_registry_lists_the_m5_modules_explicitly` counted exactly 9
+  modules (adapted); `20261129-103009-aa81-unit` (m6b rows, registry, features incl. the Markdown sync test) → `29 passed`.
+- `20261129-103040-7e9c-unit` (15 M1–M5 files incl. golden) → `8 failed, 393 passed`: `test_terminal.py` ran its M5 contract
+  (menu personal / terminal, no session needed, answers in M4 sections) over every registered module; it now selects the M5
+  modules by menu (test adapted). `20261129-103141-cfa0-unit` (same 15 files) → `392 passed`.
+- `lint` job `20261129-103032-868d-lint` → exit 0. Closing runs over every test file: `20261129-103158-ca08-unit` (8 M6b files +
+  6 core files) → `194 passed`, `20261129-103159-63c2-unit` (10 package / detection files) → `275 passed`. With
+  `20261129-103141-cfa0-unit` that is every test file (31 earlier + 8 new): 861 passed, 0 failed.
+- `FEATURE_REGISTRY.md`: the 8 rows and the status line were updated to exactly what `render_registry` prints (running the
+  generator directly needs an interactive approval in this session); `test_registry_markdown_is_generated_and_in_sync` is green.
+
+### What is NOT tested
+
+- No KDE Plasma or XFCE session, no `kwriteconfig6` / `xfconf-query` / `kscreen-doctor` / `xrandr` binary was run: all through
+  FakeRunner with in-memory stores and recorded-format fixtures. VM and NATIVE are NOT TESTED (owner's machine is GNOME).
+- Plasma 6 key names (`Switch Window Left`, `activate application launcher`, kmix / powerdevil components) and the
+  `[services]` launcher format come from Plasma 6 configuration files as documented, not from a live run.
+- Real monitors, X11 scaling, kscreen persistence.
+
+### Risks
+
+- KDE shortcuts become active only after the next login; if Plasma renames a component, the entry is written but inert (verify
+  reads the file, not kglobalaccel).
+- XFCE `exo-open` / `xfce4-screenshooter` / `xflock4` must be installed (XFCE defaults); a missing one fails at key press only.
+- Shared dconf: `color-scheme` written on XFCE / Hyprland is the same key GNOME uses (same value as gno.conf in dark mode).
+
+### Deviations from the rules
+
+- `tests/unit/test_module_registry.py` and `tests/unit/test_terminal.py` (M1–M5 tests) were adapted: the exact module count
+  and the "every registered module is an M5 module" parametrisation blocked any new module.
+- The package markers `desktop/__init__.py` / `display/__init__.py` belong to M6a; created empty as the task allows.
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 2, Partially Supported 14, Planned 122, Removed 7, Tested 78
+(M6b: DSK-028 / DSK-029 / DSK-030 Planned → Tested; DSK-026 / DSK-027 / DSK-031 / DSP-007 / DSP-008 Planned → Partially
+Supported with reason). `tests/unit/test_m6b_rows.py` checks the 8 rows, their `UNIT TESTED (M6b)` notes, the NOT TESTED label of
+the desktop / monitor rows, the module files and that the registered modules claim them.
+
+### Questions for the owner
+
+- None new. (The task brief says "9 M6b rows"; the registry has 8 — DSK-026 … DSK-031, DSP-007, DSP-008.)
