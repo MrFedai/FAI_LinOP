@@ -94,6 +94,8 @@ def providers_of(pm: PackageManager) -> dict[str, PackageProvider]:
 class AppsModule(Module):
     id = MODULE_ID
     title = "Applications"
+    ask = "Install applications"
+    summary = "pick by category; ★ = recommended presets"
     menu = "apps"
     order = 150  # early: later modules clone with git / curl from the base apps
     features = ("APP-001", "APP-002", "APP-003", "APP-004", "APP-005", "APP-006", "APP-007",

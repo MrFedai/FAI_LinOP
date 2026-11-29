@@ -162,6 +162,8 @@ def chains_of(profile: Profile) -> dict[str, list[str]]:
 class FontsModule(Module):
     id = "fonts.manager"
     title = "Fonts"
+    ask = "Set up fonts"
+    summary = "the fonts your terminal, prompt and desktop configs use; a fallback when one is missing"
     features = ("TRM-020", "TRM-021", "TRM-022", "CFG-016", "TRM-004")
     reversible = True  # the fontconfig file is restored / removed; font packages are never rolled back (D6)
     order = 200
