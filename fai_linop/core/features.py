@@ -156,8 +156,9 @@ def render_registry(rows: list[Feature]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_registry(rows: list[Feature], path: Path = REGISTRY_MD) -> bool:
+def write_registry(rows: list[Feature], path: Path | None = None) -> bool:
     """Write the Markdown when it differs; returns True when the file changed."""
+    path = path or REGISTRY_MD
     text = render_registry(rows)
     if path.exists() and path.read_text(encoding="utf-8") == text:
         return False

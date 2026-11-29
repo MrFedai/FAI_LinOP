@@ -1,0 +1,156 @@
+"""Staged flow (D30, SYS-015/016/031/033), batch flow (SYS-017) and dry run (SYS-018)."""
+
+from __future__ import annotations
+
+import io
+
+import pytest
+
+from fai_linop.core.errors import PreflightFailed, UserAbort
+from fai_linop.core.flow import BatchFlow, StagedFlow
+from fai_linop.core.journal import read_journal
+from fai_linop.core.preflight import CheckResult, Preflight
+from fai_linop.core.profile import Profile
+from fai_linop.core.state import RunState
+from fai_linop.ui.menu import ConsoleUI
+from helpers import BlockedModule, DemoModule, EmptyModule, output
+
+
+def ok_preflight(ctx, calls=None):
+    calls = calls if calls is not None else []
+
+    def disk():
+        calls.append("disk")
+        return CheckResult("disk", True, "50 GB free")
+
+    return Preflight(
+        ctx.runner, ctx.log,
+        disk=disk,
+        network=lambda required: CheckResult("network", True, "ok", fatal=required),
+        sudo=lambda runner: CheckResult("sudo", True, "ok"),
+        speed=None,
+    )
+
+
+def ui_for(ctx, answers: str) -> ConsoleUI:
+    return ConsoleUI(ctx.log, stream=io.StringIO(answers))
+
+
+def test_staged_flow_one_module_at_a_time_and_saves_answers(make_ctx, console):
+    ctx = make_ctx(profile_text='# mine\n[modules]\n"demo.echo" = true\n')
+    calls: list[str] = []
+    # Demo: configure? (default yes) -> word -> apply? ; Empty: configure? yes ; reboot now? no
+    ui = ui_for(ctx, "\nworld\ny\ny\nn\n")
+    outcome = StagedFlow(ctx, ui, ok_preflight(ctx, calls)).run([DemoModule(), EmptyModule()])
+    assert [r.status for r in outcome.results] == ["completed", "completed"]
+    assert outcome.exit_code == 0 and outcome.needs_reboot
+    assert calls == ["disk"]  # preflight once, before the first mutating module
+    assert [c.argv[-1] for c in ctx.runner.executed_mutating] == ["world", "vm.demo=1"]  # no reboot ran
+    saved = Profile.load(ctx.profile.path)
+    assert saved.get("demo.echo", "word") == "world"  # becomes next run's default (SYS-016)
+    assert saved.module_enabled("demo.echo") and saved.module_enabled("demo.empty")
+    assert ctx.profile.path.read_text().startswith("# mine")
+    text = output(console)
+    assert text.index("Configure Demo?") < text.index("Which word?") < text.index("Configure Empty?")
+    assert "say world" in text and "+vm.demo=1" in text  # summary line + diff always shown (D10)
+    assert "vm.demo 0 -> 1" not in text  # details only with -v
+    entries = read_journal(ctx.journal.path)
+    state = RunState.from_entries(entries)
+    assert state.completed == ["demo.echo", "demo.empty"] and state.pending == [] and state.finished
+    snapshot = [e for e in entries if e["action"] == "snapshot"]
+    assert snapshot and snapshot[0]["status"] == "skipped"  # honest: snapshot support is M10
+
+
+def test_staged_flow_declined_module_is_skipped_and_remembered(make_ctx):
+    ctx = make_ctx()
+    outcome = StagedFlow(ctx, ui_for(ctx, "n\n"), ok_preflight(ctx)).run([DemoModule()])
+    assert outcome.results == [] and ctx.runner.calls == []
+    assert Profile.load(ctx.profile.path).get("modules", "demo.echo") is False
+
+
+def test_staged_flow_not_confirmed_changes_nothing(make_ctx):
+    ctx = make_ctx()
+    outcome = StagedFlow(ctx, ui_for(ctx, "y\nabc\nn\n"), ok_preflight(ctx)).run([DemoModule()])
+    assert outcome.results[0].status == "skipped" and ctx.runner.calls == []
+    assert Profile.load(ctx.profile.path).get("demo.echo", "word") == "abc"  # answers still saved (D30)
+
+
+def test_staged_flow_blocked_module_never_plans(make_ctx):
+    ctx = make_ctx()
+    outcome = StagedFlow(ctx, ui_for(ctx, "y\n"), ok_preflight(ctx)).run([BlockedModule()])
+    assert outcome.results[0].status == "skipped" and "desktop" in outcome.results[0].messages[0]
+
+
+def test_staged_flow_reboot_prompt_runs_reboot_only_on_yes(make_ctx):
+    ctx = make_ctx()
+    StagedFlow(ctx, ui_for(ctx, "y\nw\ny\ny\n"), ok_preflight(ctx)).run([DemoModule()])
+    assert ctx.runner.calls[-1].argv == ("systemctl", "reboot")
+
+
+def test_no_reboot_prompt_when_not_needed(make_ctx, console):
+    ctx = make_ctx()
+    StagedFlow(ctx, ui_for(ctx, "y\n"), ok_preflight(ctx)).run([EmptyModule()])
+    assert "Reboot" not in output(console) and ctx.runner.calls == []
+
+
+def test_preflight_failure_stops_before_any_change(make_ctx):
+    ctx = make_ctx()
+    pf = Preflight(ctx.runner, ctx.log, disk=lambda: CheckResult("disk", False, "2 GB free"),
+                   network=lambda required: CheckResult("network", True, "ok"),
+                   sudo=lambda r: CheckResult("sudo", True, "ok"), speed=None)
+    with pytest.raises(PreflightFailed):
+        StagedFlow(ctx, ui_for(ctx, "y\nw\ny\n"), pf).run([DemoModule()])
+    assert ctx.runner.executed_mutating == []
+
+
+def test_batch_flow_applies_enabled_modules_with_one_confirmation(make_ctx):
+    ctx = make_ctx(profile_text='[modules]\n"demo.echo" = true\n"demo.empty" = true\n["demo.echo"]\nword = "saved"\n')
+    outcome = BatchFlow(ctx, ui_for(ctx, "y\nn\n"), ok_preflight(ctx)).run([DemoModule(), EmptyModule(), BlockedModule()])
+    assert [r.module_id for r in outcome.results] == ["demo.empty", "demo.echo"]
+    assert ctx.runner.executed_mutating[0].argv == ("echo", "saved")  # answers from the saved profile
+
+
+def test_batch_flow_yes_skips_confirmation_and_reboot_prompt(make_ctx, console):
+    ctx = make_ctx(profile_text='[modules]\n"demo.echo" = true\n')
+    outcome = BatchFlow(ctx, ui_for(ctx, ""), ok_preflight(ctx)).run([DemoModule()], yes=True)
+    assert outcome.exit_code == 0 and len(ctx.runner.executed_mutating) == 2
+    assert "take effect after a reboot" in output(console)
+
+
+def test_batch_flow_not_confirmed_aborts(make_ctx):
+    ctx = make_ctx(profile_text='[modules]\n"demo.echo" = true\n')
+    with pytest.raises(UserAbort):
+        BatchFlow(ctx, ui_for(ctx, "n\n"), ok_preflight(ctx)).run([DemoModule()])
+    assert ctx.runner.executed_mutating == []
+
+
+def test_dry_run_records_zero_mutating_commands_and_writes_nothing(make_ctx, console):
+    ctx = make_ctx(dry_run=True, profile_text='[modules]\n"demo.echo" = true\n')
+    before = ctx.profile.path.read_text()
+    calls: list[str] = []
+    outcome = BatchFlow(ctx, ui_for(ctx, ""), ok_preflight(ctx, calls)).run([DemoModule()])
+    assert outcome.exit_code == 0 and outcome.planned
+    assert ctx.runner.executed_mutating == [] and ctx.runner.calls == []
+    assert calls == []  # no preflight in dry run
+    assert not ctx.journal.path.exists() and not ctx.paths.backup_dir("test-run").exists()
+    assert ctx.profile.path.read_text() == before
+    assert "Dry run: nothing was changed." in output(console)
+
+
+def test_staged_flow_in_dry_run_executes_nothing(make_ctx):
+    ctx = make_ctx(dry_run=True)
+    outcome = StagedFlow(ctx, ui_for(ctx, "y\nw\ny\n"), ok_preflight(ctx)).run([DemoModule()])
+    assert outcome.results[0].done == ["say", "tune"]
+    assert ctx.runner.executed_mutating == [] and all(not c.executed for c in ctx.runner.calls)
+    assert not ctx.profile.path.exists()
+
+
+def test_partial_failure_exit_code(make_ctx):
+    from fai_linop.core.runner import FakeRunner
+
+    runner = FakeRunner().on(["sysctl"], prefix=True, returncode=1)
+    ctx = make_ctx(runner=runner, profile_text='[modules]\n"demo.echo" = true\n"demo.empty" = true\n')
+    outcome = BatchFlow(ctx, ui_for(ctx, ""), ok_preflight(ctx)).run([DemoModule(), EmptyModule()], yes=True)
+    assert outcome.exit_code == 3  # partial: some failed, others done
+    state = RunState.from_entries(read_journal(ctx.journal.path))
+    assert "demo.echo" in state.failed

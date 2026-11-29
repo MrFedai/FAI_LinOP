@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from rich.markup import escape
 from rich.table import Table
 
 from fai_linop import DISPLAY_NAME, __version__
@@ -62,7 +63,7 @@ class Reporter:
             table.add_column("Reversible")
             for module, plan in items:
                 rev = "yes" if module.reversible and all(a.reversible for a in plan.actions) else "partial"
-                table.add_row(module.title, str(len(plan.actions)), rev)
+                table.add_row(escape(module.title), str(len(plan.actions)), rev)
             self.console.print(table)
 
     def show_report(self, results: Sequence[ModuleResult], dry_run: bool) -> None:
@@ -77,8 +78,9 @@ class Reporter:
         table.add_column("Notes")
         for r in results:
             style = STATUS_STYLE.get(r.status, "")
-            table.add_row(r.module_id, f"[{style}]{r.status}[/]" if style else r.status, str(len(r.done)),
-                          str(len(r.failed)), "; ".join(r.messages))
+            status = escape(r.status)
+            table.add_row(escape(r.module_id), f"[{style}]{status}[/]" if style else status, str(len(r.done)),
+                          str(len(r.failed)), escape(self.log.masker.mask("; ".join(r.messages))))
             self.log.record("info", "result", module=r.module_id, status=r.status, done=r.done, failed=r.failed,
                             messages=r.messages)
         self.console.print(table)

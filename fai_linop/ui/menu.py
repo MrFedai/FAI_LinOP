@@ -52,7 +52,7 @@ class _Answers:
         line = self._stream.readline()
         if line == "":
             raise EOFError("end of input")
-        return line
+        return line.rstrip("\r\n")  # a blank line means "take the default", as with input()
 
 
 class ConsoleUI:

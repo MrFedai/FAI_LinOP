@@ -1,0 +1,110 @@
+"""Startup guards (D15 root refusal, D31 Linux only) and preflight checks (SYS-002/003/004/032)."""
+
+from __future__ import annotations
+
+import os
+from collections import namedtuple
+
+import pytest
+
+from fai_linop.core import preflight as pf
+from fai_linop.core.errors import PreflightFailed, RootRefused, UnsupportedSystem
+from fai_linop.core.log import RunLog
+from fai_linop.core.runner import FakeRunner
+
+Usage = namedtuple("Usage", "total used free")
+
+
+@pytest.mark.parametrize("system", ["Windows", "Darwin", "FreeBSD", ""])
+def test_non_linux_is_refused(system):
+    with pytest.raises(UnsupportedSystem, match="Linux only"):
+        pf.ensure_linux(system)
+
+
+def test_non_linux_detected_from_platform(monkeypatch):
+    monkeypatch.setattr(pf.platform, "system", lambda: "Darwin")
+    with pytest.raises(UnsupportedSystem):
+        pf.ensure_linux()
+    monkeypatch.setattr(pf.platform, "system", lambda: "Linux")
+    pf.ensure_linux()
+
+
+def test_root_is_refused(monkeypatch):
+    with pytest.raises(RootRefused, match="normal user"):
+        pf.refuse_root(0)
+    pf.refuse_root(1000)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    with pytest.raises(RootRefused):
+        pf.refuse_root()
+
+
+def test_disk_check_threshold():
+    gb = 1024**3
+    assert pf.check_disk(usage=lambda p: Usage(100 * gb, 0, 25 * gb)).ok
+    low = pf.check_disk(usage=lambda p: Usage(100 * gb, 0, 3 * gb))
+    assert not low.ok and "need 10 GB" in low.detail and low.fatal
+
+
+def test_network_check_tries_hosts_in_order():
+    seen = []
+
+    def probe(host, port):
+        seen.append(host)
+        return host == "deb.debian.org"
+
+    assert pf.check_network(probe).ok and seen == ["archlinux.org", "deb.debian.org"]
+    down = pf.check_network(lambda h, p: False, required=False)
+    assert not down.ok and not down.fatal
+
+
+def test_sudo_check_cached_interactive_missing_and_denied():
+    cached = FakeRunner(programs={"sudo": "/usr/bin/sudo"})
+    assert pf.check_sudo(cached).ok and cached.calls[0].argv == ("sudo", "-n", "true")
+
+    interactive = FakeRunner(programs={"sudo": "/usr/bin/sudo"}).on(["sudo", "-n", "true"], returncode=1)
+    assert pf.check_sudo(interactive).ok and interactive.calls[-1].argv == ("sudo", "-v")
+
+    assert not pf.check_sudo(FakeRunner()).ok  # sudo not installed
+
+    denied = FakeRunner(programs={"sudo": "/usr/bin/sudo"}).on(["sudo"], prefix=True, returncode=1)
+    assert not pf.check_sudo(denied).ok
+    assert all(not c.mutating for c in denied.calls)  # probes, never changes
+
+
+def test_speed_test_warns_when_slow_and_is_never_fatal():
+    ticks = iter([0.0, 10.0])
+    slow = pf.speed_test(fetch=lambda url: 1024 * 1024, clock=lambda: next(ticks))  # 102 KiB/s
+    assert not slow.ok and not slow.fatal and "slow connection" in slow.detail
+    ticks = iter([0.0, 1.0])
+    fast = pf.speed_test(fetch=lambda url: 4 * 1024 * 1024, clock=lambda: next(ticks))
+    assert fast.ok and "KiB/s" in fast.detail
+
+    def broken(url):
+        raise OSError("unreachable")
+
+    assert not pf.speed_test(fetch=broken).fatal
+
+
+def _preflight(console, **over):
+    checks = dict(
+        disk=lambda: pf.CheckResult("disk", True, "ok"),
+        network=lambda required: pf.CheckResult("network", True, "ok", fatal=required),
+        sudo=lambda r: pf.CheckResult("sudo", True, "ok"),
+        speed=lambda: pf.CheckResult("speed", False, "slow", fatal=False),
+    )
+    checks.update(over)
+    return pf.Preflight(FakeRunner(), RunLog(console), **checks)
+
+
+def test_preflight_runs_once_and_warnings_do_not_stop(console):
+    p = _preflight(console)
+    first = p.run(needs_network=True)
+    assert [r.name for r in first] == ["disk", "network", "sudo", "speed"]
+    assert p.run(needs_network=True) is first
+
+
+def test_preflight_network_only_fatal_when_needed(console):
+    down = lambda required: pf.CheckResult("network", False, "down", fatal=required)  # noqa: E731
+    assert len(_preflight(console, network=down).run(needs_network=False)) == 3
+    with pytest.raises(PreflightFailed, match="network"):
+        _preflight(console, network=down).run(needs_network=True)
