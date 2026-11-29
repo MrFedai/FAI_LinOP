@@ -1,4 +1,4 @@
-"""M7 gate (D36): the 19 APP rows — 12 Tested, APP-004 a reasoned Partial, APP-008…013 still Removed with a reason;
+"""M7 gate (D36): the 19 APP rows — 13 Tested (APP-004 closed in M8a), APP-008…013 still Removed with a reason;
 the apps module claims them and the files they name exist."""
 
 from __future__ import annotations
@@ -39,7 +39,8 @@ def test_m7_rows_claim_no_more_than_was_run(rows):
     by_id = {r["id"]: r for r in rows}
     for fid in ("APP-001", "APP-002", "APP-003", "APP-004", "APP-005", "APP-006", "APP-007", "APP-015", "APP-019"):
         assert "NOT TESTED" in by_id[fid]["notes"], fid
-    assert by_id["APP-004"]["status"] == "Partially Supported" and "M8a" in by_id["APP-004"]["reason"]
+    # M8a closed the BlackArch-full skip (test_m8a_rows.py checks the M8a note)
+    assert by_id["APP-004"]["status"] == "Tested" and "UNIT TESTED (M8a)" in by_id["APP-004"]["notes"]
 
 
 def test_apps_module_claims_the_m7_rows(rows):

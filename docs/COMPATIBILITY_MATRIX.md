@@ -1,6 +1,6 @@
 # Compatibility matrix — FAI_LinOP v4.0.0
 
-**State at M7 (2026-11-29): the core foundation, system detection (M2), the package abstraction (M3), the profile schema, D35 resolver and dotfile manager (M4), the terminal, shell and font modules (M5), the desktop + monitor modules (M6: GNOME, Hyprland, KDE, XFCE, generic; Mutter / Hyprland / kscreen / xrandr monitor back-ends) and application selection + install (M7) are UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
+**State at M7 (2026-11-29): the core foundation, system detection (M2), the package abstraction (M3), the profile schema, D35 resolver and dotfile manager (M4), the terminal, shell and font modules (M5), the desktop + monitor modules (M6: GNOME, Hyprland, KDE, XFCE, generic; Mutter / Hyprland / kscreen / xrandr monitor back-ends) application selection + install (M7) and the security modules (M8a: tools, scans, firewall, hardening, SSH, Hardened Mode, BlackArch) are UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
 are distribution-independent and change nothing on the machine, so every per-distribution cell is still NOT TESTED until the
 M11 container runs.**
 Cells change only with evidence from a run (command + output in `docs/PROGRESS.md`), labelled with the highest level actually
@@ -33,7 +33,7 @@ Targets (D34j): Arch (rolling) · Debian 13 · Ubuntu 24.04 LTS · Ubuntu 26.04 
 | Applications (catalog, groups, install, services) | APP-001…APP-019 | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Security tools, scans, firewall, sysctl, SSH | SEC-001…SEC-011, SEC-019, SEC-020 | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Hardened Mode (OpenSnitch, USBGuard) | SEC-012, SEC-013 | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| BlackArch (Arch only by design) | SEC-014…SEC-018 | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| BlackArch (Arch only by design) | SEC-014…SEC-018 | NOT TESTED | N/A (arch-specific) | N/A (arch-specific) | N/A (arch-specific) | N/A (arch-specific) | NOT TESTED (Arch-based only) |
 | Gaming + GPU drivers | GAM-001…GAM-010 | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Optimisation | OPT-001…OPT-010 | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Debloat | DBL-001…DBL-004 | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
@@ -41,7 +41,8 @@ Targets (D34j): Arch (rolling) · Debian 13 · Ubuntu 24.04 LTS · Ubuntu 26.04 
 | Smart Factory Reset | REC-001…REC-008 | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 
 BlackArch, pacman keyring repair, reflector and multilib are Arch-only by design (rows say `arch-specific`); their non-Arch cells
-will read "N/A (arch-specific)" once the module exists and its `validate()` reports it — not before.
+read "N/A (arch-specific)" once the module exists and its `validate()` reports it — not before. M8a: `security.blackarch`
+blocks every non-Arch family in `validate()` (UNIT TESTED, tests/unit/test_security_tools.py), so its row says so.
 
 ## Unit tests (distribution-independent)
 
@@ -88,6 +89,9 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 | kscreen-doctor / xrandr back-ends of display.monitors: back-end choice per session (GNOME → mutter, Hyprland → hyprland, KDE → kscreen, other local X11 → xrandr, unknown → unsupported report), parsers on fixtures, EDID identity matching, read / apply / verify / fallback through display/select.py, rollback, dry run; kscreen persists itself, xrandr says the layout lasts until logout | DSP-007, DSP-008 | UNIT TESTED (M6b + M6 wiring) — stateful fakes behind FakeRunner; no Plasma session, no X server | tests/unit/test_display.py, test_display_kscreen.py, test_display_xrandr.py |
 | Application catalog (data/apps.toml: 12 categories, every app resolved on arch / debian / ubuntu / fedora or unavailable with a reason, D28 presets exact), selection (presets, single toggle, base locked, profile round trip), queue de-dup, custom list (pacs.txt) | APP-001…APP-007, APP-014, APP-016, APP-018 | UNIT TESTED (M7) — resolution is data-driven; no real repository was queried | tests/unit/test_apps_catalog.py |
 | apps.install: rich checklist (ConsoleUI stream), third-party approvals saved in the profile, plan per distro (pacman / apt / dnf / AUR / Flatpak; unavailable reported), installed skipped, sizes + dependencies, batch → per-package retry, failed repo step isolation, services (libvirtd / anydesk) + rollback, staged flow saves answers, `linop apply` takes the profile, dry run | APP-001…APP-007, APP-014…APP-019 | UNIT TESTED (M7) — FakeRunner package managers and systemctl; nothing was installed | tests/unit/test_apps_module.py, test_m7_rows.py |
+| Security tools: 9 categories (apps.toml, logical ids only), plan per distro (arch-audit / debsecan unavailable reported), third-party tools listed separately and gated, category picker, dashboard rows; scans: freshclam → clamscan, --propupd → --check, lynis, CVE audit per family (arch-audit / debsecan / dnf updateinfo / unsupported), output in the log, dry run scans nothing | SEC-001, SEC-002, SEC-004, SEC-005, SEC-007, SEC-019 | UNIT TESTED (M8a) — FakeRunner; nothing installed or scanned | tests/unit/test_security_tools.py |
+| Firewall (ufw on Arch / Debian / Ubuntu, firewalld on Fedora; SSH allowed before enable), sysctl file + `sysctl --system` + previous values on rollback, update, firecfg, SSH drop-in (`sshd -t` before reload, revert on reject, KEY-ONLY typed confirmation + authorized key), OpenSnitch, USBGuard (policy before enable, USBGUARD typed confirmation), idempotent re-runs, dry run, rollback per step | SEC-003, SEC-006, SEC-008…SEC-013 | UNIT TESTED (M8a) — files only under `tmp_path`; no firewall, kernel, sshd or USB device touched | tests/unit/test_security_hardening.py |
+| BlackArch: Arch only, pinned strap.sh checksum before run (mismatch aborts, no pin = never run), ONE-WAY in the summary, multilib + prerequisites, full / core without `--overwrite`, explicit removal list; APP-004 cyber preset skipped with BlackArch full; `linop check` security summary (no sudo) | SEC-014…SEC-018, SEC-020, APP-004 | UNIT TESTED (M8a) — strap.sh never downloaded or run | tests/unit/test_security_tools.py, test_m8a_rows.py |
 | `setup.sh` run, CI on GitHub | SYS-026, SYS-027 | NOT TESTED (syntax / content checks only) | lint job (`bash -n`), tests/unit/test_architecture.py |
 
 ## Desktop and hardware (VM / native only)

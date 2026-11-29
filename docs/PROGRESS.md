@@ -1038,3 +1038,142 @@ the module files and that `apps.install` claims them (and none of the Removed on
 ### Questions for the owner
 
 - None.
+
+## M8a — Cybersecurity (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M8a = brief phase 8, security half (task #30, branch `task/30-m8a-siber-guvenlik-v4-0-0`); gaming is M8b |
+| Features implemented | SEC-001…SEC-020 Planned → Tested (UNIT); APP-004 Partially Supported → Tested (the BlackArch-full skip) |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job on every test file (three runs, golden included), devops `lint` job |
+| Test results | 1195 passed, 0 failed; lint green |
+| Features carried forward | none |
+| Known issues | strap.sh needs the owner's pinned checksum before BlackArch can be enabled (by design, see Questions); new package names NOT VERIFIED (M11 containers) |
+| Next milestone | M8b — Gaming (parallel task), then M9 |
+
+### What was done
+
+Seven modules in `fai_linop/security/`, menu "Cybersecurity", each one line in `core/registry.py` MODULES. Everything is
+opt-in (D23): every question defaults to off unless the profile lists the step in `[security] items` (the owner profile keeps
+security off, D26). Every system call goes through the CommandRunner with sudo per command (D15); root-owned files are written
+with `sudo install` from a staging copy after a verified backup (never `open()` on a system file).
+
+- **Shared base** (`security/base.py`): `Step` (file write / argv / apply-time function + `undo` commands), `SecurityModule`
+  (apply journals each step with its undo and backup, stops at the first failure and lists the steps not run; rollback restores
+  or removes the written files first, then runs the recorded undo commands newest first; package installs and ONE-WAY steps
+  are never claimed as rolled back), `typed_question` (D23 typed confirmation kept in `ctx.facts` for THIS run only — the
+  profile keeps only the wish, so `linop apply` skips the step with the reason).
+- **Tools** `security.tools` (SEC-001, SEC-002, SEC-019, SEC-020): the brief's nine categories in `data/apps.toml`
+  `[security_tools]` (logical ids only; 10 new ids + `firewalld` in `data/packages.toml`), numbered rich picker (reuses
+  `apps.checklist.parse_numbers` and the M7 `PickerQuestion`), plan through `PackageManager.plan_install` (installed skipped,
+  unavailable reported — arch-audit off Arch, debsecan off Debian / Ubuntu), tools needing a third-party source listed
+  separately and installed only after the "third-party sources" yes; rich dashboard after apply.
+- **Scans** `security.scan` (SEC-004, SEC-005, SEC-007): freshclam → clamav-freshclam enabled → clamscan of `$HOME`;
+  `rkhunter --propupd` only without a baseline → `rkhunter --check --sk --rwo`; `lynis audit system --quick`; CVE audit
+  arch-audit / debsecan / `dnf updateinfo list --security` / "unsupported". Output in the log file, one line on screen;
+  findings exit codes are not failures; a missing scanner is reported, never installed silently; dry run scans nothing.
+- **Firewall** `security.firewall` (SEC-003): `ufw.py` (Arch, Debian, Ubuntu) and `firewalld.py` (Fedora). When sshd / ssh is
+  active, SSH is allowed BEFORE the firewall is enabled; only differing steps are planned; undo commands use the values read
+  before (previous defaults, previous zone).
+- **Hardening** `security.hardening` (SEC-008, SEC-009, SEC-006): optional system upgrade first (plain plan lines, no
+  "patched" claim), the 11 v2.5 sysctl keys in `/etc/sysctl.d/99-linop-security.conf` (keys missing on this kernel left out)
+  + `sysctl --system` + read-back verify, rollback writes the previous live values back; Firejail `firecfg` (undo
+  `firecfg --clean`).
+- **SSH** `security.ssh` (SEC-010, SEC-011): drop-in `/etc/ssh/sshd_config.d/10-linop.conf` (sshd_config never edited;
+  refused when it has no Include of sshd_config.d), `sshd -t` before any reload — a rejected drop-in is reverted at once and
+  sshd is not reloaded — reload only an active sshd, verify with `sshd -T`. Password authentication off only after typing
+  `KEY-ONLY` AND with a key in `~/.ssh/authorized_keys`; KbdInteractiveAuthentication goes off with it.
+- **Hardened Mode** `security.hardened` (SEC-012, SEC-013): OpenSnitch (packages, opensnitchd, UI autostart) and USBGuard
+  (typed `USBGUARD`; `usbguard generate-policy` at apply time → `rules.conf` 0600 → then `systemctl enable --now usbguard`;
+  an empty policy aborts before enabling).
+- **BlackArch** `security.blackarch` (SEC-014…SEC-018, Arch only, `reversible = False`): status line in every plan;
+  strap.sh downloaded into the run folder, compared with the owner's pinned sha256 / sha1 BEFORE it runs (mismatch deletes it
+  and aborts; no pin = never run), run as root as a ONE-WAY action (marked in the summary), deleted; key fingerprint verified;
+  [multilib] (own plan line) + jdk17 / jdk11 / rust / opencl-mesa; full / core groups without `--overwrite '*'`; removal with
+  every item listed (keyring packages when installed, `[blackarch]` section with backup + diff, key, refresh; installed tools
+  kept and said so).
+- **APP-004**: `apps.install` skips the cyber preset (with a note listing the apps) on Arch when the profile enables
+  `security.blackarch` with tools "full". The BlackArch module runs first (order 140 < 150), so in the staged flow its answer is
+  saved before Applications plans.
+- **`linop check`** (SEC-020): read-only table — firewall, sysctl (from `/proc/sys`), sshd + drop-in, OpenSnitch, USBGuard,
+  BlackArch — without sudo or any mutating command; `-v` adds the tools dashboard.
+
+### Design decisions (within ARCHITECTURE)
+
+- Module ids follow `core/profile.py` PLANNED_MODULES (`security.tools`, `security.scan`, `security.firewall`,
+  `security.hardening`, `security.ssh`, `security.hardened`, `security.blackarch`): the owner profile and template already
+  name them, so no schema change. Answers live in each module's own table (as `[apps.install]` does).
+- Provider split only where the distro variation is real (firewall: ufw / firewalld). The scans' per-family CVE command is a
+  three-entry table, not a provider class.
+- BlackArch builds its own steps instead of `package/repos.py`'s `enable_actions("blackarch")`, because the checksum step
+  must sit between download and run (repos.py is outside this task's file list; see "Sonra bak" in the task summary).
+- The strap.sh pin is a profile answer, not a constant in the code: this session could not fetch strap.sh (no network
+  approval), and a guessed hash would be worse than none.
+- Firejail moved from the tools row to `security.hardening` (it changes how apps start: a hardening step); SEC-004 / SEC-005
+  are in `security.scan` (they prepare the scans). Registry `module` fields updated.
+
+### Files
+
+New: `fai_linop/security/{__init__,base,tools,dashboard,scan,firewall,ufw,firewalld,hardening,ssh,hardened,blackarch}.py`,
+`tests/unit/{seckit,test_security_hardening,test_security_tools,test_m8a_rows}.py`.
+Modified: `fai_linop/core/registry.py` (7 MODULES lines), `fai_linop/apps/install.py` (APP-004 skip),
+`fai_linop/cli.py` (`security_check` in `linop check`), `fai_linop/data/apps.toml` (`[security_tools]`),
+`fai_linop/data/packages.toml` (`firewalld`, `tcpdump`, `whois`, `dnsutils`, `theharvester`, `sleuthkit`, `binwalk`,
+`testdisk`, `gdb`, `kismet`), `fai_linop/data/features.toml` (SEC rows, APP-004), `docs/FEATURE_REGISTRY.md` (generated),
+`docs/COMPATIBILITY_MATRIX.md`, `tests/unit/test_m7_rows.py` (APP-004 now Tested), this file.
+`configs/`, `core/` lifecycle, `core/profile.py`, the profile template and `profiles/mrfedai.toml` untouched; `fai_linop/gaming/`
+not touched (M8b).
+
+### Evidence
+
+- `unit` `20261129-113839-d096-unit` (architecture, registry, apps, mapping, cli, profile schema, ui, flow after registering the
+  modules) → `1 failed, 333 passed`: `test_check_is_read_only_and_logs_to_tmp` — the first summary called `sysctl -n`; fixed
+  by reading `/proc/sys` (no command in `linop check`).
+- `unit` `20261129-114301-fc53-unit` (security hardening + tools, cli, architecture, apps module) → `278 passed`.
+- `unit` `20261129-114528-6c72-unit`: `fai_linop.core.features.main([])` + `--check` through a temporary pytest file (running
+  the generator directly needs an interactive approval here; the file was removed) → `1 passed`; `FEATURE_REGISTRY.md`
+  regenerated by the generator itself.
+- `unit` `20261129-114611-5e69-unit` (m8a / m7 / m6a / m6b rows, features incl. Markdown sync, cli, mapping, verify_catalog,
+  profile, security tools) → `160 passed`.
+- Closing: `lint` `20261129-114622-c116-lint` → exit 0; every test file (52, golden included) in three runs:
+  `20261129-114626-a04b-unit` → `526 passed`, `20261129-114629-2571-unit` → `385 passed`, `20261129-114631-2a29-unit` →
+  `284 passed` (1195 passed, 0 failed).
+
+### What is NOT tested
+
+- No firewall, kernel parameter, sshd, USB device, package or repository was touched: ufw / firewall-cmd / sysctl / sshd /
+  usbguard / systemctl / pacman / curl only through FakeRunner, files only under `tmp_path`. INTEGRATION (containers, M11), VM
+  and NATIVE are NOT TESTED (rule 3).
+- BlackArch strap.sh was never downloaded or run; USBGuard and OpenSnitch live behaviour (blocking, prompts) NOT TESTED; SSH
+  hardening NOT TESTED over a live SSH session.
+- The typed confirmations and the category picker ran through scripted input streams, not a real terminal.
+
+### Risks
+
+- `ufw status verbose` / firewalld output is parsed from the documented English format (LC_ALL=C); a different format makes the
+  plan re-apply steps (harmless, idempotent commands) rather than skip them.
+- firewalld: switching the default zone to `public` closes the high ports FedoraWorkstation opens (KDE Connect, etc.) — the
+  plan line says so and rollback restores the previous zone.
+- New package names (`theharvester` on Debian / Ubuntu, `dnsutils` names, `kismet` on Arch) are NOT VERIFIED like the rest of
+  the table; a missing name is reported at plan time.
+- rkhunter `--propupd` trusts the current system (plan detail says so), as v2.5 did.
+
+### Deviations from the rules
+
+- `fai_linop/cli.py` is outside the task's file list: SEC-020 ("security/ + cli.py") needs one call in `run_check` plus the
+  `security_check` helper. No other file outside the list was touched.
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 2, Partially Supported 6, Planned 42, Removed 7, Tested 166
+(M8a: SEC-001…SEC-020 Planned → Tested; APP-004 Partially Supported → Tested). `tests/unit/test_m8a_rows.py` checks the 20
+rows, their `UNIT TESTED (M8a)` notes, the NOT TESTED labels, that only `security.*` modules claim them and that the module
+files exist.
+
+### Questions for the owner
+
+- **strap.sh checksum pin (SEC-015):** BlackArch is enabled only after you put the sha256 (or the sha1 blackarch.org
+  publishes) of the strap.sh you checked into `["security.blackarch"] strap_checksum` (the module asks for it). Should
+  FAI_LinOP ship a default pin in the code instead (it must then be updated whenever blackarch.org changes strap.sh)?
