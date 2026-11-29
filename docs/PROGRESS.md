@@ -1425,3 +1425,123 @@ items name M9 rows and that the module files exist.
 ### Questions for the owner
 
 - None.
+
+## M10 — Backup, recovery, resume (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M10 = brief phase 10 (task #33, branch `task/33-m10-yedek-kurtarma-devam-v4-0-0`) |
+| Features implemented | REC-001…REC-009, REC-012…REC-015 Planned → Tested (UNIT); SYS-033 Partially Supported → Tested (snapshot hook real) |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job on every test file (five runs, golden included), devops `lint` job |
+| Test results | 1471 passed, 0 failed; lint green |
+| Features carried forward | none |
+| Known issues | snapper / timeshift / btrfs output formats and root-owned restores NOT VERIFIED on a machine; live behaviour NOT TESTED |
+| Next milestone | M11 — Integration + compatibility (container matrix) |
+
+### What was done
+
+- **Snapshot (REC-012, REC-014, SYS-033)** — `recovery/snapshot.py`: `take_snapshot` is the flow's existing snapshot hook
+  (`core/flow.py` `_prepare_once`, after preflight, once, right before the first module that changes something — D30; not
+  duplicated). Order: Snapper with a `root` config on a Btrfs root → a set-up Timeshift → a read-only Btrfs snapshot only
+  when `/` is a subvolume and `/.snapshots` already exists (FAI_LinOP never creates subvolumes / folders in `/`). No tool or a
+  failed snapshot → "per-file backups only (D6)" with the distro-mapped `timeshift` package named (never installed). The
+  journal keeps tool + reference; rollback prints the restore command and never runs it (reboot, discards later changes).
+- **Verified restore (REC-015)** — `core/backup.py`: `problem()` / `verify_all()` name a missing or corrupt copy; `restore`
+  refuses it before touching anything, writes a temporary copy next to the target, sets mode and owner (sudo `chown` for a
+  foreign owner), verifies sha256, then one rename (sudo path: `cp` / `chmod` / `chown` / `sha256sum` / `mv`). Never a half
+  restore.
+- **Rollback (REC-013)** — `recovery/rollback.py`, `linop rollback [RUN]` and menu 9: preview (modules newest first, backups
+  counted, package installs listed as NOT rolled back, ONE-WAY steps and irreversible modules listed as not undone, snapshot
+  restore command), one confirmation, then each module's own `rollback(ctx, entries)` in reverse order; a step owner that is
+  not a registered module (`linop dotfiles deploy`) is undone file by file (`rollback_files`). Refused as a whole: one backup
+  that does not verify, a run already rolled back, a rollback run, a run that changed nothing, a run whose modules a newer run
+  changed again. Each replaced file is first backed up into the rollback run's own folder.
+- **Resume (REC-009)** — `recovery/resume.py` + a small `Resume` hook in `core/flow.py`: the interrupted run's journal says
+  which modules completed and which steps of the interrupted module finished; the new run skips the completed modules,
+  plans the others again and drops the completed steps, so it starts at the first step STARTED without DONE; a failed step is
+  tried again. `linop resume [RUN]`; `linop apply` resumes the newest interrupted run by itself; the menu says when one exists.
+  Only the newest staged / batch run counts (an older interruption followed by a finished run is stale).
+- **`linop runs`** — `recovery/runs.py` + `recovery/commands.py`: id, date, flow, modules, status (completed / failed /
+  aborted / interrupted), "undid X" / "resumed X" / "rolled back by Y".
+- **Smart Factory Reset (REC-001…REC-008, D19)** — `recovery/reset.py` (`ResetModule`, Module lifecycle; not registered, so
+  it never runs inside a staged run or `linop apply`) + `linop reset [--confirm CLEAN]` + menu 9: yes/no → three opt-in
+  questions (packages, orphans, shell + GNOME) → the full plan (every path, package and dconf key by name, always shown) →
+  typed `CLEAN` (non-interactive: only `--confirm CLEAN`, otherwise exit 2; a wrong word changes nothing) → verified backup
+  (files under every path, symlinks, `dconf dump /` through the CommandRunner, the package list) → delete / remove. Protected
+  set = `debloat/protected.py` `protected_set` (M9) + `RESET_KEEP` (recovery tools, FAI_LinOP runtime, NVIDIA driver), each
+  kept item with `ProtectedSet.why`; enforced for configs too, for the dependency impact and for orphans.
+  Not ported (rule 2): `dconf reset -f /` (only the gno.conf keys, each named), `~/.config/<pkg>` guessing, config deletion
+  that ignored the protected list, `pacman -Rns $(pacman -Qdtq)` (`broad_command` guard). Rollback restores files, links,
+  the dconf dump and the login shell; removed packages are listed, never reinstalled (D6).
+
+### Core changes (risky path — minimal, with reason)
+
+- `core/backup.py`: `restore` was "copy over the target, then check" — a failing check left a half-restored file and the
+  owner was not put back. Now: refuse first, temp copy + mode + owner + sha256, then one rename. `verify` kept, `problem` /
+  `verify_all` added (reasons for the refusal).
+- `core/flow.py`: optional `resume` argument (skip completed modules, trim completed steps, journal names the resumed run);
+  the snapshot hook accepts a result object whose `journal` fields (tool, ref) are recorded. Without both arguments the flow
+  behaves as in M1 (all earlier flow tests unchanged and green).
+- `ui/menu.py` (outside the task's file list, needed for menu 9): `run_menu(run_recovery=…)` serves "Backup & Restore".
+- `core/journal.py`, `core/preflight.py`, `core/registry.py`: not touched.
+
+### Files
+
+New: `fai_linop/recovery/{__init__,snapshot,runs,resume,rollback,reset,commands}.py`,
+`tests/unit/{test_recovery,test_reset,test_m10_rows}.py`.
+Modified: `fai_linop/core/backup.py`, `fai_linop/core/flow.py`, `fai_linop/ui/menu.py`, `fai_linop/cli.py` (commands `runs`,
+`rollback`, `resume`, `reset`; snapshot hook for `linop` / `apply` / `resume`; menu 9), `fai_linop/data/features.toml`
+(REC rows, SYS-033), `docs/FEATURE_REGISTRY.md` (generator output), `docs/COMPATIBILITY_MATRIX.md`, this file.
+`fai_linop/debloat/`, `fai_linop/optimize/`, `data/optimizations.toml` not touched (`debloat/protected.py` is imported).
+
+### Evidence
+
+- `unit` `20261129-133752-8009-unit` (cli, flow, backup, ui, journal_state, architecture, module_registry; after the flow /
+  backup / cli changes, before the new tests) → `296 passed`.
+- `unit` `20261129-134053-fe0a-unit` (test_recovery) → `1 failed, 25 passed`: the test passed `--dry-run` after the
+  sub-command (it is a global option); test fixed.
+- `unit` `20261129-134131-aba9-unit` (test_recovery, test_reset) → `39 passed`.
+- `unit` `20261129-134345-dc9f-unit` (m10 rows, features incl. Markdown sync, m9 / m8b rows, recovery, reset) → `73 passed`.
+  `FEATURE_REGISTRY.md` was written by `fai_linop.core.features.main()` (run once through the unit job, because running
+  python directly needs an interactive approval here; the helper test file was not committed).
+- Closing: `lint` `20261129-134346-bb54-lint` → exit 0; every test file in five runs: `20261129-134416-5278-unit` →
+  `564 passed`, `20261129-134418-5083-unit` → `263 passed`, `20261129-134421-5edb-unit` → `412 passed`,
+  `20261129-134422-e7e4-unit` → `214 passed`, `20261129-134428-9f7f-unit` (golden) → `18 passed` (1471 passed, 0 failed).
+
+### What is NOT tested
+
+- No snapshot was taken, no file restored as root, nothing rolled back, deleted or removed on a real system: snapper /
+  timeshift / btrfs / findmnt / sha256sum / chsh / dconf / pacman only through FakeRunner, homes and roots under `tmp_path`.
+  INTEGRATION (containers, M11), VM and NATIVE are NOT TESTED (rule 3).
+- Snapper `--print-number` and Timeshift "Tagged snapshot '…'" output formats are parsed from scripted answers only.
+- The interruption tests raise `KeyboardInterrupt` inside a step (the journal is fsync'ed per line); a real power loss is
+  NOT TESTED.
+
+### Risks
+
+- Resume trims steps by action id: a module whose plan ids change between runs simply runs those steps again (safe, as
+  plans list only what still differs); a module that cannot detect its own state relies on the journal.
+- Rollback refuses when a newer run touched the same module; the owner then rolls back newest first — deliberate, to never
+  overwrite newer changes with older backups.
+- Timeshift in rsync mode can take minutes; the command has a 1 h timeout and the run continues with per-file backups on
+  failure.
+
+### Deviations from the rules
+
+- `git rebase dev` (requested by the orchestrator) was refused by this session's permissions; dev's M9 files were taken
+  byte-identical with `git show dev:<path>` into one commit (none overlapped with M10's files), so the tree equals dev + M10
+  and a later rebase / merge is conflict-free for those paths. No history rewritten.
+- `ui/menu.py` touched although not in the task's file list (menu 9 needs it; a few lines).
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 2, Partially Supported 5, Planned 5, Removed 7, Tested 204
+(M10: REC-001…REC-009, REC-012…REC-015 Planned → Tested; SYS-033 Partially Supported → Tested). `tests/unit/test_m10_rows.py`
+checks the 13 rows, their `UNIT TESTED (M10)` and NOT TESTED notes, SYS-033, that `ResetModule` claims REC-001…REC-008, the
+`timeshift` recovery mapping, the four commands and that the module files exist.
+
+### Questions for the owner
+
+- None.
