@@ -228,14 +228,14 @@ No dotfile is changed; no new D18 substitution. The file is journaled and remova
 - `desktop/shortcuts.py`: the model is extracted from gno.conf + hyprland.conf into the profile; a unit test checks the model
   against both files; conflicts are detected and never overwritten without consent.
 - `display/select.py` (D13): monitors matched by EDID identity; mode = maximum supported, tie-break resolution first
-  (profile `display.prefer = "resolution"|"refresh"`); apply via `mutter.py` (D-Bus DisplayConfig; Mutter persists `monitors.xml`),
+  (profile `display.tie_break = "resolution"|"refresh"`); apply via `mutter.py` (D-Bus DisplayConfig; Mutter persists `monitors.xml`),
   `hyprland.py` (generated block, D18 #2), `kscreen.py`, `xrandr.py`; verify active mode, fall back to the next best, report.
   Layout (position, scale, primary) comes from the profile; rollback re-applies the captured previous layout.
 
 ## 11. Profile (D9, D21, D26)
 
 `profiles/<name>.toml`, read with `tomllib`, rewritten with `tomlkit` (comments and order kept). Sections: `[modules]` (on/off),
-`[packages]` (groups, extra, custom_file), `[terminal]`, `[shell]`, `[fonts]`, `[desktop]`, `[display]` (layout, prefer),
+`[packages]` (groups, extra, custom_file), `[terminal]`, `[shell]`, `[fonts]`, `[desktop]`, `[display]` (monitors, tie_break),
 `[shortcuts]`, `[wallpaper]` (default none → solid black, `repo`), `[security]`, `[gaming]`, `[cleanup]`. No hardware assumptions:
 monitors are referenced by identity, not connector. `data/profile.template.toml` documents every key.
 
