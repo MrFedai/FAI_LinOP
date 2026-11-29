@@ -372,7 +372,7 @@ None. One-axis tree (`fai_linop/package/<provider>.py`), every command through `
 
 ### Registry comparison
 
-224 rows, none dropped; statuses now: Deferred 1, Implemented 2, Partially Supported 3, Planned 177, Removed 7, Tested 34
+224 rows, none dropped; statuses after merging M2 + M3: Deferred 1, Implemented 2, Partially Supported 5, Planned 167, Removed 7, Tested 42
 (M3: 15 rows Planned → Tested). `tests/unit/test_package_registry.py` checks the 15 rows and their test-level notes.
 
 ### Questions for the owner

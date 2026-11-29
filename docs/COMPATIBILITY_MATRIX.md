@@ -1,6 +1,6 @@
 # Compatibility matrix — FAI_LinOP v4.0.0
 
-**State at M1 (2026-11-29): the core foundation is UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
+**State at M3 (2026-11-29): the core foundation, system detection (M2) and the package abstraction (M3) are UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
 are distribution-independent and change nothing on the machine, so every per-distribution cell is still NOT TESTED until the
 M11 container runs.**
 Cells change only with evidence from a run (command + output in `docs/PROGRESS.md`), labelled with the highest level actually
