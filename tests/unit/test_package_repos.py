@@ -100,15 +100,15 @@ def test_gate_reports_impossible_repo(tmp_path):
     assert out.refused == ["rpmfusion-free"] and "release number" in out.messages[0]
 
 
-def test_blackarch_is_one_way_and_arch_only(tmp_path):
-    actions = enable_actions("blackarch", distro="arch", state_dir=tmp_path)
-    assert actions[0].kind == "backup"
-    strap = [a for a in actions if a.id == "repo.blackarch-strap"][0]
-    assert strap.one_way and not strap.reversible and strap.sudo
-    assert any(a.argv == ("pacman-key", "--lsign-key", BLACKARCH_KEY) for a in actions)
-    assert "ONE-WAY" in summary_lines(actions)[-1] and KNOWN["blackarch"].one_way
+def test_blackarch_has_one_verified_path_not_the_repo_gate(tmp_path):
+    assert KNOWN["blackarch"].one_way
+    with pytest.raises(ValueError, match="security.blackarch"):
+        enable_actions("blackarch", distro="arch", state_dir=tmp_path)
     with pytest.raises(ValueError):
         enable_actions("blackarch", distro="fedora", state_dir=tmp_path)
+    out = gate(["blackarch"], {"blackarch"}, RepoState(FakeRunner(), pacman_conf=tmp_path / "none"),
+               distro="arch", state_dir=tmp_path)
+    assert out.actions == [] and out.refused == ["blackarch"] and "security.blackarch" in out.messages[0]
 
 
 @pytest.mark.parametrize(("repo_id", "distro", "argv0"), [

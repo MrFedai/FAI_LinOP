@@ -120,7 +120,11 @@ class ToolsModule(SecurityModule):
         third = [r for r in pm.resolve(ids) if r.method in THIRD_PARTY]
         needed = dedupe(r.repo for r in third)
         approved = needed if answers.get("third_party") else []
-        pkg = pm.plan_install(ids, approved=approved, module_id=self.id)
+        # An installed AUR helper makes the AUR count as "enabled" for the repository gate, so the gate alone would
+        # install AUR packages without the yes: third-party tools are dropped here unless the answer is yes
+        # (like gaming ``always_ask``; an unattended run without the saved yes skips and reports them).
+        install_ids = ids if approved else [i for i in ids if i not in {r.id for r in third}]
+        pkg = pm.plan_install(install_ids, approved=approved, module_id=self.id)
         plan.actions += pkg.actions
         plan.notes.append(f"{len(ids)} tool(s) from {len(keys)} categor{'y' if len(keys) == 1 else 'ies'}: "
                           + ", ".join(categories[k].name for k in keys))

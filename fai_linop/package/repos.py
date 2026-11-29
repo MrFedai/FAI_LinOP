@@ -21,7 +21,7 @@ from fai_linop.core.module import Action
 from fai_linop.core.runner import CommandRunner
 from fai_linop.package.aur import bootstrap_actions
 from fai_linop.package.base import PathAction, unified_diff
-from fai_linop.package.pacman import BLACKARCH_KEY, PACMAN_CONF, blackarch_enabled
+from fai_linop.package.pacman import PACMAN_CONF, blackarch_enabled
 
 APT_SOURCES = Path("/etc/apt")
 FLATHUB_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
@@ -178,20 +178,10 @@ def enable_actions(repo_id: str, *, distro: str, state_dir: Path, version: str |
                    kind="repo", needs_network=True, reversible=False, argv=("pacman", "-Syu", "--noconfirm"), sudo=True),
         ]
     if repo_id == "blackarch":
-        strap = state_dir / "blackarch" / "strap.sh"
-        return [
-            PathAction("repo.blackarch-backup", f"Back up {pacman_conf} before BlackArch", kind="backup",
-                       path=str(pacman_conf)),
-            Action("repo.blackarch-dir", "Create the BlackArch download directory", reversible=False,
-                   argv=("mkdir", "-p", str(strap.parent))),
-            Action("repo.blackarch-download", f"Download strap.sh {tag}", kind="repo", needs_network=True,
-                   reversible=False, one_way=True, argv=("curl", "-fsSL", "-o", str(strap), BLACKARCH_STRAP)),
-            Action("repo.blackarch-strap", f"Run strap.sh (adds the BlackArch repository and keys) {tag}", kind="repo",
-                   reversible=False, one_way=True, argv=("bash", str(strap)), sudo=True,
-                   details=["ONE-WAY (D16): excluded from rollback promises"]),
-            Action("repo.blackarch-key", "Locally sign the BlackArch key", kind="repo", reversible=False, one_way=True,
-                   argv=("pacman-key", "--lsign-key", BLACKARCH_KEY), sudo=True),
-        ]
+        # ONE verified path: the security.blackarch module (pinned strap.sh checksum, compared before it runs).
+        # The old unverified download + run is gone: strap.sh never runs without a pin anywhere.
+        raise ValueError("BlackArch is enabled only by the security.blackarch module (strap.sh is checked against "
+                         "a pinned checksum before it runs): use the Security menu → BlackArch")
     if repo_id == "flathub":
         return [Action("repo.flathub", f"Add the Flathub remote {tag}", kind="repo", needs_network=True,
                        reversible=False, argv=("flatpak", "remote-add", "--if-not-exists", "flathub", FLATHUB_URL),

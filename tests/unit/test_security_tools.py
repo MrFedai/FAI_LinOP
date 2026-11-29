@@ -88,6 +88,17 @@ def test_third_party_tools_are_shown_separately_and_need_a_yes(make_ctx, tmp_pat
     assert any(a.id.startswith("aur.") for a in plan.actions) and "allowed" in notes(plan)
 
 
+def test_aur_helper_present_still_needs_the_explicit_yes(make_ctx, tmp_path):
+    ctx, _ = sec_ctx(make_ctx, tmp_path, programs={"yay": "/usr/bin/yay"})
+    module = ToolsModule()
+    plan = plan_of(module, ctx, {"categories": ["web"], "third_party": False})
+    assert "burpsuite (aur)" in notes(plan) and "NOT allowed" in notes(plan)
+    assert not any("burpsuite" in " ".join(a.argv or ()) for a in plan.actions)
+    plan = plan_of(module, ctx, {"categories": ["web"], "third_party": True})
+    assert any("burpsuite" in " ".join(a.argv or ()) for a in plan.actions)
+    assert "review the PKGBUILD" in notes(plan)
+
+
 def test_category_picker(make_ctx, tmp_path):
     ctx, _ = sec_ctx(make_ctx, tmp_path)
     q = question(ToolsModule(), ctx, "categories")
