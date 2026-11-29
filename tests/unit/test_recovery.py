@@ -1,0 +1,483 @@
+"""M10 recovery (D6): verified restore, pre-run snapshot, journal-driven rollback and resume, `linop runs`.
+
+FakeRunner + tmp_path only: nothing is restored, snapshotted or rolled back on the real system.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import os
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from fai_linop.cli import main
+from fai_linop.core.backup import BackupStore, sha256_file
+from fai_linop.core.errors import BackupError, ExitCode
+from fai_linop.core.flow import BatchFlow, StagedFlow
+from fai_linop.core.journal import Journal, read_journal
+from fai_linop.core.module import Action, Module, ModuleResult, Plan
+from fai_linop.core.registry import Registry
+from fai_linop.core.runner import FakeRunner, Result
+from fai_linop.core.state import COMPLETED, STARTED
+from fai_linop.recovery import snapshot as snap
+from fai_linop.recovery.resume import find_interrupted, resume_point
+from fai_linop.recovery.rollback import one_way_steps, packages_installed, rollback_files, rollback_run
+from fai_linop.recovery.runs import INTERRUPTED, list_runs, load_run, run_info
+from fai_linop.ui.menu import ConsoleUI
+from helpers import output
+from test_flow import ok_preflight
+
+
+# ===================================================================== test modules
+class Commands(Module):
+    """Three commands it cannot check afterwards (like `echo`): only the journal knows what already ran."""
+
+    id = "demo.commands"
+    title = "Commands"
+    order = 20
+
+    def plan(self, ctx, answers):
+        return Plan(self.id, [Action(step, f"run {step}", argv=("echo", step)) for step in ("one", "two", "three")])
+
+
+class Files(Module):
+    """Writes files under a folder; plans only what still differs (idempotent), rolls back from the backups."""
+
+    title = "Files"
+
+    def __init__(self, folder: Path, contents: dict[str, str], module_id: str = "demo.files", order: int = 10):
+        self.folder, self.contents = folder, contents
+        self.id, self.order = module_id, order  # type: ignore[misc]
+
+    def plan(self, ctx, answers):
+        actions = []
+        for name, text in self.contents.items():
+            path = self.folder / name
+            if not path.is_file() or path.read_text() != text:
+                actions.append(Action(f"write:{name}", f"write {path}", kind="file"))
+        return Plan(self.id, actions)
+
+    def apply(self, ctx, plan):
+        result = ModuleResult(self.id)
+        for action in plan.actions:
+            name = action.id.split(":", 1)[1]
+            path, text = self.folder / name, self.contents[name]
+            existed = path.is_file()
+            if existed:
+                ctx.backup.backup(path)
+            after = hashlib.sha256(text.encode()).hexdigest()
+            ctx.journal.record(self.id, action.id, STARTED, kind="file", phase="apply", path=str(path),
+                               created=not existed, after=after)
+            if not ctx.dry_run:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            ctx.journal.record(self.id, action.id, COMPLETED, kind="file", phase="apply", path=str(path))
+            result.done.append(action.id)
+        return result
+
+    def rollback(self, ctx, entries):
+        return rollback_files(ctx, self.id, entries)
+
+
+class Packages(Module):
+    id = "demo.packages"
+    title = "Packages"
+    order = 30
+
+    def plan(self, ctx, answers):
+        return Plan(self.id, [Action("install:foo", "install foo", kind="package", argv=("pacman", "-S", "foo"),
+                                     sudo=True)])
+
+
+def registry_of(*modules: Module) -> Registry:
+    reg = Registry()
+    for module in modules:
+        reg._modules[module.id] = module  # instances with constructor arguments (test only)
+    return reg
+
+
+def new_run(ctx, run_id: str):
+    """The same machine, a new run: its own journal and backup folder (what `linop` builds per run)."""
+    return replace(ctx, journal=Journal(ctx.paths.journal_file(run_id), run_id=run_id, dry_run=ctx.dry_run),
+                   backup=BackupStore(ctx.paths.backup_dir(run_id), ctx.runner, dry_run=ctx.dry_run))
+
+
+def batch(ctx, modules, *, resume=None, snapshot=None, yes=True):
+    ui = ConsoleUI(ctx.log, stream=io.StringIO(""))
+    outcome = BatchFlow(ctx, ui, ok_preflight(ctx), snapshot=snapshot, resume=resume).run(modules, yes=yes)
+    ctx.journal.close()
+    return outcome
+
+
+def enable(ctx, *ids):
+    for module_id in ids:
+        ctx.profile.set("modules", module_id, True)
+
+
+# ===================================================================== backup: verify + restore
+def test_restore_puts_back_bytes_mode_and_owner(make_ctx, tmp_path):
+    ctx = make_ctx()
+    target = tmp_path / "etc" / "demo.conf"
+    target.parent.mkdir()
+    target.write_bytes(b"original\n")
+    target.chmod(0o640)
+    record = ctx.backup.backup(target)
+    target.write_bytes(b"changed by a module\n")
+    target.chmod(0o777)
+    ctx.backup.restore(record)
+    st = target.stat()
+    assert target.read_bytes() == b"original\n"
+    assert st.st_mode & 0o7777 == 0o640
+    assert (st.st_uid, st.st_gid) == (record.uid, record.gid)
+    assert not list(target.parent.glob(".*linop-restore"))  # the temporary copy is gone
+
+
+def test_restore_hands_a_foreign_owner_back_through_sudo(make_ctx, tmp_path, monkeypatch):
+    ctx = make_ctx()
+    target = tmp_path / "f.conf"
+    target.write_text("x")
+    record = replace(ctx.backup.backup(target), uid=0, gid=0)
+
+    def refuse(*_args):
+        raise PermissionError("not root")
+
+    monkeypatch.setattr(os, "chown", refuse)
+    ctx.backup.restore(record)
+    chown = [c.argv for c in ctx.runner.calls if "chown" in c.argv]
+    assert chown and chown[0][-2] == "0:0" and chown[0][:2] == ("sudo", "--")
+
+
+@pytest.mark.parametrize("damage", ["corrupt", "missing"])
+def test_corrupt_or_missing_backup_is_refused_and_target_untouched(make_ctx, tmp_path, damage):
+    ctx = make_ctx()
+    target = tmp_path / "a.conf"
+    target.write_text("original")
+    record = ctx.backup.backup(target)
+    target.write_text("current")
+    copy = Path(record.copy)
+    if damage == "corrupt":
+        copy.write_text("tampered")
+    else:
+        copy.unlink()
+    assert ctx.backup.verify_all() and damage in ctx.backup.verify_all()[0]
+    with pytest.raises(BackupError, match="restore refused"):
+        ctx.backup.restore(record)
+    assert target.read_text() == "current"  # never a half restore
+
+
+def test_sudo_restore_verifies_before_replacing(make_ctx, tmp_path):
+    ctx = make_ctx()
+    target = tmp_path / "root.conf"
+    target.write_text("root file")
+    record = replace(ctx.backup.backup(target), sudo=True)
+    runner: FakeRunner = ctx.runner
+    runner.on(["sha256sum"], prefix=True, stdout=f"{record.sha256}  x\n")
+    ctx.backup.restore(record)
+    order = [c.argv[2] for c in runner.calls]
+    assert order == ["cp", "chmod", "chown", "sha256sum", "mv"]
+    runner.calls.clear()
+    runner.on(["sha256sum"], prefix=True, stdout="0000  x\n")
+    with pytest.raises(BackupError, match="left untouched"):
+        ctx.backup.restore(record)
+    assert [c.argv[2] for c in runner.calls][-1] == "rm" and "mv" not in [c.argv[2] for c in runner.calls]
+
+
+# ===================================================================== snapshot
+def snap_runner(fstype="ext4", programs=(), *, subvolume=True, fail=False, stdout=""):
+    runner = FakeRunner(programs={p: f"/usr/bin/{p}" for p in ("sudo", *programs)})
+    runner.on(["findmnt", "-n", "-o", "FSTYPE", "/"], stdout=f"{fstype}\n")
+    runner.on(["btrfs", "subvolume", "show", "/"], returncode=0 if subvolume else 1)
+    for tool in ("snapper", "timeshift"):
+        runner.on([tool], prefix=True, stdout=stdout, returncode=1 if fail else 0, stderr="no space" if fail else "")
+    runner.on(["btrfs", "subvolume", "snapshot"], prefix=True, returncode=1 if fail else 0)
+    return runner
+
+
+def snap_ctx(make_ctx, runner, *, dry_run=False):
+    ctx = make_ctx(runner=runner, dry_run=dry_run)
+    ctx.journal.run_id = "20261129-120000-abcd"
+    return ctx
+
+
+def test_snapper_snapshot_taken_with_its_number(make_ctx, tmp_path):
+    (tmp_path / "etc/snapper/configs").mkdir(parents=True)
+    (tmp_path / "etc/snapper/configs/root").write_text("")
+    runner = snap_runner("btrfs", ["snapper"], stdout="42\n")
+    result = snap.take_snapshot(snap_ctx(make_ctx, runner), root=tmp_path)
+    assert result and (result.tool, result.ref) == ("snapper", "42")
+    created = [c.argv for c in runner.calls if "create" in c.argv][0]
+    assert created[:2] == ("sudo", "--") and "FAI_LinOP 20261129-120000-abcd" in created
+    assert snap.restore_hint("snapper", "42").startswith("sudo snapper -c root rollback 42")
+
+
+def test_timeshift_snapshot_name_read_from_output(make_ctx, tmp_path):
+    (tmp_path / "etc/timeshift").mkdir(parents=True)
+    (tmp_path / "etc/timeshift/timeshift.json").write_text("{}")
+    runner = snap_runner("ext4", ["timeshift"], stdout="Tagged snapshot '2026-11-29_12-00-00': ondemand\n")
+    result = snap.take_snapshot(snap_ctx(make_ctx, runner), root=tmp_path)
+    assert result and (result.tool, result.ref) == ("timeshift", "2026-11-29_12-00-00")
+
+
+def test_plain_btrfs_only_where_safe(make_ctx, tmp_path):
+    runner = snap_runner("btrfs", ["btrfs"])
+    assert snap.detect_tool(runner, tmp_path).name == ""  # no /.snapshots: FAI_LinOP never creates one
+    (tmp_path / ".snapshots").mkdir()
+    assert snap.detect_tool(runner, tmp_path).name == "btrfs"
+    assert snap.detect_tool(snap_runner("btrfs", ["btrfs"], subvolume=False), tmp_path).name == ""
+    result = snap.take_snapshot(snap_ctx(make_ctx, runner), root=tmp_path)
+    assert result.ref == "/.snapshots/linop-20261129-120000-abcd"
+    assert ("sudo", "--", "btrfs", "subvolume", "snapshot", "-r", "/", result.ref) in [c.argv for c in runner.calls]
+
+
+def test_no_snapshot_tool_reports_per_file_backups_only(make_ctx, tmp_path, console):
+    runner = snap_runner("ext4")
+    result = snap.take_snapshot(snap_ctx(make_ctx, runner), root=tmp_path)
+    assert not result and "per-file backups only (D6)" in result.message
+    assert runner.executed_mutating == []
+    assert "no filesystem snapshot" in output(console)
+
+
+def test_failed_snapshot_never_stops_the_run(make_ctx, tmp_path):
+    (tmp_path / "etc/snapper/configs").mkdir(parents=True)
+    (tmp_path / "etc/snapper/configs/root").write_text("")
+    result = snap.take_snapshot(snap_ctx(make_ctx, snap_runner("btrfs", ["snapper"], fail=True)), root=tmp_path)
+    assert not result and "no space" in result.message
+
+
+def test_snapshot_once_before_first_changing_module_and_journaled(make_ctx, tmp_path):
+    ctx = make_ctx(profile_text='[modules]\n"demo.files" = true\n"demo.commands" = true\n')
+    taken = []
+
+    def fake_snapshot(c):
+        taken.append(c.journal.run_id)
+        return snap.SnapshotResult(True, "snapper", "7", "snapper snapshot taken: 7")
+
+    batch(ctx, [Files(tmp_path / "out", {"a": "1"}), Commands()], snapshot=fake_snapshot)
+    assert taken == ["test-run"]  # once, not per module
+    entry = next(e for e in read_journal(ctx.journal.path) if e["action"] == "snapshot")
+    assert (entry["status"], entry["tool"], entry["ref"]) == ("completed", "snapper", "7")
+
+
+def test_dry_run_takes_no_snapshot_and_changes_nothing(make_ctx, tmp_path):
+    ctx = make_ctx(dry_run=True, profile_text='[modules]\n"demo.files" = true\n')
+    called = []
+    batch(ctx, [Files(tmp_path / "out", {"a": "1"})], snapshot=lambda c: called.append(1))
+    assert called == [] and not (tmp_path / "out").exists() and ctx.runner.executed_mutating == []
+
+
+# ===================================================================== resume
+def killed_on(step: str):
+    def respond(argv):
+        if argv[-1] == step:
+            raise KeyboardInterrupt  # the process is killed while this step runs
+        return Result(argv, 0)
+    return respond
+
+
+def test_killed_mid_step_resumes_at_that_step_and_skips_completed(make_ctx, tmp_path):
+    ctx = make_ctx()
+    enable(ctx, "demo.files", "demo.commands")
+    files = Files(tmp_path / "out", {"a": "1", "b": "2"})
+    first = new_run(ctx, "20261129-100000-0001")
+    first.runner.on(["echo"], prefix=True, respond=killed_on("two"))
+    with pytest.raises(KeyboardInterrupt):
+        batch(first, [files, Commands()])
+    first.journal.close()
+
+    run = find_interrupted(ctx.paths)
+    assert run is not None and run.status == INTERRUPTED
+    point = resume_point(run)
+    assert point.completed == {"demo.files"} and (point.current, point.step) == ("demo.commands", "two")
+    assert "stopped at demo.commands / two" in point.describe()
+
+    second = new_run(ctx, "20261129-100500-0002")
+    second.runner.calls.clear()
+    second.runner.on(["echo"], prefix=True, stdout="")
+    outcome = batch(second, [files, Commands()], resume=point)
+    assert outcome.exit_code == 0
+    assert [c.argv[-1] for c in second.runner.executed_mutating] == ["two", "three"]  # "one" ran already
+    entries = read_journal(second.journal.path)
+    assert entries[0]["resumes"] == "20261129-100000-0001"
+    assert any(e["module"] == "demo.files" and e["phase"] == "resume" for e in entries)
+    assert find_interrupted(ctx.paths) is None  # the newest run finished: nothing stale to resume
+    assert load_run(ctx.paths, "20261129-100500-0002").target == "20261129-100000-0001"
+
+
+def test_interrupted_between_modules_resumes_with_the_next_module(make_ctx, tmp_path):
+    entries = [
+        {"module": "", "action": "run", "status": "started", "phase": "start", "flow": "batch",
+         "modules": ["demo.files", "demo.commands"]},
+        {"module": "demo.files", "action": "module", "status": "started", "phase": "apply"},
+        {"module": "demo.files", "action": "write:a", "status": "started", "phase": "apply"},
+        {"module": "demo.files", "action": "write:a", "status": "completed", "phase": "apply"},
+        {"module": "demo.files", "action": "module", "status": "completed", "phase": "verify"},
+    ]
+    point = resume_point(run_info("r1", entries))
+    assert point.remaining == ["demo.commands"] and point.current == "" and point.step == ""
+
+
+def test_failed_step_is_tried_again_on_resume():
+    entries = [
+        {"module": "", "action": "run", "status": "started", "phase": "start", "flow": "batch", "modules": ["m"]},
+        {"module": "m", "action": "module", "status": "started", "phase": "apply"},
+        {"module": "m", "action": "s1", "status": "started", "phase": "apply"},
+        {"module": "m", "action": "s1", "status": "completed", "phase": "apply"},
+        {"module": "m", "action": "s2", "status": "started", "phase": "apply"},
+        {"module": "m", "action": "s2", "status": "failed", "phase": "apply"},
+    ]
+    point = resume_point(run_info("r1", entries))
+    plan = point.trim(Plan("m", [Action("s1", "1"), Action("s2", "2"), Action("s3", "3")]))
+    assert [a.id for a in plan.actions] == ["s2", "s3"] and "1 completed step(s) skipped" in plan.notes[-1]
+
+
+def test_idempotent_second_run_changes_nothing(make_ctx, tmp_path):
+    ctx = make_ctx()
+    enable(ctx, "demo.files")
+    files = Files(tmp_path / "out", {"a": "1", "b": "2"})
+    batch(new_run(ctx, "20261129-110000-0001"), [files])
+    before = {p.name: p.read_bytes() for p in (tmp_path / "out").iterdir()}
+    second = new_run(ctx, "20261129-110500-0002")
+    outcome = batch(second, [files])
+    assert outcome.planned == [] and second.runner.executed_mutating == []
+    assert {p.name: p.read_bytes() for p in (tmp_path / "out").iterdir()} == before
+    assert not any(e.get("phase") == "apply" for e in read_journal(second.journal.path))
+    assert not ctx.paths.backup_dir("20261129-110500-0002").exists()  # nothing overwritten, nothing backed up
+
+
+# ===================================================================== rollback
+def two_module_run(ctx, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "a").write_text("A-original")
+    (out / "a").chmod(0o600)
+    first = Files(out, {"a": "A-new", "new": "created"}, "demo.first", 10)
+    second = Files(out, {"a": "A-newer"}, "demo.second", 20)
+    enable(ctx, "demo.first", "demo.second")
+    run = new_run(ctx, "20261129-120000-0001")
+    batch(run, [first, second])
+    return out, registry_of(first, second)
+
+
+def test_rollback_walks_modules_backwards_and_restores_files(make_ctx, tmp_path):
+    ctx = make_ctx()
+    out, registry = two_module_run(ctx, tmp_path)
+    assert (out / "a").read_text() == "A-newer"
+    runs = list_runs(ctx.paths)
+    rb = new_run(ctx, "20261129-130000-0002")
+    report = rollback_run(rb, registry, runs[0], runs)
+    rb.journal.close()
+    assert report.ok and [r.module_id for r in report.results] == ["demo.second", "demo.first"]
+    assert (out / "a").read_text() == "A-original" and (out / "a").stat().st_mode & 0o777 == 0o600
+    assert not (out / "new").exists()  # created by the run, unchanged since: removed
+    assert report.packages == [] and report.not_undone == []
+    # the replaced files are kept in the rollback run's own backup folder
+    assert ctx.paths.backup_dir("20261129-130000-0002").is_dir()
+    runs = list_runs(ctx.paths)
+    assert runs[1].rolled_back_by == "20261129-130000-0002"
+    again = rollback_run(new_run(ctx, "20261129-140000-0003"), registry, runs[1], runs)
+    assert again.refused and "already rolled back" in again.refused[0]
+
+
+def test_corrupt_backup_refuses_the_whole_rollback(make_ctx, tmp_path):
+    ctx = make_ctx()
+    out, registry = two_module_run(ctx, tmp_path)
+    store = BackupStore(ctx.paths.backup_dir("20261129-120000-0001"), ctx.runner)
+    Path(store.records()[0].copy).write_text("bit rot")
+    runs = list_runs(ctx.paths)
+    report = rollback_run(new_run(ctx, "20261129-130000-0002"), registry, runs[0], runs)
+    assert report.refused and "corrupt" in report.refused[0] and report.results == []
+    assert (out / "a").read_text() == "A-newer" and (out / "new").exists()  # nothing touched
+
+
+def test_newer_run_on_the_same_module_must_be_rolled_back_first(make_ctx, tmp_path):
+    ctx = make_ctx()
+    out, registry = two_module_run(ctx, tmp_path)
+    later = Files(out, {"a": "A-latest"}, "demo.second", 20)
+    batch(new_run(ctx, "20261129-125000-0009"), [later])
+    runs = list_runs(ctx.paths)
+    target = next(r for r in runs if r.id == "20261129-120000-0001")
+    report = rollback_run(new_run(ctx, "20261129-130000-0002"), registry, target, runs)
+    assert report.refused and "20261129-125000-0009" in report.refused[0]
+
+
+def test_package_installs_are_never_claimed_rolled_back(make_ctx):
+    ctx = make_ctx(profile_text='[modules]\n"demo.packages" = true\n')
+    ctx.runner.programs["pacman"] = "/usr/bin/pacman"
+    run = new_run(ctx, "20261129-120000-0001")
+    batch(run, [Packages()])
+    runs = list_runs(ctx.paths)
+    rb = new_run(ctx, "20261129-130000-0002")
+    rb.runner.calls.clear()
+    report = rollback_run(rb, registry_of(Packages()), runs[0], runs)
+    assert report.packages == ["demo.packages: install:foo"]
+    assert report.results[0].status == "skipped" and report.results[0].done == []
+    assert not any("-R" in " ".join(c.argv) for c in rb.runner.calls)  # nothing removed behind the owner's back
+
+
+def test_one_way_steps_and_irreversible_modules_are_listed():
+    class OneWay(Module):
+        id = "demo.oneway"
+        title = "One way"
+        reversible = False
+
+        def plan(self, ctx, answers):
+            return Plan(self.id)
+
+    entries = [
+        {"module": "demo.oneway", "action": "module", "status": "started", "phase": "apply"},
+        {"module": "demo.x", "action": "strap", "status": "completed", "phase": "apply", "one_way": True},
+        {"module": "demo.x", "action": "pkg", "kind": "package", "status": "completed", "phase": "apply",
+         "packages": ["a", "b"]},
+    ]
+    lines = one_way_steps(entries, registry_of(OneWay()))
+    assert "demo.x: strap (ONE-WAY, D16)" in lines and "demo.oneway: the whole module is ONE-WAY (D16)" in lines
+    assert packages_installed(entries) == ["demo.x: a", "demo.x: b"]
+
+
+def test_dry_run_rollback_restores_nothing(make_ctx, tmp_path):
+    ctx = make_ctx()
+    out, registry = two_module_run(ctx, tmp_path)
+    runs = list_runs(ctx.paths)
+    rb = replace(new_run(ctx, "20261129-130000-0002"), dry_run=True)
+    rb.backup.dry_run = True
+    report = rollback_run(rb, registry, runs[0], runs)
+    assert not report.refused
+    assert (out / "a").read_text() == "A-newer" and (out / "new").exists()
+
+
+# ===================================================================== CLI: runs / rollback / resume
+def cli(argv, console, runner=None, registry=None, stdin=""):
+    return main(argv, console=console, runner=runner or FakeRunner(programs={"sudo": "/usr/bin/sudo"}),
+                registry=registry if registry is not None else Registry(), system="Linux", euid=1000,
+                stdin=io.StringIO(stdin))
+
+
+def test_linop_runs_lists_id_date_modules_status(make_ctx, tmp_path, console):
+    ctx = make_ctx()
+    two_module_run(ctx, tmp_path)
+    assert cli(["runs"], console) == 0
+    text = output(console)
+    assert "20261129-120000-0001" in text and "demo.first, demo.second" in text and "completed" in text
+
+
+def test_linop_runs_without_runs(console):
+    assert cli(["runs"], console) == 0 and "No runs journaled yet" in output(console)
+
+
+def test_linop_rollback_previews_then_restores(make_ctx, tmp_path, console):
+    ctx = make_ctx()
+    out, registry = two_module_run(ctx, tmp_path)
+    assert cli(["--dry-run", "rollback"], console, registry=registry) == 0
+    assert (out / "a").read_text() == "A-newer"
+    assert cli(["rollback", "20261129-120000-0001", "-y"], console, registry=registry) == 0
+    assert (out / "a").read_text() == "A-original"
+    text = output(console)
+    assert "newest first: demo.second, demo.first" in text
+    assert cli(["rollback", "no-such-run", "-y"], console, registry=registry) == ExitCode.FAILURE
+
+
+def test_linop_resume_without_interrupted_run(console):
+    assert cli(["resume"], console) == 0 and "No interrupted run" in output(console)
