@@ -57,6 +57,10 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 | Journal + run state, per-file backup | REC-010, REC-011 | UNIT TESTED (M1) | tests/unit/test_journal_state.py, test_backup.py |
 | Log, coloured output, progress, final summary | SYS-022, SYS-028, SYS-029, SYS-030 (partial) | UNIT TESTED (M1) | tests/unit/test_log.py, test_ui.py |
 | Preflight (disk, network, sudo, speed), root refusal, Linux only | SYS-002, SYS-003, SYS-004, SYS-021, SYS-032, SYS-033 (partial) | UNIT TESTED (M1) | tests/unit/test_preflight.py, test_cli.py |
+| Distribution detection: os-release fixtures (Arch, Debian 13, Ubuntu 24.04 / 26.04, Fedora, EndeavourOS, Manjaro, Mint, Pop!_OS, openSUSE = unknown, broken, missing), family + tier, package-manager consistency | SYS-006, SYS-007 | UNIT TESTED (M2) | tests/unit/test_detect_distro.py, test_detect_check.py |
+| Session / desktop, container / VM / live detection (fake env, fake root, FakeRunner incl. missing `systemd-detect-virt`) | SYS-005, SYS-009, SYS-012 | UNIT TESTED (M2) | tests/unit/test_detect_session_virt.py |
+| Hardware, GPU (vendor ids, NVIDIA open-module threshold 0x1E00), EDID monitors (fake sysfs, built EDID blobs) | SYS-010, SYS-011, DSP-001 (partial) | UNIT TESTED (M2) | tests/unit/test_detect_hardware.py |
+| System header + `linop check` / `--check` report | SYS-014, SYS-019 (partial) | UNIT TESTED (M2) | tests/unit/test_detect_check.py, test_cli.py |
 | CLI + menu shell, `main.py` | SYS-013, SYS-026 (main.py / entry point only) | UNIT TESTED (M1) | tests/unit/test_cli.py |
 | Feature registry generator + no-drop check | SYS-025 | UNIT TESTED (M1) | tests/unit/test_features.py |
 | `setup.sh` run, CI on GitHub | SYS-026, SYS-027 | NOT TESTED (syntax / content checks only) | lint job (`bash -n`), tests/unit/test_architecture.py |

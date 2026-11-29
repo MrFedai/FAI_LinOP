@@ -133,3 +133,134 @@ statuses now: Deferred 1, Implemented 2, Partially Supported 3, Planned 192, Rem
 ### Questions for the owner
 
 None.
+
+## M2 — System and distribution detection (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (unchanged; tag only at the end, by the owner — D33) |
+| Phase completed | M2 = brief phase 2 "System and distribution detection" |
+| Features implemented | 10 M2 registry rows: 8 Tested (SYS-005, SYS-006, SYS-007, SYS-009, SYS-010, SYS-011, SYS-012, SYS-014), 2 Partially Supported with reason (SYS-019, DSP-001) |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job (all 16 test files under `tests/unit/`), devops `lint` job |
+| Test results | 288 passed, 0 failed (M1 tests + new M2 tests); lint green |
+| Features carried forward | SYS-019: package-provider availability → M3, D35 dependency preview → M4, security state → M8a; DSP-001: active monitor mode → M6a (compositor, DSP-002) |
+| Known issues | none found; see Risks |
+| Next milestone | M3 — package manager abstraction (runs in parallel; it selects providers with `distribution.family`) |
+
+### What was done
+
+- **`fai_linop/detect/` (new, ARCHITECTURE tree):** plain functions + frozen dataclasses, no detector classes (CLAUDE.md "do not
+  wrap trivial code in classes"). The brief's interfaces map to `detect_system` (SystemDetector), `detect_distribution`
+  (DistributionDetector), `detect_session` (DesktopEnvironmentDetector + SessionDetector), `detect_hardware` (HardwareDetector),
+  `detect_gpus` (GPUDetector), `detect_monitors` (MonitorDetector), plus `detect_virtualisation` and `detect_package_manager`.
+  Every file read goes through `detect.read_bytes` (missing / unreadable / permission error → None); every detector takes
+  `root` (unit tests pass a fake /etc, /proc, /sys under `tmp_path`); commands run through `CommandRunner` as read-only probes,
+  only when `runner.which()` finds the tool.
+- **`distro.py` (SYS-006, SYS-007):** os-release parsed with `shlex` (never sourced), `/etc/os-release` then
+  `/usr/lib/os-release`; `family` = "arch" | "debian" | "fedora" | None from `ID` + `ID_LIKE` only (a name mentioning "Arch" is
+  not a family). Tiers: supported = Arch (rolling), Debian 13, Ubuntu 24.04 / 26.04, Fedora ≥ 43 (`FEDORA_MIN`); experimental =
+  derivative via `ID_LIKE` (EndeavourOS, Manjaro, Mint, Pop!_OS, Garuda, Rocky…) or a supported distribution at another release
+  (Debian 12, sid, Ubuntu 22.04, Fedora 41 / rawhide); unknown = no family (openSUSE, broken or missing file). Package manager:
+  pacman / apt-get / dnf presence via `which`, consistent when the family's own manager exists; a supported distribution without
+  it is lowered to experimental in the overall support level.
+- **`session.py` (SYS-009):** `HYPRLAND_INSTANCE_SIGNATURE` wins, then `XDG_CURRENT_DESKTOP` tokens (`ubuntu:GNOME`, `pop:GNOME`),
+  then `XDG_SESSION_DESKTOP` / `DESKTOP_SESSION`; desktop support gnome = primary, hyprland = optional, kde / xfce = supported,
+  other = manual (D12, D34g). Session wayland / x11 / tty / ssh, display server, SSH flag, D-Bus address.
+- **`virt.py` (SYS-012, SYS-005):** `systemd-detect-virt --container` / `--vm`; missing tool, timeout or crash → files
+  (`/.dockerenv`, `/run/.containerenv`, `/run/systemd/container`, `$container`; DMI vendor, WSL kernel, `hypervisor` flag — VM
+  file hints skipped inside a container, where they describe the host). Live system: archiso / casper / live-boot / dracut-live
+  markers or kernel cmdline, or a tmpfs / overlay / squashfs root outside a container.
+- **`hardware.py` (SYS-010):** architecture, kernel, CPU model / vendor / threads (x86 + ARM), memory, root device / fstype,
+  SSD / HDD from sysfs, free / total space via `statvfs`.
+- **`gpu.py` (SYS-011):** `/sys/bus/pci/devices` display class 0x03xx; vendor ids NVIDIA 10de, AMD 1002 (+1022), Intel 8086,
+  virtual adapters; bound driver (`driver` link), boot VGA, hybrid; names from `lspci -mm -nn -D` when installed; loaded NVIDIA
+  module open / proprietary + version from `/proc/driver/nvidia/version` / `/sys/module/nvidia/version`. NVIDIA open-module
+  threshold **device id ≥ 0x1E00 (Turing+)**, verified with `git show v3.1.0:fai_linop/hardware/linux.py`
+  (`NVIDIA_OPEN_MIN_DEVICE = 0x1E00`; "Turing (TU1xx, PCI device ids from 0x1e00) and newer … Volta/Pascal/Maxwell (below
+  0x1e00) are not"). The constant is re-declared; the file was not copied.
+- **`monitor.py` (DSP-001, D13):** connected `/sys/class/drm/card*-*/` connectors; own EDID parser (v3.1.0 had none): header +
+  checksum, PNP manufacturer id, product code, numeric serial, serial / name descriptors, year, version, detailed timings (first
+  = preferred), standard and established timings, CTA-861 extension (DTDs + video data block VICs). Identity = (vendor, product
+  code, serial); the connector is kept for the report only; two monitors with the same identity are reported. The kernel
+  `modes` list is kept as a fallback.
+- **`system.py`:** `detect_system()` runs every detector inside a guard — an unexpected exception becomes a problem line, the
+  other detectors still run (D34j). `SystemInfo.support` = distribution tier, lowered when the package manager is inconsistent.
+- **CLI / UI:** `cli.main()` detects once (read-only) for every command and puts the result in `ctx.facts["system"]` for the
+  modules' `validate()` (M3+); new injection points `root=` and `machine=` (plus the existing `env=`). Menu: brief §8 header
+  (`Reporter.system_header`) above the numbered menu (SYS-014). `linop check` / `--check` (SYS-019): rich table Item / Detected /
+  Status for OS, version, desktop, session, package manager, GPU, monitors, then "Support level", container / VM / live notes,
+  detector problems and per-module availability; `-v` adds ID / ID_LIKE, family, os-release source, architecture, kernel, CPU,
+  memory, storage, display server, D-Bus, virtualisation evidence, NVIDIA driver, PCI ids, monitor identities + modes (all rows
+  always go to the log file). `-v` is accepted after the command too (`linop check -v`). Live system: warning in the header,
+  `check`, `plan` and `apply` (SYS-005; in `cli.py` because `core` never imports `detect`).
+
+### Design decisions (within ARCHITECTURE, no deviation)
+
+- One extra file `detect/system.py` (the combiner) next to the six files named in ARCHITECTURE; same domain, same axis.
+- `family` is a plain string ("arch" | "debian" | "fedora", None when unknown) so M3 can key its provider registry on it.
+- "Current Fedora" is `FEDORA_MIN = 43` in `detect/distro.py` (oldest maintained Fedora on 2026-11-29); a one-line change.
+- Tests never read this machine: an autouse fixture points `fai_linop.cli.SYSTEM_ROOT` at an empty directory, and every detection
+  test builds its own tree (`tests/unit/sysroot.py`: fake roots + an EDID builder that writes the VESA E-EDID 1.4 layout with
+  correct checksums, so no real monitor serial enters the repository). The two `runpy main.py` tests keep `RealRunner`; with an
+  empty root they can only run `systemd-detect-virt` (read-only).
+
+### Files
+
+New: `fai_linop/detect/{__init__,distro,session,virt,hardware,gpu,monitor,system}.py`,
+`tests/data/os-release/{arch,debian-13,ubuntu-24.04,ubuntu-26.04,fedora,endeavouros,manjaro,linuxmint,pop,unknown-opensuse,broken}`,
+`tests/unit/{sysroot,test_detect_distro,test_detect_session_virt,test_detect_hardware,test_detect_check}.py`.
+Modified: `fai_linop/cli.py` (detection, header, check report, `-v` after the command), `fai_linop/ui/report.py` (`system_facts`,
+`system_details`, `Reporter.system_header`, `Reporter.compatibility`), `tests/conftest.py` (empty system root),
+`tests/unit/test_cli.py` (check / menu assertions follow the new report), `tests/unit/test_features.py` (M2 gate),
+`fai_linop/data/features.toml` (10 M2 rows), `docs/FEATURE_REGISTRY.md` (regenerated), `docs/COMPATIBILITY_MATRIX.md` (M2
+unit-test rows), `docs/PROGRESS.md`. Untouched: `configs/`, `legacy/`, `CLAUDE.md`, `docs/SPEC.md`, other M0 documents,
+`fai_linop/package/`, `fai_linop/core/`.
+
+### Evidence
+
+- `unit` job `20261129-080959-25ee-unit` (first run of the new tests): `1 failed, 198 passed` — `linop check -v` was rejected by
+  argparse (`-v` only before the command); fixed with a shared `-v` on the sub-commands, `test_global_verbose_before_the_command`
+  added.
+- `unit` job `20261129-081126-bd97-unit`: registry Markdown regenerated through `fai_linop.core.features.main([])` run as a
+  throw-away test (not committed); diff = the 10 M2 rows + the status counts line.
+- `unit` job `20261129-081159-66cc-unit`: all 16 test files under `tests/unit/` → `288 passed in 1.11s` (incl. the M1 tests,
+  `test_subprocess_only_in_core_runner`, `test_no_placeholders`, the registry tests).
+- `lint` job `20261129-081159-bc87-lint` → exit 0.
+- Gate items checked by tests: 12 os-release cases (Arch, Debian 13, Ubuntu 24.04, 26.04, Fedora, EndeavourOS, Manjaro, Mint,
+  Pop!_OS, unknown, broken, missing) → family + tier; missing tools (FakeRunner without `which` entries → no command runs),
+  failing / timed-out `systemd-detect-virt` and `lspci`, permission errors (monkeypatched `Path.read_bytes`) on os-release, /proc,
+  PCI ids and EDID; `/.dockerenv`, `/run/.containerenv`, `/run/systemd/container`, systemd-detect-virt outputs (docker, podman,
+  lxc, kvm, oracle, wsl, none); EDID identity + modes incl. CTA extension, interlaced, bad checksum, garbage; GPU vendor ids
+  10de / 1002 / 8086 and the 0x1E00 threshold (0x1DFF false, 0x1E00 true; Pascal / Volta / Turing / Ada ids); `linop check`
+  through `cli.main()` on a supported, a derivative, an unknown and an empty system, in a container and with a crashing
+  detector — each prints a report and exits 0.
+
+### What is NOT tested
+
+- No real distribution, container, VM or live ISO: every per-distribution cell in `COMPATIBILITY_MATRIX.md` stays NOT TESTED.
+- No real hardware: GPU, NVIDIA module detection, EDID of real monitors and the owner's 2–3 monitor setup are NATIVE NOT TESTED
+  (D20, Phase 7). The fixtures follow the kernel's sysfs layout and the VESA EDID layout, but real drivers can differ (e.g. EDID
+  readable only by root — reported as a problem, not a crash).
+- DisplayID extension blocks (high-refresh modes on some monitors) are not parsed; those modes come from the compositor in M6a.
+
+### Risks
+
+- `FEDORA_MIN = 43` must follow the Fedora release cycle (a stale value only downgrades a new Fedora to "experimental").
+- Monitors with identical EDIDs and no serial cannot be told apart by identity; the report says so, the matching rule for that
+  case belongs to M6a (D13).
+- Two read-only probes (`systemd-detect-virt`, `lspci`) run on every `linop` start (10 s timeout each).
+
+### Deviations from the rules
+
+None. (`detect/system.py` is an extra file inside the ARCHITECTURE `detect/` domain, see Design decisions.)
+
+### Registry comparison (gate item 5)
+
+`tests/unit/test_features.py`: all 224 M0 ids present, no ArCoN / v3.1.0 reference lost, M2 rows done or reasoned Partial (new
+`test_m2_rows_are_done_or_reasoned_partial`), Markdown in sync. Statuses now: Deferred 1, Implemented 2, Partially Supported 5,
+Planned 182, Removed 7, Tested 27.
+
+### Questions for the owner
+
+None.
