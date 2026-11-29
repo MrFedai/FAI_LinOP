@@ -13,6 +13,8 @@ from typing import Any, Protocol
 
 from fai_linop.apps.install import AppsModule
 from fai_linop.core.module import Facts, Module
+from fai_linop.debloat.gnome import GnomeDebloatModule
+from fai_linop.debloat.review import ReviewModule
 from fai_linop.desktop.generic import GenericDesktopModule
 from fai_linop.desktop.gnome import GnomeModule
 from fai_linop.desktop.hyprland import HyprlandModule
@@ -22,6 +24,8 @@ from fai_linop.display.monitors import MonitorsModule
 from fai_linop.fonts.manager import FontsModule
 from fai_linop.gaming.drivers import DriversModule
 from fai_linop.gaming.gaming import SetupModule
+from fai_linop.optimize.cleanup import CleanupModule
+from fai_linop.optimize.steps import StepsModule
 from fai_linop.security.blackarch import BlackArchModule
 from fai_linop.security.firewall import FirewallModule
 from fai_linop.security.hardened import HardenedModule
@@ -117,6 +121,10 @@ MODULES: tuple[type[Module], ...] = (
     ScanModule,  # M8a security.scan
     DriversModule,  # M8b gaming.drivers
     SetupModule,  # M8b gaming.setup
+    ReviewModule,  # M9 debloat.review
+    GnomeDebloatModule,  # M9 debloat.gnome
+    StepsModule,  # M9 optimize.steps
+    CleanupModule,  # M9 optimize.cleanup
 )
 
 

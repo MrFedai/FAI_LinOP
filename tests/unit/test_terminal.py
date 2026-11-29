@@ -302,7 +302,7 @@ def test_personal_configuration_runs_the_m5_modules(console):
     render_menu(ConsoleUI(RunLog(console)), registry)
     text = output(console)
     assert "1. Personal Configuration\n" in text and "3. Terminal & Shell\n" in text
-    assert "5. Gaming\n" in text and "Optimization  (not available yet — M9)" in text
+    assert "5. Gaming\n" in text and "7. Optimization\n" in text and "8. Debloat\n" in text
 
 
 def test_module_classes_are_modules():

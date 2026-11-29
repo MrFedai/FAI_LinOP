@@ -1,0 +1,64 @@
+"""Shared pieces of the optimisation modules (M9).
+
+- Paths: system files are read under ``ctx.facts["optimize.root"]`` (``/`` on a real system; tests point it into
+  ``tmp_path``). Root-owned files are written by ``security/base.py`` ``write_file`` (verified backup first, then
+  ``sudo install`` through the CommandRunner) and restored by its rollback.
+- ``OptimizeModule``: the ordered step runner of ``security/base.py`` (journal, undo commands, first failure stops),
+  questions generated from ``data/optimizations.toml`` (one per item, the level in front, the catalogue default).
+- ``service_steps``: enable / start a unit only when it is not already, with the exact undo of what was changed.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fai_linop.core.module import Context, Problem, Question
+from fai_linop.debloat.base import RemovalModule
+from fai_linop.fonts.manager import unsupported_family
+from fai_linop.optimize.catalog import Item, items_for
+from fai_linop.security.base import Step, is_active, is_enabled
+
+ROOT = "optimize.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
+
+
+def sys_path(ctx: Context, absolute: str) -> Path:
+    return Path(ctx.facts.get(ROOT, "/")) / absolute.lstrip("/")
+
+
+def hardware(ctx: Context) -> Any:
+    return getattr(ctx.facts.get("system"), "hardware", None)
+
+
+def unit_exists(ctx: Context, unit: str) -> bool:
+    res = ctx.runner.run(["systemctl", "list-unit-files", unit, "--no-legend", "--no-pager"], mutating=False)
+    return res.ok and unit in res.stdout
+
+
+def service_steps(ctx: Context, step_id: str, unit: str, label: str, item: Item | None = None) -> list[Step]:
+    """``enable --now`` when the unit is not enabled, ``start`` when enabled but inactive, nothing when both."""
+    details = item.explain() if item else []
+    if not is_enabled(ctx.runner, unit):
+        return [Step(f"{step_id}.enable", f"Enable {label} ({unit})", kind="service",
+                     argv=("systemctl", "enable", "--now", unit), sudo=True,
+                     undo=(("systemctl", "disable", "--now", unit),), details=details)]
+    if not is_active(ctx.runner, unit):
+        return [Step(f"{step_id}.start", f"Start {label} ({unit})", kind="service", argv=("systemctl", "start", unit),
+                     sudo=True, undo=(("systemctl", "stop", unit),), details=details)]
+    return []
+
+
+class OptimizeModule(RemovalModule):
+    menu = "optimize"
+
+    def items(self) -> list[Item]:
+        return items_for(self.id)
+
+    def item_default(self, ctx: Context, item: Item) -> bool:
+        return item.default
+
+    def questions(self, ctx: Context) -> list[Question]:
+        return [Question(item.id, item.prompt, default=self.item_default(ctx, item)) for item in self.items()]
+
+    def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
+        return unsupported_family(ctx)

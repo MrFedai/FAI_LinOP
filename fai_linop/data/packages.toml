@@ -669,6 +669,22 @@ debian = "power-profiles-daemon"
 ubuntu = "power-profiles-daemon"
 fedora = "power-profiles-daemon"
 
+[pkg.tuned]
+groups = ["optimization"]
+description = "Power / performance profiles daemon (Fedora's power profile tool, OPT-010)"
+arch = "tuned"
+debian = "tuned"
+ubuntu = "tuned"
+fedora = "tuned"
+
+[pkg.smartmontools]
+groups = ["optimization", "tooling"]
+description = "SMART disk health (smartctl; the storage health report, OPT-010)"
+arch = "smartmontools"
+debian = "smartmontools"
+ubuntu = "smartmontools"
+fedora = "smartmontools"
+
 [pkg.zram-generator]
 groups = ["optimization"]
 description = "zram swap generator"

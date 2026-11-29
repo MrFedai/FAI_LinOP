@@ -1,0 +1,191 @@
+# FAI_LinOP optimisation catalogue (OPT-009, brief phase 9). Reader: fai_linop/optimize/catalog.py.
+#
+# One table per item: [item.<id>]
+#   module      optimize.steps | optimize.cleanup — the module that asks and applies it
+#   level       safe | recommended | advanced | experimental
+#   default     the answer when the profile has none; only safe / recommended items may default to true
+#               (the owner profile, D26: optimisation + cleanup ON = the safe + recommended defaults below)
+#   title       one line in the plan
+#   question    the module's yes/no question (the level is shown in front of it)
+#   what / why / risk / reversible   REQUIRED explanation of every item (tests/unit/test_optimize.py enforces it);
+#               reversible starts with yes | partial | no | read-only
+#   features    registry rows it delivers
+#
+# No fake optimisations: no placebo sysctl, no "RAM cleaner", no Windows-style registry / service / boot tweaks (D2).
+# No item is "experimental" in v4.0: nothing qualified that is both useful and honest about its effect.
+
+[meta]
+schema = 1
+levels = ["safe", "recommended", "advanced", "experimental"]
+
+# ======================================================================= optimize.steps
+
+[item.trim]
+module = "optimize.steps"
+level = "safe"
+default = true
+title = "SSD TRIM timer"
+question = "Enable the weekly SSD TRIM timer (fstrim.timer)?"
+what = "Enables systemd's fstrim.timer: once a week fstrim tells the SSD which blocks are free."
+why = "Keeps SSD write performance and wear levelling healthy; replaces the continuous 'discard' mount option."
+risk = "None on SSDs; on a rotational disk it does nothing (the item is skipped when the root disk is rotational)."
+reversible = "yes: rollback runs systemctl disable --now fstrim.timer"
+features = ["OPT-001"]
+
+[item.journald]
+module = "optimize.steps"
+level = "recommended"
+default = true
+title = "Journal size cap"
+question = "Cap the systemd journal at 500 MB (linop drop-in)?"
+what = "Writes /etc/systemd/journald.conf.d/50-linop-size.conf (SystemMaxUse=500M) and restarts systemd-journald."
+why = "Without a cap the journal may take up to 10% of the file system (max 4 GB); old logs rarely matter on a desktop."
+risk = "Older log entries are rotated away sooner; logs already written are shrunk at the next rotation, not deleted now."
+reversible = "yes: rollback removes the drop-in (or restores the previous one) and restarts systemd-journald"
+features = ["OPT-010"]
+
+[item.power]
+module = "optimize.steps"
+level = "recommended"
+default = true
+title = "Power profiles"
+question = "Enable the power profile daemon (power-profiles-daemon, tuned on Fedora)?"
+what = "Installs and enables the distribution's power profile daemon: power-profiles-daemon (Arch, Debian, Ubuntu) or tuned (Fedora)."
+why = "Lets the desktop switch power-saver / balanced / performance; on a laptop it is the battery-life setting."
+risk = "Skipped when TLP, auto-cpufreq or the other daemon already manages power (two managers fight each other)."
+reversible = "partial: rollback disables the service; the installed package stays (D6)"
+features = ["OPT-010"]
+
+[item.zram]
+module = "optimize.steps"
+level = "recommended"
+default = true
+title = "ZRAM swap"
+question = "Use compressed swap in RAM (ZRAM, zram-generator)?"
+what = "Installs zram-generator and writes /etc/systemd/zram-generator.conf.d/50-linop.conf: zram0 = min(RAM, 8 GB), zstd."
+why = "Compressed in-memory swap keeps the system responsive under memory pressure without disk I/O."
+risk = "Uses CPU for compression; not a hibernation target (keep a disk swap for hibernation). Skipped when ZRAM is already active."
+reversible = "yes: rollback stops zram0, removes the linop file and reloads systemd (the package stays, D6)"
+features = ["OPT-003"]
+
+[item.bluetooth]
+module = "optimize.steps"
+level = "safe"
+default = true
+title = "Bluetooth auto-enable"
+question = "Power on Bluetooth at boot (AutoEnable=true, bluetooth.service)?"
+what = "Sets AutoEnable=true in the [Policy] section of /etc/bluetooth/main.conf (backup first) and enables bluetooth.service."
+why = "The adapter is ready after boot and resume without switching it on by hand (the v2.5 behaviour, OPT-002)."
+risk = "A powered adapter uses a little energy; skipped when no Bluetooth adapter or no bluez configuration is found."
+reversible = "yes: rollback restores main.conf from the backup and disables the service if it enabled it"
+features = ["OPT-002"]
+
+[item.ananicy]
+module = "optimize.steps"
+level = "advanced"
+default = false
+title = "ananicy-cpp auto-nice daemon"
+question = "Install and enable ananicy-cpp (automatic process priorities, Arch only)?"
+what = "Installs ananicy-cpp and enables its service, which renices known processes from a rule set."
+why = "Keeps the desktop responsive while compilers, indexers or games run in the background."
+risk = "Changes process priorities system-wide; the rule set may not match your workload. Arch only: unsupported elsewhere (no package)."
+reversible = "partial: rollback disables the service; the installed package stays (D6)"
+features = ["OPT-005"]
+
+[item.update]
+module = "optimize.steps"
+level = "recommended"
+default = false
+title = "System update"
+question = "Upgrade all packages now (package manager, AUR helper, Flatpak)?"
+what = "Runs the full upgrade of the package manager (pacman -Syu, apt-get upgrade, dnf upgrade), then AUR / Flatpak when present."
+why = "Security and bug fixes; a stale system is the most common performance and stability problem."
+risk = "Large downloads; a new kernel needs a reboot; upgrades can change behaviour. Off by default (the base step already upgrades)."
+reversible = "no: package upgrades are not rolled back (D6); a filesystem snapshot is taken first when available"
+features = ["OPT-010"]
+
+[item.boot]
+module = "optimize.steps"
+level = "safe"
+default = true
+title = "Boot / service review"
+question = "Show the boot time, the slowest services and failed units (read-only)?"
+what = "Runs systemd-analyze time, systemd-analyze blame and systemctl --failed; one line on screen, the full list in the log."
+why = "Shows what really slows the boot down before anything is changed; nothing is disabled automatically."
+risk = "None: read-only."
+reversible = "read-only: nothing changes"
+features = ["OPT-010"]
+
+[item.network]
+module = "optimize.steps"
+level = "safe"
+default = false
+title = "Network diagnostics"
+question = "Run network diagnostics (interfaces, default route, DNS; read-only)?"
+what = "Lists the interfaces that are up (ip -brief address), checks the default route (ip route) and a DNS lookup (getent)."
+why = "Answers 'is it the network or the system?' before changing anything."
+risk = "None: read-only; the DNS check sends one lookup for example.org."
+reversible = "read-only: nothing changes"
+features = ["OPT-010"]
+
+[item.disk]
+module = "optimize.steps"
+level = "safe"
+default = true
+title = "Storage health"
+question = "Check disk health with smartctl (read-only)?"
+what = "Reads the SMART overall-health result of every disk (smartctl -H) and the root file system usage."
+why = "A failing disk is worth knowing about before tuning anything else."
+risk = "None: read-only. Needs smartmontools (reported when missing, not installed silently)."
+reversible = "read-only: nothing changes"
+features = ["OPT-010"]
+
+[item.memory]
+module = "optimize.steps"
+level = "safe"
+default = true
+title = "Memory analysis"
+question = "Show memory and swap use and the largest processes (read-only)?"
+what = "Reads /proc/meminfo, the active swap devices and the five processes with the most resident memory."
+why = "Tells whether more swap / ZRAM or fewer background programs would help — no 'RAM cleaner' needed."
+risk = "None: read-only."
+reversible = "read-only: nothing changes"
+features = ["OPT-010"]
+
+# ======================================================================= optimize.cleanup (F32)
+
+[item.orphans]
+module = "optimize.cleanup"
+level = "recommended"
+default = true
+title = "Orphan packages"
+question = "Remove orphan packages (listed in the plan first; protected ones are never removed)?"
+what = "Lists the packages no installed package needs any more (pacman -Qdtq, apt-get -s autoremove, dnf repoquery --unneeded) and removes exactly that shown list."
+why = "Frees disk space and shrinks the update set after software was removed."
+risk = "A package you use directly but that was installed as a dependency may be listed: read the list. Protected packages are filtered out and the dependency impact is shown."
+reversible = "no: removals are not rolled back (D6); the plan prints the reinstall command"
+features = ["OPT-004", "OPT-006"]
+
+[item.cache]
+module = "optimize.cleanup"
+level = "safe"
+default = true
+title = "Package cache cleanup (keep recent versions)"
+question = "Clean the package cache but keep the last 3 versions (never pacman -Scc)?"
+what = "Arch: paccache -rk3 (pacman-contrib installed when missing); Debian / Ubuntu: apt-get autoclean; Fedora: dnf clean packages."
+why = "The cache grows with every upgrade; keeping recent versions keeps downgrades possible (D6)."
+risk = "Older cached versions are gone: a downgrade further back needs a download (the Arch Linux Archive)."
+reversible = "no: deleted cache files are not restored (they can be downloaded again)"
+features = ["OPT-007", "OPT-004"]
+
+[item.temp]
+module = "optimize.cleanup"
+level = "safe"
+default = true
+title = "FAI_LinOP leftovers"
+question = "Remove staging files left by earlier FAI_LinOP runs?"
+what = "Removes the staging/ folders of earlier runs under ~/.local/state/linop/runs (copies of files already installed); journals, logs and backups stay."
+why = "Every run cleans up after itself; this removes what an interrupted run left behind (v2.5 removed strap.sh)."
+risk = "None: backups and journals used by rollback are not touched."
+reversible = "no: the staging copies are not needed by rollback and are not kept"
+features = ["OPT-008"]
