@@ -1305,3 +1305,123 @@ the NOT TESTED / NATIVE NOT TESTED labels, that only `gaming.*` modules claim th
 ### Questions for the owner
 
 - None.
+
+## M9 — Debloat + optimisation (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M9 = brief phase 9 (task #32, branch `task/32-m9-debloat-optimizasyon-v4-0-0`) |
+| Features implemented | OPT-001…OPT-010, DBL-001…DBL-004 Planned → Tested (UNIT) |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job on every test file (four runs, golden included), devops `lint` job |
+| Test results | 1400 passed, 0 failed; lint green |
+| Features carried forward | none |
+| Known issues | new mapping ids `tuned`, `smartmontools` NOT VERIFIED (M11 containers); live behaviour NOT TESTED |
+| Next milestone | M10 — Backup, recovery, resume (parallel task #33) |
+
+### What was done
+
+Four modules, one line each in `core/registry.py` MODULES: `debloat.review` (740), `debloat.gnome` (750) under menu
+"Debloat", `optimize.steps` (800) and `optimize.cleanup` (990, last) under menu "Optimization". `debloat.gnome`,
+`optimize.steps` and `optimize.cleanup` are ids `core/profile.py` PLANNED_MODULES already names; `debloat.review` is accepted
+as a registered module id. The step runner is the M8a `SecurityModule` (subclassed: journal, verified backup before a root
+file, undo commands, first failure stops) — `security/base.py` is imported, not changed or moved.
+
+- **Protected set** (`debloat/protected.py`, DBL-003, D19): static per-family table (package manager, network stack, core
+  system libraries, bootloader, kernels + versioned-kernel prefixes, base services, shells, terminals, rescue editors), the
+  v2.5 `PROTECTED_PKGS` list on every family, and what is detected on the machine through read-only owner queries
+  (`pacman -Qqo`, `dpkg-query -S`, `rpm -qf`): the running kernel's package, the active desktop's core packages, the
+  `display-manager.service` target, the login shell, and the processes the run descends from (current terminal, its shell,
+  sshd …). `protected_set(ctx)` / `ProtectedSet.why(name)` is the shared API for REC-004 (M10).
+- **Removal pipeline** (`debloat/base.py`, DBL-004): scan (installed names) → protected names refused one by one →
+  dependency impact through the package manager's dry-run query (`pacman -Rsp`, `apt-get -s remove`, `dnf remove
+  --assumeno`) → an unknown impact, or one that would take a protected package along, refuses the whole removal → the plan
+  line names what goes (+ dependency count), the notes list every name and the reinstall command → apply re-checks the
+  protected set and `broad_command` right before the command → the journal keeps the removed names + reinstall command →
+  rollback claims nothing (D6) and prints the reinstall command. Debian / Ubuntu use `apt-get remove` WITHOUT
+  `--autoremove`, so packages left unneeded are not removed silently (they show up in the cleanup's orphan list).
+- **GNOME debloat** (DBL-001): the `debloat` group of `data/packages.toml` (the v2.5 six), one question each, default no
+  (nothing is removed because it looks unused); per-distro names (epiphany-browser on Debian / Ubuntu); a missing mapping is
+  reported, never guessed; only installed entries.
+- **Review** (DBL-002, read-only): explicitly installed packages nothing needs (protected marked), installed optional /
+  debloat-catalogue packages, enabled services (essential marked) + failed units, autostart entries + enabled user units.
+  One line per review, full list in the log (`-v` on screen). Nothing removed or disabled.
+- **Optimisation catalogue** (`data/optimizations.toml`, `optimize/catalog.py`, OPT-009): 14 items, levels Safe /
+  Recommended / Advanced / Experimental, each with what / why / risk / reversible (`reversible` starts with yes / partial /
+  no / read-only); only Safe / Recommended items may default on (loader refuses otherwise). No Experimental item in v4.0.
+- **optimize.steps**: TRIM (`fstrim.timer`; skipped on a rotational root or without the unit), journal cap (linop drop-in
+  `/etc/systemd/journald.conf.d/50-linop-size.conf`, SystemMaxUse=500M, journald restart), power profiles
+  (power-profiles-daemon on Arch / Debian / Ubuntu, tuned on Fedora; skipped next to TLP / auto-cpufreq / the other daemon),
+  ZRAM (zram-generator installed through the mapping + linop drop-in `/etc/systemd/zram-generator.conf.d/50-linop.conf`;
+  skipped when ZRAM is already active), Bluetooth (`AutoEnable=true` in `[Policy]` with backup; skipped without an adapter),
+  ananicy-cpp (Arch; "unsupported" with the mapping reason elsewhere), system update (plain upgrade lines), and read-only
+  reports: boot / services, network diagnostics, storage health (`smartctl -H`), memory analysis. Services are enabled /
+  started only when they are not already, with the exact undo.
+- **optimize.cleanup** (F32): orphans (read-only query → protected filtered → impact → the shown list removed by name; no
+  `pacman -Rns $(pacman -Qdtq)`), package cache keeping 3 versions (`paccache -rk3`, pacman-contrib installed when missing,
+  skipped when `paccache -dk3` finds nothing; `apt-get autoclean`; `dnf clean packages`; never `-Scc`), staging leftovers of
+  earlier runs. Defaults from `[cleanup]` (`orphans`, `cache = "trim"`).
+
+### Design decisions (within ARCHITECTURE)
+
+- No new profile keys: per-item answers live in the module answer tables (`["optimize.steps"]`, SYS-016), defaults from the
+  catalogue; the owner profile (D26) therefore gets Safe + Recommended defaults (trim, journald, power, zram, bluetooth, boot,
+  disk, memory; update off — the base step already upgrades) and cleanup ON from `[cleanup]`.
+- Read-only reports run their queries at apply (also in a dry run: `mutating=False`), never fail the module.
+- `broad_command` is a guard at plan AND apply time; tests assert on every planned argv and undo argv on all families.
+
+### Files
+
+New: `fai_linop/debloat/{__init__,protected,base,gnome,review}.py`, `fai_linop/optimize/{__init__,catalog,base,steps,reports,cleanup}.py`,
+`fai_linop/data/optimizations.toml`, `tests/unit/{m9kit,test_debloat,test_optimize,test_m9_rows}.py`.
+Modified: `fai_linop/core/registry.py` (4 MODULES lines), `fai_linop/data/packages.toml` (`tuned`, `smartmontools`),
+`fai_linop/data/features.toml` (OPT / DBL rows), `docs/FEATURE_REGISTRY.md`, `docs/COMPATIBILITY_MATRIX.md`,
+`profiles/mrfedai.toml` (comments only), `tests/unit/test_terminal.py` (Optimization / Debloat are available now), this file.
+`fai_linop/security/`, `recovery/`, `cli.py`, `core/journal.py`, `core/backup.py`, `core/flow.py` not touched.
+
+### Evidence
+
+- `unit` `20261129-131002-33ae-unit` (test_debloat) → `1 failed, 28 passed`: a test expected a Debian library name to be
+  protected on Arch; the test was wrong (per-family table), fixed.
+- `unit` `20261129-131132-ccf6-unit` (debloat + optimize) → `1 failed, 64 passed`: the test read a `path` key of the backup
+  record (the field is `original`); fixed.
+- `unit` `20261129-131431-4311-unit` (debloat, optimize, m9 rows, features incl. Markdown sync, architecture, registry,
+  terminal, profile schema, mapping, ui, cli) → `447 passed`. `FEATURE_REGISTRY.md` was updated by hand to the render output
+  (running the generator needs an interactive approval here); the sync test confirms it matches `render_registry`.
+- Closing: `lint` `20261129-131508-1eb8-lint` → exit 0; every other test file in three runs: `20261129-131510-f33d-unit` →
+  `427 passed`, `20261129-131513-26ca-unit` → `380 passed`, `20261129-131514-07c6-unit` → `146 passed` (57 files, 1400 passed,
+  0 failed).
+
+### What is NOT tested
+
+- No package was removed or installed, no unit enabled, no file written on a real system: pacman / apt / dnf / systemctl /
+  smartctl / paccache only through FakeRunner, `/etc`, `/sys`, `/proc/meminfo` as fake files under `tmp_path`. INTEGRATION
+  (containers, M11), VM and NATIVE are NOT TESTED (rule 3).
+- Owner queries (`pacman -Qqo`, `dpkg-query -S`, `rpm -qf`) and the `/proc` ancestor walk are tested with scripted answers
+  only; real output formats NOT VERIFIED.
+- `zram-generator.conf.d` drop-ins need zram-generator ≥ 1.0 (all four targets ship newer); not checked on a machine.
+
+### Risks
+
+- The protected set is a table + detection: a critical package with an unusual name on a derivative could be missing; the
+  impact check (whole removal refused when it touches a protected package) and the explicit-catalogue rule limit the damage.
+- Debian `apt-get remove` still removes packages that depend on the removed ones (shown in the impact); a meta package such as
+  `gnome` may go with `gnome-maps` — listed in the plan, the user confirms.
+- Fedora Workstation ships tuned-ppd; enabling `tuned` there is a no-op when it already runs; on a Fedora spin with
+  power-profiles-daemon running the step is skipped (conflict rule).
+
+### Deviations from the rules
+
+- None. (`fai_linop/security/base.py` is imported, not modified.)
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 2, Partially Supported 6, Planned 18, Removed 7, Tested 190
+(M9: OPT-001…OPT-010, DBL-001…DBL-004 Planned → Tested). `tests/unit/test_m9_rows.py` checks the 14 rows, their
+`UNIT TESTED (M9)` notes, the NOT TESTED labels, that only `optimize.*` / `debloat.*` modules claim them, that the catalogue
+items name M9 rows and that the module files exist.
+
+### Questions for the owner
+
+- None.
