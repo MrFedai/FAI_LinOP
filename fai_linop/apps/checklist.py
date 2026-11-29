@@ -200,6 +200,9 @@ class Checklist:
         while True:
             action = keys.key_loop(self.console, render, count, handle, start=cursor, keys=key_source, digit="")
             if action[0] == "done":
+                self.console.print(Text.from_markup(
+                    f"{keys.question_text('Applications')} [green]{len(self.selection.apps)} selected, "
+                    f"{len(self.selection.queue(cat))} package(s) in the queue[/]"))
                 return self.selection
             if action[0] == "show":
                 self.selection_screen()

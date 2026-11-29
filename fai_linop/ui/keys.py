@@ -75,7 +75,8 @@ def key_loop(console: Console, render: Callable[[int], RenderableType], count: i
 
     def step(next_key: KeySource) -> Any:
         nonlocal cursor
-        with Live(render(cursor), console=console, auto_refresh=False, transient=False) as live:
+        # transient: a closed list disappears from the terminal (owner 2026-11-29); callers print a one-line result
+        with Live(render(cursor), console=console, auto_refresh=False, transient=True) as live:
             while True:
                 key = next_key()
                 if key == UP and count:
@@ -124,7 +125,9 @@ def pick_one(console: Console, title: str, options: Sequence[str], hints: dict[s
     def handle(key: str, cursor: int) -> str | None:
         return options[cursor] if key in (ENTER, SPACE) else None
 
-    return key_loop(console, render, len(options), handle, start=default, keys=keys)
+    answer = key_loop(console, render, len(options), handle, start=default, keys=keys)
+    console.print(Text.from_markup(f"{title} [green]{escape(answer)}[/]"))
+    return answer
 
 
 def pick_many(console: Console, title: str, labels: Sequence[str], chosen: set[int],
@@ -151,4 +154,7 @@ def pick_many(console: Console, title: str, labels: Sequence[str], chosen: set[i
             return chosen
         return None
 
-    return key_loop(console, render, len(labels), handle, keys=keys, digit=SPACE)
+    result = key_loop(console, render, len(labels), handle, keys=keys, digit=SPACE)
+    names = [Text.from_markup(labels[i]).plain.split(":")[0] for i in sorted(result)]
+    console.print(Text.from_markup(f"{title} [green]{escape(', '.join(names)) or 'none'}[/]"))
+    return result
