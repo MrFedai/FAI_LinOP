@@ -73,6 +73,11 @@ class ConsoleUI:
         return answer
 
     def ask(self, question: Question, default: Any) -> Any:
+        picker = getattr(question, "picker", None)
+        if picker is not None:  # a module's own rich checklist (M7 apps: apps/install.py PickerQuestion)
+            answer = picker(self.console, self.stream, default)
+            self.log.record("info", f"{question.prompt} -> {answer}", key=question.key)
+            return answer
         if question.kind == "bool":
             return self.confirm(question.prompt, bool(default))
         choices = list(question.choices) or None

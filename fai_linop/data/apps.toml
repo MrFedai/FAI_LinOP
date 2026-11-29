@@ -1,0 +1,438 @@
+# FAI_LinOP application catalog (M7, APP-016, brief phase 7). Reader: fai_linop/apps/catalog.py.
+#
+# One table per application:
+#   [app.<id>]
+#   name        = "Shown name"                       (required)
+#   category    = one key of [category]              (required; the brief's 12 categories)
+#   packages    = ["<logical id>", …]                (required; ids of data/packages.toml, the first one is the
+#                                                     app's own id — the per-distro names and methods live ONLY
+#                                                     in data/packages.toml: repo / AUR / Flatpak / PPA / COPR /
+#                                                     unavailable with a reason)
+#   description = "…"                                (optional; default = the first package's description)
+#   optional    = true                               (the app is in no D28 preset: picked only one by one)
+#   services    = ["unit.service", …]                (APP-015: enabled after a NATIVE install, disabled by rollback)
+#
+# Presets = the D28 groups (base always, essentials, media, cyber, remote, privacy, power). An app belongs to the
+# groups its packages carry in data/packages.toml; every package of a D28 group belongs to exactly one app here
+# (tests/unit/test_apps_catalog.py). Selecting a preset never forces it: every app can be deselected, except the
+# base apps (D28: always installed).
+
+[category]
+essential = "Essential"
+office = "Office"
+development = "Development"
+cyber = "Cybersecurity"
+gaming = "Gaming"
+media = "Media and Editing"
+networking = "Networking"
+virtualization = "Virtualization"
+privacy = "Privacy"
+system = "System Utilities"
+remote = "Remote Access"
+personal = "Personal Applications"
+
+# ======================================================================= Essential
+
+[app.curl]
+name = "curl"
+category = "essential"
+packages = ["curl"]
+
+[app.wget]
+name = "Wget"
+category = "essential"
+packages = ["wget"]
+
+[app.git]
+name = "Git"
+category = "essential"
+packages = ["git"]
+
+[app.unzip]
+name = "UnZip"
+category = "essential"
+packages = ["unzip"]
+
+[app.zip]
+name = "Zip"
+category = "essential"
+packages = ["zip"]
+
+[app.man-db]
+name = "man-db"
+category = "essential"
+packages = ["man-db"]
+
+[app.man-pages]
+name = "Manual pages"
+category = "essential"
+packages = ["man-pages"]
+
+[app.ntfs-3g]
+name = "NTFS-3G"
+category = "essential"
+packages = ["ntfs-3g"]
+
+[app.dosfstools]
+name = "dosfstools"
+category = "essential"
+packages = ["dosfstools"]
+
+[app.firefox]
+name = "Firefox"
+category = "essential"
+packages = ["firefox"]
+description = "Web browser"
+
+[app.google-chrome]
+name = "Google Chrome"
+category = "essential"
+packages = ["google-chrome"]
+description = "Web browser by Google"
+
+# ======================================================================= Office
+
+[app.libreoffice]
+name = "LibreOffice"
+category = "office"
+packages = ["libreoffice"]
+description = "Office suite (documents, spreadsheets, presentations)"
+
+[app.obsidian]
+name = "Obsidian"
+category = "office"
+packages = ["obsidian"]
+
+[app.planify]
+name = "Planify"
+category = "office"
+packages = ["planify"]
+description = "Task manager and to-do lists"
+
+# ======================================================================= Development
+
+[app.code]
+name = "Visual Studio Code"
+category = "development"
+packages = ["code"]
+description = "Code editor (Code - OSS on Arch, Flathub elsewhere)"
+
+[app.vim]
+name = "Vim"
+category = "development"
+packages = ["vim"]
+description = "Terminal text editor"
+
+[app.neovim]
+name = "Neovim"
+category = "development"
+packages = ["neovim"]
+description = "Extensible terminal text editor"
+
+[app.devtoys]
+name = "DevToys"
+category = "development"
+packages = ["devtoys"]
+description = "Developer utilities (formatters, converters, encoders)"
+
+[app.cmake]
+name = "CMake"
+category = "development"
+packages = ["cmake"]
+optional = true
+
+# ======================================================================= Cybersecurity
+
+[app.nmap]
+name = "Nmap"
+category = "cyber"
+packages = ["nmap"]
+
+[app.masscan]
+name = "Masscan"
+category = "cyber"
+packages = ["masscan"]
+
+[app.wireshark]
+name = "Wireshark"
+category = "cyber"
+packages = ["wireshark"]
+
+[app.aircrack-ng]
+name = "Aircrack-ng"
+category = "cyber"
+packages = ["aircrack-ng"]
+
+[app.metasploit]
+name = "Metasploit"
+category = "cyber"
+packages = ["metasploit"]
+
+[app.exploitdb]
+name = "Exploit-DB"
+category = "cyber"
+packages = ["exploitdb"]
+
+[app.burpsuite]
+name = "Burp Suite"
+category = "cyber"
+packages = ["burpsuite"]
+
+[app.gobuster]
+name = "Gobuster"
+category = "cyber"
+packages = ["gobuster"]
+
+[app.sqlmap]
+name = "sqlmap"
+category = "cyber"
+packages = ["sqlmap"]
+
+[app.nikto]
+name = "Nikto"
+category = "cyber"
+packages = ["nikto"]
+
+[app.hydra]
+name = "THC Hydra"
+category = "cyber"
+packages = ["hydra"]
+
+[app.john]
+name = "John the Ripper"
+category = "cyber"
+packages = ["john"]
+description = "Password cracker"
+
+[app.hashcat]
+name = "Hashcat"
+category = "cyber"
+packages = ["hashcat"]
+
+[app.ghidra]
+name = "Ghidra"
+category = "cyber"
+packages = ["ghidra"]
+
+[app.radare2]
+name = "radare2"
+category = "cyber"
+packages = ["radare2"]
+
+[app.bettercap]
+name = "Bettercap"
+category = "cyber"
+packages = ["bettercap"]
+
+# ======================================================================= Gaming (the Gaming module, M8b, sets up drivers)
+
+[app.steam]
+name = "Steam"
+category = "gaming"
+packages = ["steam"]
+optional = true
+
+[app.lutris]
+name = "Lutris"
+category = "gaming"
+packages = ["lutris"]
+optional = true
+
+[app.heroic]
+name = "Heroic Games Launcher"
+category = "gaming"
+packages = ["heroic"]
+optional = true
+
+[app.wine]
+name = "Wine"
+category = "gaming"
+packages = ["wine"]
+optional = true
+
+# ======================================================================= Media and Editing
+
+[app.vlc]
+name = "VLC"
+category = "media"
+packages = ["vlc"]
+
+[app.gimp]
+name = "GIMP"
+category = "media"
+packages = ["gimp"]
+
+[app.inkscape]
+name = "Inkscape"
+category = "media"
+packages = ["inkscape"]
+
+[app.blender]
+name = "Blender"
+category = "media"
+packages = ["blender"]
+
+[app.kdenlive]
+name = "Kdenlive"
+category = "media"
+packages = ["kdenlive"]
+
+[app.losslesscut]
+name = "LosslessCut"
+category = "media"
+packages = ["losslesscut"]
+
+[app.obs-studio]
+name = "OBS Studio"
+category = "media"
+packages = ["obs-studio"]
+
+[app.audacity]
+name = "Audacity"
+category = "media"
+packages = ["audacity"]
+
+[app.easyeffects]
+name = "Easy Effects"
+category = "media"
+packages = ["easyeffects"]
+
+[app.shortwave]
+name = "Shortwave"
+category = "media"
+packages = ["shortwave"]
+
+[app.upscayl]
+name = "Upscayl"
+category = "media"
+packages = ["upscayl"]
+
+[app.converseen]
+name = "Converseen"
+category = "media"
+packages = ["converseen"]
+
+# ======================================================================= Networking
+
+[app.localsend]
+name = "LocalSend"
+category = "networking"
+packages = ["localsend"]
+
+[app.wireguard-tools]
+name = "WireGuard tools"
+category = "networking"
+packages = ["wireguard-tools"]
+
+[app.openvpn]
+name = "OpenVPN"
+category = "networking"
+packages = ["openvpn"]
+
+[app.networkmanager-openvpn]
+name = "NetworkManager OpenVPN"
+category = "networking"
+packages = ["networkmanager-openvpn"]
+
+# ======================================================================= Virtualization
+
+[app.virt-manager]
+name = "Virtual Machine Manager"
+category = "virtualization"
+packages = ["virt-manager", "libvirt"]
+description = "Virtual machine manager with the libvirt daemon"
+services = ["libvirtd.service"]
+
+[app.qemu]
+name = "QEMU"
+category = "virtualization"
+packages = ["qemu"]
+
+# ======================================================================= Privacy
+
+[app.protonvpn]
+name = "Proton VPN"
+category = "privacy"
+packages = ["protonvpn"]
+
+[app.riseup-vpn]
+name = "Riseup VPN"
+category = "privacy"
+packages = ["riseup-vpn"]
+
+[app.torbrowser-launcher]
+name = "Tor Browser"
+category = "privacy"
+packages = ["torbrowser-launcher"]
+
+[app.onionshare]
+name = "OnionShare"
+category = "privacy"
+packages = ["onionshare"]
+
+[app.metadata-cleaner]
+name = "Metadata Cleaner"
+category = "privacy"
+packages = ["metadata-cleaner"]
+
+# ======================================================================= System Utilities
+
+[app.btop]
+name = "btop"
+category = "system"
+packages = ["btop"]
+
+[app.fastfetch]
+name = "Fastfetch"
+category = "system"
+packages = ["fastfetch"]
+
+[app.bleachbit]
+name = "BleachBit"
+category = "system"
+packages = ["bleachbit"]
+
+[app.clapgrep]
+name = "Clapgrep"
+category = "system"
+packages = ["clapgrep"]
+
+# ======================================================================= Remote Access
+
+[app.anydesk]
+name = "AnyDesk"
+category = "remote"
+packages = ["anydesk"]
+services = ["anydesk.service"]
+
+[app.rustdesk]
+name = "RustDesk"
+category = "remote"
+packages = ["rustdesk"]
+
+[app.remmina]
+name = "Remmina"
+category = "remote"
+packages = ["remmina"]
+
+[app.freerdp]
+name = "FreeRDP"
+category = "remote"
+packages = ["freerdp"]
+
+# ======================================================================= Personal Applications
+
+[app.telegram-desktop]
+name = "Telegram"
+category = "personal"
+packages = ["telegram-desktop"]
+
+[app.discord]
+name = "Discord"
+category = "personal"
+packages = ["discord"]
+
+[app.spotify]
+name = "Spotify"
+category = "personal"
+packages = ["spotify"]

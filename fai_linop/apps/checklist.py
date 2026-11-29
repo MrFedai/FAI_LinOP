@@ -1,0 +1,287 @@
+"""Interactive application checklist (APP-016, APP-017; brief phase 7; D21 / D34b: rich prompts, no TUI, works over SSH).
+
+Main screen: the D28 presets and the 12 categories with "selected / total". A category screen lists its apps with
+selection, install method on THIS distro (repo / AUR / Flatpak / PPA / COPR / unavailable + reason), installed
+status and description; numbers toggle single apps, ``i <n>`` shows details (packages, sizes and dependencies the
+package manager reports). Nothing forces a whole category; base apps are shown locked (D28).
+When the selection is done, every third-party source it needs (AUR, multilib, PPA, COPR, …) is asked one by one
+(repos.py: never enabled silently). Every status query is read-only (``mutating=False``) and runs once per screen.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field
+from typing import Any
+
+from rich.console import Console
+from rich.markup import escape
+from rich.prompt import Confirm, Prompt
+from rich.table import Table
+
+from fai_linop.apps.catalog import BASE, PRESETS, App, AppCatalog, Selection
+from fai_linop.package import PackageManager
+from fai_linop.package.base import human_size
+from fai_linop.package.mapping import Resolution
+from fai_linop.package.repos import repo_for
+
+NATIVE = ("repo", "ppa", "copr")
+
+
+@dataclass(frozen=True)
+class AppState:
+    method: str  # repo | AUR | Flatpak | Flatpak (fallback) | PPA … | COPR … | unavailable
+    installed: bool = False
+    reason: str = ""
+    repos: tuple[str, ...] = ()  # sources that need the user's approval
+    resolutions: tuple[Resolution, ...] = ()
+
+    @property
+    def available(self) -> bool:
+        return self.method != "unavailable"
+
+    @property
+    def status(self) -> str:
+        if not self.available:
+            return f"unavailable: {self.reason}"
+        return "installed" if self.installed else "not installed"
+
+
+def inventory(catalog: AppCatalog, pm: PackageManager) -> dict[str, AppState]:
+    """Method + installed status of every app on this distro (a few batch queries, all read-only)."""
+    res = {a.id: pm.resolve(a.packages) for a in catalog.apps.values()}
+    natives = sorted({r.name for rs in res.values() for r in rs if r.method in NATIVE + ("aur",)})
+    checkable = sorted({r.name for rs in res.values() for r in rs
+                        if r.method in NATIVE and (not r.repo or pm.repos.enabled(r.repo))})
+    flats = sorted({r.name for rs in res.values() for r in rs if r.method == "flatpak"} |
+                   {r.fallback for rs in res.values() for r in rs if r.fallback})
+    installed = pm.native.installed(natives) if natives else set()
+    offered = pm.native.available(checkable) if checkable else set()
+    flat_installed = pm.flatpak.installed(flats) if flats else set()
+    out: dict[str, AppState] = {}
+    for app_id, rs in res.items():
+        out[app_id] = _state(rs, pm, installed, offered, set(checkable), flat_installed)
+    return out
+
+
+def _state(rs: list[Resolution], pm: PackageManager, installed: Collection[str], offered: Collection[str],
+           checkable: Collection[str], flat_installed: Collection[str]) -> AppState:
+    first = rs[0]
+    repos: set[str] = set()
+    fallback = pm.flatpak_fallback  # D22: Flathub is approved by this setting, no extra question
+    for r in rs:
+        missing = r.method in NATIVE and r.name in checkable and r.name not in offered
+        if r.method in ("unknown", "unavailable") or missing:
+            continue  # reported by the planner (or installed through the D22 fallback)
+        if r.repo == "flathub":
+            if not fallback and not pm.repos.enabled("flathub"):
+                repos.add("flathub")
+        elif r.repo and not pm.repos.enabled(r.repo):
+            repos.add(r.repo)
+    tuple_rs = tuple(rs)
+    if first.method == "unknown":
+        return AppState("unavailable", reason=first.reason, resolutions=tuple_rs)
+    missing = first.method in NATIVE and first.name in checkable and first.name not in offered
+    if first.method == "unavailable" or missing:
+        reason = first.reason or f"{first.name} is not in the {pm.column} repositories"
+        if first.fallback and fallback:
+            return AppState("Flatpak (fallback)", first.fallback in flat_installed, reason, tuple(sorted(repos)),
+                            tuple_rs)
+        return AppState("unavailable", reason=reason, resolutions=tuple_rs)
+    if first.method == "flatpak":
+        return AppState("Flatpak", first.name in flat_installed, repos=tuple(sorted(repos)), resolutions=tuple_rs)
+    label = first.label or "repo"
+    return AppState(label, first.name in installed, repos=tuple(sorted(repos)), resolutions=tuple_rs)
+
+
+def parse_numbers(text: str, count: int) -> list[int] | None:
+    """``"1 3,5-7"`` → [1, 3, 5, 6, 7] (1-based); None when a token is not a number / range inside 1..count."""
+    out: list[int] = []
+    for token in text.replace(",", " ").split():
+        lo, sep, hi = token.partition("-")
+        if not lo.isdigit() or (sep and not hi.isdigit()):
+            return None
+        start, end = int(lo), int(hi) if sep else int(lo)
+        if start < 1 or end > count or start > end:
+            return None
+        out += range(start, end + 1)
+    return list(dict.fromkeys(out))
+
+
+Ask = Callable[[str], str]
+
+
+@dataclass
+class Checklist:
+    """The interactive selection. ``run()`` mutates ``selection``; ``approve()`` returns the approved sources."""
+
+    catalog: AppCatalog
+    selection: Selection
+    pm: PackageManager
+    console: Console
+    stream: Any = None
+    states: dict[str, AppState] = field(default_factory=dict)
+
+    # ---------------------------------------------------------- prompts
+    def ask(self, prompt: str) -> str:
+        return Prompt.ask(prompt, console=self.console, stream=self.stream, default="", show_default=False).strip()
+
+    def say(self, text: str, style: str = "") -> None:
+        self.console.print(escape(text), style=style or None, highlight=False)
+
+    def state(self, app_id: str) -> AppState:
+        if not self.states:
+            self.states = inventory(self.catalog, self.pm)
+        return self.states[app_id]
+
+    # ---------------------------------------------------------- screens
+    def run(self) -> Selection:
+        categories = list(self.catalog.categories)
+        while True:
+            self.main_screen()
+            cmd = self.ask("Category number, p <preset> to toggle a preset, s = show selection, Enter = done")
+            low = cmd.lower()
+            if not low:
+                return self.selection
+            if low == "s":
+                self.selection_screen()
+            elif low.startswith("p"):
+                self.toggle_presets(low[1:].split())
+            elif low.isdigit() and 1 <= int(low) <= len(categories):
+                self.category_screen(categories[int(low) - 1])
+            else:
+                self.say(f"Unknown choice '{cmd}'", "yellow")
+
+    def main_screen(self) -> None:
+        cat, sel = self.catalog, self.selection
+        marks = {"all": "[x]", "some": "[~]", "none": "[ ]"}
+        presets = [f"{BASE} (always)"] + [
+            f"{marks[sel.preset_state(cat, g)]} {g} ({len(cat.preset(g))})" for g in PRESETS if g != BASE]
+        self.console.print()
+        self.say(f"Applications ({self.pm.column} mapping): {len(sel.apps)} selected", "bold")
+        self.say("Presets (D28): " + " · ".join(presets))
+        for number, (key, title) in enumerate(cat.categories.items(), start=1):
+            apps = cat.in_category(key)
+            picked = sum(1 for a in apps if sel.is_selected(a.id))
+            self.say(f"{number:>3}. {title:<24} {picked}/{len(apps)}")
+
+    def toggle_presets(self, names: list[str]) -> None:
+        if not names:
+            self.say("Name a preset: " + ", ".join(g for g in PRESETS if g != BASE), "yellow")
+        for name in names:
+            if name == BASE:
+                self.say("base is always installed (D28)", "yellow")
+            elif name not in PRESETS:
+                self.say(f"Unknown preset '{name}' (presets: {', '.join(PRESETS)})", "yellow")
+            else:
+                on = self.selection.preset_state(self.catalog, name) != "all"
+                self.selection.set_preset(self.catalog, name, on)
+                self.say(f"preset {name}: {'selected' if on else 'deselected'} (every app stays changeable)")
+
+    def category_screen(self, key: str) -> None:
+        apps = self.catalog.in_category(key)
+        title = self.catalog.categories[key]
+        while True:
+            self.render_category(title, apps)
+            cmd = self.ask("Numbers to select / deselect (1 3 5-7), a = all available, n = none, i <n> = details, "
+                           "Enter = back")
+            low = cmd.lower()
+            if not low:
+                return
+            if low == "a":
+                for app in apps:
+                    if self.state(app.id).available:
+                        self.selection.select(app, True)
+            elif low == "n":
+                for app in apps:
+                    self.selection.select(app, False)
+            elif low.startswith("i"):
+                numbers = parse_numbers(low[1:], len(apps))
+                if not numbers:
+                    self.say("Usage: i <number>", "yellow")
+                for n in numbers or []:
+                    self.details(apps[n - 1])
+            else:
+                numbers = parse_numbers(low, len(apps))
+                if numbers is None:
+                    self.say(f"Unknown choice '{cmd}'", "yellow")
+                    continue
+                for n in numbers:
+                    app = apps[n - 1]
+                    if not self.state(app.id).available and not self.selection.is_selected(app.id):
+                        self.say(f"{app.name}: {self.state(app.id).status} (selected anyway; the plan reports it, "
+                                 "nothing unavailable is installed)", "yellow")
+                    self.say(self.selection.toggle(app))
+
+    def render_category(self, title: str, apps: list[App]) -> None:
+        table = Table(title=title, show_lines=False)
+        for column in ("#", "Sel", "App", "Method", "Status", "Description"):
+            table.add_column(column)
+        for number, app in enumerate(apps, start=1):
+            st = self.state(app.id)
+            mark = "[*]" if app.locked else "[x]" if self.selection.is_selected(app.id) else "[ ]"
+            method = st.method + (f" (needs {', '.join(st.repos)})" if st.repos else "")
+            table.add_row(str(number), escape(mark), escape(app.name), escape(method), escape(st.status),
+                          escape(app.description + (" (optional)" if app.optional else "")))
+        self.console.print(table)
+
+    def details(self, app: App) -> None:
+        """Description, every package with its method here, sizes and dependencies when the provider reports them."""
+        st = self.state(app.id)
+        self.say(f"{app.name} — {app.description}", "bold")
+        self.say(f"  category: {self.catalog.categories[app.category]}; presets: {', '.join(app.groups) or 'none'}; "
+                 f"status: {st.status}")
+        for r in st.resolutions:
+            where = r.label or ("unavailable" if r.method == "unavailable" else "repo")
+            line = f"  package {r.id}: {where} {r.name}".rstrip()
+            if r.method == "unavailable":
+                line += f" ({r.reason})" + (f"; Flathub fallback {r.fallback}" if r.fallback else "")
+            if r.note:
+                line += f" — {r.note}"
+            self.say(line)
+            info = None
+            if r.method in NATIVE:
+                info = self.pm.native.info(r.name)
+            elif r.method == "flatpak":
+                info = self.pm.flatpak.info(r.name)
+            if info is not None:
+                self.say(f"    {info.version or '?'}: {human_size(info.download_size)} download, "
+                         f"{human_size(info.installed_size)} installed")
+                if info.depends:
+                    self.say(f"    depends on: {' '.join(info.depends)}")
+        for unit in app.services:
+            self.say(f"  service after a native install: {unit}")
+        for repo in st.repos:
+            self.say(f"  needs {repo_for(repo).title} — asked before anything is enabled")
+
+    def selection_screen(self) -> None:
+        for key, title in self.catalog.categories.items():
+            picked = [a for a in self.catalog.in_category(key) if self.selection.is_selected(a.id)]
+            if picked:
+                self.say(f"{title}: " + ", ".join(f"{a.name} [{self.state(a.id).method}]" for a in picked))
+        if self.selection.loose:
+            self.say("Other packages (profile packages.extra): " + ", ".join(self.selection.loose))
+        self.say(f"Queue: {len(self.selection.queue(self.catalog))} package(s), duplicates removed")
+
+    # ---------------------------------------------------------- approvals
+    def approve(self, previous: Collection[str]) -> list[str]:
+        """Ask once per third-party source the selection needs; returns the approved set (sorted)."""
+        need: dict[str, list[str]] = {}
+        for app in self.catalog.apps.values():
+            if self.selection.is_selected(app.id):
+                for repo in self.state(app.id).repos:
+                    need.setdefault(repo, []).append(app.name)
+        approved = {r for r in previous if r not in need}
+        for repo, names in sorted(need.items()):
+            info = repo_for(repo)
+            if repo.startswith("debian-"):  # repos.py never edits apt sources: nothing to approve
+                self.say(f"{info.title} is needed for {', '.join(names)}: enable it in your apt sources yourself; "
+                         "until then they are reported and skipped", "yellow")
+                continue
+            note = f" ({info.note})" if info.note else ""
+            question = f"{info.title}{note} is needed for: {', '.join(names)}. Allow it?"
+            if Confirm.ask(escape(question), default=repo in previous, console=self.console, stream=self.stream):
+                approved.add(repo)
+            else:
+                self.say(f"{repo} not allowed: {', '.join(names)} will be reported and skipped", "yellow")
+        return sorted(approved)

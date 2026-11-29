@@ -592,6 +592,14 @@ debian = "qemu-system-x86"
 ubuntu = "qemu-system-x86"
 fedora = "qemu-kvm"
 
+# M7: part of the virt-manager app (data/apps.toml) for libvirtd.service (APP-015); not a D28 group member
+[pkg.libvirt]
+description = "libvirt virtualization daemon (libvirtd.service)"
+arch = "libvirt"
+debian = "libvirt-daemon-system"
+ubuntu = "libvirt-daemon-system"
+fedora = "libvirt"
+
 [pkg.devtoys]
 groups = ["power"]
 description = "Developer utilities"
@@ -668,6 +676,13 @@ arch = "zram-generator"
 debian = "systemd-zram-generator"
 ubuntu = "systemd-zram-generator"
 fedora = "zram-generator"
+
+[pkg.cmake]
+description = "CMake build system (the v2.5 pacs.txt example, APP-014)"
+arch = "cmake"
+debian = "cmake"
+ubuntu = "cmake"
+fedora = "cmake"
 
 [pkg.bc]
 groups = ["tooling"]

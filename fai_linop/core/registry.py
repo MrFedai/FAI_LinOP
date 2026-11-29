@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any, Protocol
 
+from fai_linop.apps.install import AppsModule
 from fai_linop.core.module import Facts, Module
 from fai_linop.desktop.generic import GenericDesktopModule
 from fai_linop.desktop.gnome import GnomeModule
@@ -97,6 +98,7 @@ MODULES: tuple[type[Module], ...] = (
     KdeModule,  # M6b desktop.kde
     XfceModule,  # M6b desktop.xfce
     GenericDesktopModule,  # M6b desktop.generic
+    AppsModule,  # M7 apps.install
 )
 
 
