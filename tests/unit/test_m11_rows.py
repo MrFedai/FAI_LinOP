@@ -33,7 +33,9 @@ def test_m11_rows_are_implemented_and_say_what_is_pending(rows):
         assert row["status"] in ("Implemented", "Tested"), f"{row['id']} is {row['status']}"
         assert "M11" in row["notes"], row["id"]
     container = next(r for r in m11 if r["id"] == "SYS-048")
-    assert "pending" in container["notes"] and "NOT TESTED" in container["notes"]  # rule 3: no claimed CI result
+    # rule 3: the CI result is cited by run id, and what a container cannot show stays NOT TESTED
+    assert "run 46255446750" in container["notes"] and "NOT TESTED" in container["notes"]
+    assert "pending" not in container["notes"]
 
 
 def test_every_arcon_and_v3_feature_is_still_referenced(rows):

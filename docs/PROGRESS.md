@@ -1672,3 +1672,76 @@ TESTING.md NATIVE checklist.
 ### Questions for the owner
 
 - None.
+
+## M12 — Stable release docs (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no bump, no tag — D33; the orchestrator bumps at release closing) |
+| Phase completed | M12 = brief phase 12 "Stable release" (task #37, branch `task/37-m12-stable-release-docs-v4-0-0`); documentation only |
+| Features implemented | SYS-050 (migration guide), SYS-051 (release documentation) Planned → Implemented; SYS-047 (README screenshots) Planned → Deferred with reason + replacement |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `lint`, devops `unit` on the docs-reading tests (see Evidence) |
+| Test results | see Evidence |
+| CI run | 46255446750 (commit 0f2dd73) as in M11; run 46262262007 (commit 22d86ae): see the M11 addendum below |
+| Features carried forward | none |
+| Known issues | none new; NATIVE items stay NOT TESTED (D20) |
+| Next milestone | release closing by the orchestrator / owner: version bump, tag (D33) |
+
+### What was done
+
+- **README.md** rewritten: what it is, Linux only (D31, targets D34j), install via `setup.sh` (D1, D5), the real commands
+  copied from `fai_linop/cli.py` (`menu`, `plan`, `apply`, `check`, `dotfiles deploy|diff|capture`, `runs`, `rollback`,
+  `resume`, `reset`, global flags), links. The "rebuild in progress" text is gone.
+- **CHANGELOG.md** (new, Keep a Changelog): `## [4.0.0] - unreleased`, M0–M11 by area, predecessors ArCoN v2.5 and v3.1.0.
+- **docs/RELEASE_NOTES.md**, **docs/INSTALL.md** (paths from `core/state.py`: `~/.config/linop/profile.toml`,
+  `~/.local/state/linop/{runs/<id>/journal.jsonl, runs/<id>/backup, logs/<id>.jsonl, linop.lock}`), **docs/TROUBLESHOOTING.md**
+  (messages grepped from `fai_linop/`), **docs/MIGRATION.md** (command and profile-key mapping v2.5 / v3.1.0 → 4.0, removed /
+  deferred rows), **docs/FINAL_AUDIT.md** (18 rows, placeholder scan, registry counts).
+- **docs/ARCHITECTURE.md**: every named path checked with `ls`; drift fixed (`ui/checklist.py` lives in `apps/`, new files
+  listed, error classes, dry-run writes the log file, package mapping now filled, scripts / CI / tests tree).
+- **Registry:** SYS-050, SYS-051 Implemented; SYS-047 Deferred (the ten `configs/scrn/` images show the ArCoN v2.5 wizard, not 4.0 —
+  rule 7); SYS-048 note now cites run 46255446750 instead of "pending". `docs/FEATURE_REGISTRY.md` matched by hand.
+- **Test:** `tests/unit/test_m11_rows.py` — SYS-048 must cite `run 46255446750` and keep NOT TESTED, no "pending".
+
+### Files
+
+New: `CHANGELOG.md`, `docs/{RELEASE_NOTES,INSTALL,TROUBLESHOOTING,MIGRATION,FINAL_AUDIT}.md`.
+Modified: `README.md`, `docs/ARCHITECTURE.md`, `docs/PROGRESS.md`, `docs/FEATURE_REGISTRY.md`, `fai_linop/data/features.toml`
+(SYS-047, SYS-048, SYS-050, SYS-051), `tests/unit/test_m11_rows.py`. Untouched: product code, version numbers, `uv.lock`,
+`configs/`, `legacy/`, `CLAUDE.md`, `docs/COMPATIBILITY_MATRIX.md`.
+
+### Evidence
+
+- `grep -rn "TODO\|NotImplementedError\|FIXME" fai_linop/ main.py setup.sh` → 0 hits.
+- Registry counts from `features.toml`: 224 rows; Tested 204, Implemented 6, Partially Supported 5, Removed 7, Deferred 2, Planned 0.
+- devops `lint` 20261129-153323-1b4c-lint → exit 0; `unit` 20261129-153324-4dd0-unit (test_m11_rows, test_m11_coverage,
+  test_module_registry, test_features) → 49 passed (incl. registry Markdown in sync).
+
+### What is NOT tested
+
+- Everything in FINAL_AUDIT section D: GPU / NVIDIA, monitors, desktops, gaming, security services, snapshot tools, resume after
+  a real interruption, derivatives, VM. The docs were reviewed against the code, not run on a machine.
+- The message table in TROUBLESHOOTING was taken from source strings, not triggered one by one.
+
+### Risks
+
+- `docs/FEATURE_REGISTRY.md` was matched by hand (generator not runnable in this session): the orchestrator must run
+  `python3 -m fai_linop.core.features` at the gate; `test_features.py` compares the two.
+- COMPATIBILITY_MATRIX still says the catalog fix is "NOT yet re-verified": it is updated only from a CI log (rule 3).
+
+### Deviations from the rules
+
+- Registry Markdown matched by hand (see Risks). Otherwise none.
+
+### Registry comparison
+
+224 rows, none dropped; M12: SYS-050, SYS-051 Planned → Implemented, SYS-047 Planned → Deferred. No open (Planned) rows remain.
+
+### M11 addendum (CI run 46262262007, commit 22d86ae)
+
+Result not known to this session; the orchestrator records it here and updates `docs/COMPATIBILITY_MATRIX.md` from the run log.
+
+### Questions for the owner
+
+- SYS-047: take new README screenshots after the native run, or drop the row? (Default: Deferred.)

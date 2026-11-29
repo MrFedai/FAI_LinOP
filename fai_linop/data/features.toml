@@ -975,7 +975,7 @@ notes = "M3: PackageProvider interface — refresh, install, remove, is_availabl
 [[feature]]
 id = "SYS-047"
 name = "README screenshots"
-status = "Planned"
+status = "Deferred"
 milestone = "M12"
 arcon = "configs/scrn/scrn1-10.png"
 original_file = "configs/scrn/scrn1.png … scrn10.png"
@@ -991,6 +991,8 @@ reversible = "n/a"
 module = "README.md"
 tests = "manual review at release"
 notes = "Files: scrn1.png scrn2.png scrn3.png scrn4.png scrn5.png scrn6.png scrn7.png scrn8.png scrn9.png scrn10.png"
+reason = "the ten images show the ArCoN v2.5 wizard, not FAI_LinOP 4.0; embedding them in the 4.0 README would be misleading (rule 7)"
+replacement = "new screenshots taken after the owner's native run (docs/TESTING.md); the old files stay in configs/scrn/ untouched"
 
 [[feature]]
 id = "SYS-048"
@@ -1010,7 +1012,7 @@ migration = "new"
 reversible = "n/a"
 module = ".github/workflows + tests/integration/"
 tests = "integration in distro containers (M11)"
-notes = "M11: ci.yml job `containers` (archlinux:latest, debian:13, ubuntu:24.04, ubuntu:26.04 allowed to fail with a reason, fedora:latest) runs tests/integration/container_check.py as the normal user `arcontest` with sudo: setup.sh bootstrap, `linop check -v`, `linop plan` (profiles/mrfedai.toml + container profile), a REAL `linop apply` of tests/integration/container.toml (apps.install base, terminal.terminator, terminal.zsh, fonts.manager), a second apply that must change nothing, `linop rollback` of the first run (files + login shell back, packages stay — D6), `linop --dry-run reset`, scripts/verify_catalog.py. The helper refuses to run without LINOP_REAL_RUN=1, outside a container or as root. UNIT TESTED (M11): tests/unit/test_m11_container.py (profile valid, planned actions container-safe per family, second plan empty, helper guards). INTEGRATION result pending the first CI run. GPU, monitors, desktop sessions, gaming, security services NOT TESTED by containers (rule 3). v3.1.0 CI evidence (run 46101718666) covered the old code only"
+notes = "M11: ci.yml job `containers` (archlinux:latest, debian:13, ubuntu:24.04, ubuntu:26.04 allowed to fail with a reason, fedora:latest) runs tests/integration/container_check.py as the normal user `arcontest` with sudo: setup.sh bootstrap, `linop check -v`, `linop plan` (profiles/mrfedai.toml + container profile), a REAL `linop apply` of tests/integration/container.toml (apps.install base, terminal.terminator, terminal.zsh, fonts.manager), a second apply that must change nothing, `linop rollback` of the first run (files + login shell back, packages stay — D6), `linop --dry-run reset`, scripts/verify_catalog.py. The helper refuses to run without LINOP_REAL_RUN=1, outside a container or as root. UNIT TESTED (M11): tests/unit/test_m11_container.py (profile valid, planned actions container-safe per family, second plan empty, helper guards). INTEGRATION TESTED (container): GitHub Actions run 46255446750 (commit 0f2dd73) - every stage passed on all five images; verify_catalog passed on Arch and failed on Debian 13, Ubuntu and Fedora (names fixed afterwards, re-verification in docs/PROGRESS.md). GPU, monitors, desktop sessions, gaming, security services NOT TESTED by containers (rule 3). v3.1.0 CI evidence (run 46101718666) covered the old code only"
 
 [[feature]]
 id = "SYS-049"
@@ -1035,7 +1037,7 @@ notes = "M11: every cell carries a rule-3 label (no empty cell; tests/unit/test_
 [[feature]]
 id = "SYS-050"
 name = "Migration guide (ArCoN v2.5 / FAI_LinOP v3 -> v4)"
-status = "Planned"
+status = "Implemented"
 milestone = "M12"
 arcon = "new"
 original_file = "CLAUDE.md D7"
@@ -1055,7 +1057,7 @@ notes = "Built from docs/MIGRATION_MATRIX.md"
 [[feature]]
 id = "SYS-051"
 name = "Release documentation"
-status = "Planned"
+status = "Implemented"
 milestone = "M12"
 arcon = "new"
 original_file = "docs/SPEC.md §6 phase 12; CLAUDE.md M12"

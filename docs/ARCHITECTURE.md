@@ -1,6 +1,7 @@
 # FAI_LinOP v4.0.0 — Architecture
 
-Status: M0 design (no code yet). Fixes the "Target tree" of `CLAUDE.md` and the contracts every milestone builds on.
+Status: final for 4.0.0 (M12) — every path below was checked against the repository (`ls`); what differs from the M0 design is
+corrected here. Contracts every module builds on.
 Decisions referenced: D1, D4–D13, D15, D18–D36. Registry ids in brackets (`fai_linop/data/features.toml`).
 
 ## 1. Principles
@@ -24,14 +25,17 @@ FAI_LinOP/
 ├── configs/                   owner dotfiles in native formats (D8) — byte-identical, never converted
 ├── legacy/v2.5/               ArCoN v2.5 copy (reference, never executed)
 ├── profiles/mrfedai.toml      owner profile (D26)
+├── scripts/verify_catalog.py  checks the package mapping against the real repositories (run in the CI containers)
+├── .github/workflows/ci.yml   lint, unit (Python 3.11–3.13), containers (Arch, Debian 13, Ubuntu 24.04 / 26.04, Fedora)
 ├── tests/
 │   ├── unit/                  FakeRunner + tmp_path only; never touch the real system
 │   ├── golden/                D18 golden files (byte comparison)
-│   └── integration/           container runs (M11)
+│   ├── fixtures/ · data/      detection fixtures · pinned registry ids
+│   └── integration/           container.toml + container_check.py (M11; refuses to run outside a container)
 ├── docs/
 └── fai_linop/
-    ├── cli.py                 argparse: menu (default), apply, plan, check, dotfiles {deploy,capture,diff}, rollback, resume, reset
-    ├── ui/                    menu.py · checklist.py · report.py · progress.py   (rich; works over SSH; no TUI — D21, D34b)
+    ├── cli.py                 argparse: menu (default), plan, apply, check, dotfiles {deploy,diff,capture}, runs, rollback, resume, reset
+    ├── ui/                    menu.py · report.py · progress.py   (rich; works over SSH; no TUI — D21, D34b); the checklist lives in apps/checklist.py
     ├── core/
     │   ├── runner.py          CommandRunner, RealRunner, FakeRunner, Result
     │   ├── module.py          Module base class, Plan, Action, ModuleResult
@@ -45,25 +49,26 @@ FAI_LinOP/
     │   ├── preflight.py       disk, network, sudo, speed, live system, root refusal
     │   ├── log.py             log file + console verbosity (D30: short by default, -v for tables)
     │   └── errors.py          exception hierarchy + exit codes
-    ├── detect/                distro.py · session.py · hardware.py · gpu.py · monitor.py (EDID) · virt.py
+    ├── detect/                distro.py · session.py · hardware.py · gpu.py · monitor.py (EDID) · virt.py · system.py (all facts together)
     ├── package/               base.py · pacman.py · aur.py · apt.py · dnf.py · flatpak.py · mapping.py · repos.py
     ├── require/               resolver.py (D35)
     ├── dotfiles/              deploy.py · capture.py · diff.py · substitute.py (D18 rules)
     ├── fonts/                 manager.py · fallback.py (D34e)
     ├── terminal/              terminator.py · kitty.py · alacritty.py · zsh.py · fish.py · bash.py · starship.py
-    ├── desktop/               base.py · gnome.py · hyprland.py · kde.py · xfce.py · generic.py · shortcuts.py · theme.py
-    ├── display/               select.py (D13) · mutter.py · hyprland.py · kscreen.py · xrandr.py
-    ├── apps/                  catalog.py · install.py · services.py
-    ├── security/              tools.py · scan.py · firewall.py · hardening.py · ssh.py · hardened.py · blackarch.py
-    ├── gaming/                gaming.py · drivers.py
-    ├── optimize/              steps.py · cleanup.py
-    ├── debloat/               review.py · gnome.py · protected.py
-    ├── recovery/              snapshot.py · rollback.py · resume.py · reset.py (D19)
-    └── data/                  features.toml · packages.toml · apps.toml · requirements.toml · fonts.toml ·
+    ├── desktop/               base.py · gnome.py · hyprland.py · kde.py · xfce.py · generic.py · shortcuts.py · theme.py · wallpaper.py
+    ├── display/               select.py (D13) · monitors.py (module) · mutter.py · hyprland.py · kscreen.py · xrandr.py
+    ├── apps/                  catalog.py · checklist.py · install.py · services.py
+    ├── security/              base.py · tools.py · scan.py · firewall.py (+ ufw.py, firewalld.py) · hardening.py · ssh.py · hardened.py ·
+    │                          blackarch.py · dashboard.py
+    ├── gaming/                base.py · gaming.py · drivers.py · modeset.py · report.py · arch.py · apt.py · fedora.py
+    ├── optimize/              base.py · catalog.py · steps.py · cleanup.py · reports.py
+    ├── debloat/               base.py · review.py · gnome.py · protected.py
+    ├── recovery/              snapshot.py · rollback.py · resume.py · reset.py (D19) · runs.py · commands.py
+    └── data/                  features.toml · packages.toml · apps.toml · requirements.toml · fonts.toml · shortcuts.toml ·
                                optimizations.toml · profile.template.toml          (all TOML — D9, D34a)
 ```
 
-A file is added only when its milestone needs it; the tree is the target, not a scaffold of empty modules (no placeholders).
+Every file listed exists; no placeholders. `requirements.txt` and `install.sh` of the brief are replaced by `uv.lock` and `setup.sh` (D34c).
 
 ### Dependency direction
 
@@ -150,7 +155,8 @@ unless the profile enables them (D23, D26).
 
 ### 4.3 Dry run — `linop plan`, `python3 main.py --dry-run` [SYS-018]
 
-Same as batch up to the summary; `RealRunner` in dry-run mode; **no file is written** (profile, journal, state, backups included).
+Same as batch up to the summary; `RealRunner` in dry-run mode; **no system file is written**: profile, journal, state and backups
+are not (only the log file of the run is, D14 remnant).
 
 ### 4.4 Check — `python3 main.py --check` [SYS-019]
 
@@ -216,8 +222,8 @@ No dotfile is changed; no new D18 substitution. The file is journaled and remova
 - `package/base.py`: `PackageProvider` — `refresh`, `install(names)`, `remove(names)`, `is_installed`, `exists`, `info` (sizes),
   `search`, `upgrade`, `clean_cache(keep)`, `orphans()`, `impact(names)`.
 - Providers: `pacman`, `aur` (yay, optional paru; PKGBUILD review), `apt` (Debian + Ubuntu, one provider, D4), `dnf`, `flatpak`.
-- `data/packages.toml`: logical id → per distro `{source = "official"|"aur"|"flatpak"|"unavailable", name = …}`. M0 records
-  "mapping: M3" only; M3 fills and verifies it per distro (v3.0 catalog reusable after re-verification, D17).
+- `data/packages.toml`: logical id → per distro a method (`repo`, `aur`, `flatpak`, `ppa`, `copr`, `unavailable` with a reason).
+  Names are checked against real repositories by `scripts/verify_catalog.py` in the CI containers.
 - `package/repos.py`: third-party repositories (AUR, PPA, COPR, BlackArch, Flathub, multilib) are separate Actions with explicit
   intent and a backup of the file they change (rule 4).
 
@@ -236,7 +242,8 @@ No dotfile is changed; no new D18 substitution. The file is journaled and remova
 
 `profiles/<name>.toml`, read with `tomllib`, rewritten with `tomlkit` (comments and order kept). Sections: `[modules]` (on/off),
 `[packages]` (groups, extra, custom_file), `[terminal]`, `[shell]`, `[fonts]`, `[desktop]`, `[display]` (monitors, tie_break),
-`[shortcuts]`, `[wallpaper]` (default none → solid black, `repo`), `[security]`, `[gaming]`, `[cleanup]`. No hardware assumptions:
+`[shortcuts]`, `[wallpaper]` (default none → solid black, `repo`), `[security]`, `[gaming]`, `[cleanup]`, plus `[profile]`, `[apps]`,
+`[theme]`. Module ids in `[modules]` are of the form `"terminal.zsh"`. No hardware assumptions:
 monitors are referenced by identity, not connector. `data/profile.template.toml` documents every key.
 
 ## 12. Paths and names (D29)
@@ -253,8 +260,8 @@ monitors are referenced by identity, not connector. `data/profile.template.toml`
 
 ## 13. Errors, exit codes, output
 
-Exceptions derive from `LinopError` (`errors.py`): `UnsupportedSystem`, `PreflightFailed`, `PlanError`, `ApplyError`,
-`UserAbort`. Exit codes: 0 ok · 1 failure · 2 usage · 3 partial (some actions failed) · 4 unsupported system · 130 aborted.
+Exceptions derive from `LinopError` (`errors.py`): `UnsupportedSystem`, `PreflightFailed` (→ `RootRefused`), `PlanError`,
+`ApplyError` (→ `CommandFailed`), `BackupError`, `ProfileError`, `UserAbort`; `AlreadyRunning` (run lock) lives in `state.py`. Exit codes: 0 ok · 1 failure · 2 usage · 3 partial (some actions failed) · 4 unsupported system · 130 aborted.
 A planning error is a failure (exit ≠ 0). Console output is short by default (one line per action); `-v` adds package names and
 tables; everything is also written to the log file (D30).
 
