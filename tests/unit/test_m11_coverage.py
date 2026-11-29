@@ -106,7 +106,7 @@ COVERAGE: dict[str, tuple[str, ...]] = {
         "test_apps_module.py::test_queue_deduplicates_presets_single_apps_and_the_custom_list",
         "test_apps_module.py::test_checklist_category_single_toggle_preset_and_approval",
         "test_apps_module.py::test_batch_flow_takes_the_selection_from_the_profile_without_asking",
-        "test_apps_module.py::test_fedora_plan_reports_unavailable_never_guesses",
+        "test_apps_module.py::test_fedora_plan_leaves_out_unpackaged_apps_never_guesses",
     ),
 }
 

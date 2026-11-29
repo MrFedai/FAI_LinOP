@@ -3355,7 +3355,7 @@ migration = "replace (v2.5: all-or-nothing groups; brief §6 phase 7 categories)
 reversible = "n/a"
 module = "apps/catalog.py + apps/checklist.py + data/apps.toml"
 tests = "unit (FakeRunner, tmp_path)"
-notes = "data/apps.toml: the brief's 12 categories, id = the first logical package id of data/packages.toml (one source of per-distro names and methods); validation: every app resolves on arch / debian / ubuntu / fedora or is unavailable there with a reason, every package of a D28 group belongs to exactly one app. apps/checklist.py (rich prompts, no TUI, works over SSH; the checklist lives in apps/ next to its data, ui/menu.py only calls it): presets, category screen with selection / method on this distro / installed / description, single toggle, a / n, i <n> details (packages, sizes, dependencies), selection view; base apps locked (D28). Answers saved as packages.groups (fully selected presets) + packages.extra (single apps); each third-party source asked once, saved in [apps.install] approved_repos. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py."
+notes = "data/apps.toml: the brief's 12 categories, id = the first logical package id of data/packages.toml (one source of per-distro names and methods); validation: every app resolves on arch / debian / ubuntu / fedora or is unavailable there with a reason, every package of a D28 group belongs to exactly one app. apps/checklist.py (D37: ↑/↓ + Space on a terminal, numbered rich prompts otherwise, works over SSH; the checklist lives in apps/ next to its data, ui/menu.py only calls it): presets, category screen with selection / method on this distro / installed / description (apps this distro does not package are not listed nor installed, log file only; a missing mapping stays reported), single toggle, a / n, i <n> details (packages, sizes, dependencies), selection view; base apps locked (D28). Answers saved as packages.groups (fully selected presets) + packages.extra (single apps); each third-party source asked once, saved in [apps.install] approved_repos. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py."
 
 [[feature]]
 id = "APP-017"
@@ -3376,7 +3376,7 @@ migration = "keep (v3.1.0 3.2)"
 reversible = "n/a"
 module = "apps/install.py"
 tests = "unit (FakeRunner, tmp_path)"
-notes = "Plan summary of apps.install (shown by the flow's report, one confirmation, D30): apps selected, queue size, already-installed packages (skipped, counted), total download / installed size when the providers report it (otherwise said so) with per-package sizes and, with -v, each native package's dependencies (dependency review). UNIT TESTED (M7): tests/unit/test_apps_module.py."
+notes = "Plan summary of apps.install (shown by the flow's report; no second confirmation for package installs, D37): apps selected, queue size, already-installed packages (skipped, counted), total download / installed size when the providers report it (otherwise said so) with per-package sizes and, with -v, each native package's dependencies (dependency review). UNIT TESTED (M7): tests/unit/test_apps_module.py."
 
 [[feature]]
 id = "APP-018"

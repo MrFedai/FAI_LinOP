@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from fai_linop.apps.catalog import AppCatalog, Selection, dedupe, read_custom_list
-from fai_linop.apps.checklist import Checklist
+from fai_linop.apps.checklist import Checklist, inventory
 from fai_linop.apps.services import ServiceAction, is_enabled, plan_services, rollback_services, run_service
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
 from fai_linop.core.profile import Profile
@@ -134,7 +134,14 @@ class AppsModule(Module):
         skipped = self._skip_cyber(ctx, pm, sel, catalog)
         custom = read_custom_list(ctx.profile.setting("packages", "custom_file"), catalog.packages,
                                   base_dir=ctx.profile.path.parent)
-        queue = sorted(set(sel.queue(catalog)) | set(custom.ids))  # APP-018: duplicates removed, sorted
+        # apps this distro does not package are not offered (owner 2026-11-29): left out of the queue, log file only
+        states = inventory(catalog, pm)
+        absent = sorted(a for a in sel.apps if a in states and states[a].not_packaged)
+        keep = {p for a in sel.apps if a not in absent for p in catalog.apps[a].packages} if absent else set()
+        dropped = {p for a in absent for p in catalog.apps[a].packages} - keep
+        if absent:
+            ctx.log.record("info", f"not packaged on {pm.column}, not installed: {', '.join(absent)}", apps=absent)
+        queue = sorted((set(sel.queue(catalog)) - dropped) | set(custom.ids))  # APP-018: duplicates removed
         pkg = pm.plan_install(queue, custom=custom.names, approved=approved_repos(ctx.profile), module_id=self.id)
         plan = Plan(self.id, list(pkg.actions))
         providers = providers_of(pm)
@@ -149,7 +156,7 @@ class AppsModule(Module):
 
         groups, singles = sel.to_profile(catalog)
         plan.notes.append(
-            f"{len(sel.apps)} app(s) selected (presets: {', '.join(groups)}; {len(singles)} single), "
+            f"{len(sel.apps) - len(absent)} app(s) selected (presets: {', '.join(groups)}; {len(singles)} single), "
             f"{len(queue) + len(custom.names)} package(s) in the queue, "
             f"{len(installed) + len(installed_flat)} already installed (skipped)")
         if skipped:

@@ -70,4 +70,13 @@ def test_apps_not_installable_here_are_not_listed_but_named(make_ctx, tmp_path):
     key = next(k for k in catalog.categories if any(a.id == "gobuster" for a in catalog.in_category(k)))
     assert "gobuster" not in [a.id for a in cl.shown(key)]
     assert "nmap" in [a.id for a in cl.shown(key)]
-    assert "Not available on fedora, not listed:" in cl.hidden_note(key) and "Gobuster" in cl.hidden_note(key)
+
+
+def test_apps_plan_leaves_out_what_the_distro_does_not_package(make_ctx, tmp_path):
+    from test_apps_module import action, install_names, notes, plan_of, profile, setup
+
+    module, ctx, _ = setup(make_ctx, tmp_path, family="fedora", text=profile(["base", "cyber"]))
+    plan = plan_of(module, ctx)
+    names = install_names(action(plan, "dnf.install"), ctx.facts["package_manager"].native)
+    assert "nmap" in names and "gobuster" not in names and "metasploit" not in names
+    assert "gobuster" not in notes(plan) and "metasploit" not in notes(plan)  # not shown at all

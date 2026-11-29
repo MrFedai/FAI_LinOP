@@ -44,6 +44,12 @@ class AppState:
         return self.method != "unavailable"
 
     @property
+    def not_packaged(self) -> bool:
+        """Known not to exist on this distro (mapping says unavailable): not offered at all (owner 2026-11-29).
+        A missing mapping (``unknown``) is a catalog gap and stays visible / reported."""
+        return not self.available and not any(r.method == "unknown" for r in self.resolutions)
+
+    @property
     def status(self) -> str:
         if not self.available:
             return f"unavailable: {self.reason}"
@@ -138,15 +144,9 @@ class Checklist:
         return self.states[app_id]
 
     def shown(self, key: str) -> list[App]:
-        """A category's apps that can be installed here; the others are one note line (owner 2026-11-29)."""
-        return [a for a in self.catalog.in_category(key) if a.locked or self.state(a.id).available]
-
-    def hidden_note(self, key: str) -> str:
-        gone = [a for a in self.catalog.in_category(key) if not a.locked and not self.state(a.id).available]
-        if not gone:
-            return ""
-        return (f"Not available on {self.pm.column}, not listed: "
-                + "; ".join(f"{a.name} ({self.state(a.id).reason})" for a in gone))
+        """A category's apps without the ones this distro does not package (owner 2026-11-29: an app that cannot
+        be installed here is not offered; the log file records them)."""
+        return [a for a in self.catalog.in_category(key) if a.locked or not self.state(a.id).not_packaged]
 
     # ---------------------------------------------------------- screens
     def run(self) -> Selection:
@@ -225,16 +225,14 @@ class Checklist:
         """Category screen with ↑/↓: Space toggles, a all available, n none, i details, Enter / Esc back."""
         apps = self.shown(key)
         title = self.catalog.categories[key]
-        note = self.hidden_note(key)
         if not apps:
-            self.say(note or f"{title}: nothing to choose", "yellow")
+            self.say(f"{title}: nothing to install on {self.pm.column}", "yellow")
             return
 
         def render(pos: int) -> Any:
             table = self.category_table(title, apps, cursor=pos)
-            extra = [Text(note, style="dim")] if note else []
-            return Group(table, *extra, Text("↑/↓ move · Space select · a all · n none · i details · Enter back",
-                                             style=keys.HELP_STYLE))
+            return Group(table, Text("↑/↓ move · Space select · a all · n none · i details · Enter back",
+                                     style=keys.HELP_STYLE))
 
         def handle(k: str, pos: int) -> Any:
             app = apps[pos]
@@ -291,11 +289,8 @@ class Checklist:
     def category_screen(self, key: str) -> None:
         apps = self.shown(key)
         title = self.catalog.categories[key]
-        note = self.hidden_note(key)
         while True:
             self.render_category(title, apps)
-            if note:
-                self.say(note, "dim")
             cmd = self.ask("Numbers to select / deselect (1 3 5-7), a = all available, n = none, i <n> = details, "
                            "Enter = back")
             low = cmd.lower()

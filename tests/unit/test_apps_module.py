@@ -104,12 +104,14 @@ def test_debian_plan_maps_names_flatpak_and_refuses_contrib(make_ctx, tmp_path):
     assert "torbrowser-launcher (debian-contrib)" in notes(plan)
 
 
-def test_fedora_plan_reports_unavailable_never_guesses(make_ctx, tmp_path):
+def test_fedora_plan_leaves_out_unpackaged_apps_never_guesses(make_ctx, tmp_path):
+    """Owner 2026-11-29: an app Fedora does not package is not offered or listed; the log file records it."""
     module, ctx, _ = setup(make_ctx, tmp_path, family="fedora", text=profile(["base", "cyber"]))
     plan = plan_of(module, ctx)
     text = notes(plan)
-    assert "unavailable: gobuster on fedora: not packaged in Fedora" in text
-    assert "unavailable: metasploit on fedora" in text
+    assert "gobuster" not in text and "metasploit" not in text
+    logged = ctx.log.path.read_text(encoding="utf-8") if getattr(ctx.log, "path", None) else ""
+    assert not logged or "not packaged on fedora, not installed" in logged
     names = install_names(action(plan, "dnf.install"), ctx.facts["package_manager"].native)
     assert "nmap" in names and "gobuster" not in names and "metasploit" not in names
 
