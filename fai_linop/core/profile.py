@@ -156,7 +156,7 @@ ZSH_THEMES = ("agnoster", "robbyrussell", "bira", "powerlevel10k")
 ZSH_PLUGINS = ("git", "zsh-autosuggestions", "zsh-syntax-highlighting")  # v2.5 set (TRM-013)
 STARSHIP_PRESETS = ("none", "pastel", "tokyo-night", "pure-preset", "gruvbox-rainbow")
 
-GNOME_PICTURE_OPTIONS =("none", "wallpaper", "centered", "scaled", "stretched", "zoom", "spanned")
+GNOME_PICTURE_OPTIONS = ("none", "wallpaper", "centered", "scaled", "stretched", "zoom", "spanned")
 DEFAULT_WALLPAPER_REPO = "https://github.com/MrFedai/wallp"  # D25 (owner decision 2026-11-27)
 _PNP = re.compile(r"^[A-Z]{3}$")
 
