@@ -3,15 +3,17 @@
     linop                 numbered main menu, staged flow (D30)
     linop plan            dry run of the saved profile: what would change, nothing written (= --dry-run)
     linop apply [--yes]   batch flow from the saved profile, one confirmation
-    linop check           read-only compatibility report (= --check)
+    linop check           read-only compatibility report (= --check), incl. the D35 dependency preview
+    linop dotfiles deploy|diff|capture [NAME ...]   dotfile manager (D10, D11); --dry-run writes nothing
     linop --version
 
-Commands of later milestones (dotfiles, rollback, resume, reset) are added with them, not as stubs.
+Commands of later milestones (rollback, resume, reset) are added with them, not as stubs.
 """
 
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import platform
 import sys
@@ -34,11 +36,15 @@ from fai_linop.core.registry import Registry, default_registry
 from fai_linop.core.runner import CommandRunner, RealRunner
 from fai_linop.core.state import Paths, RunLock, new_run_id
 from fai_linop.detect.system import SystemInfo, detect_system
+from fai_linop.dotfiles import capture as dot_capture
+from fai_linop.dotfiles import deploy as dot_deploy
 from fai_linop.package.mapping import Catalog
+from fai_linop.require.resolver import FONT_CHAINS, Resolver, SystemProbe, dotfiles_for_profile, home_of, summary
 from fai_linop.ui.menu import ConsoleUI, run_menu
 from fai_linop.ui.report import Reporter
 
-MUTATING_COMMANDS = ("menu", "apply")
+MUTATING_COMMANDS = ("menu", "apply", "dotfiles")
+REPO_ROOT = dot_deploy.REPO_ROOT  # configs/ live here (D11); unit tests point capture at a tmp_path copy
 SYSTEM_ROOT = Path("/")  # detection reads /etc, /proc, /sys under this root (unit tests point it at tmp_path)
 
 
@@ -63,6 +69,18 @@ def build_parser() -> argparse.ArgumentParser:
     apply = sub.add_parser("apply", parents=[common], help="apply the saved profile (one confirmation)")
     apply.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
     sub.add_parser("check", parents=[common], help="read-only compatibility report")
+    dot = sub.add_parser("dotfiles", parents=[common], help="dotfile manager: deploy, diff, capture (D10, D11)")
+    actions = dot.add_subparsers(dest="dotfiles_action", metavar="action", required=True)
+    names_help = f"dotfiles ({', '.join(dot_deploy.FILE_DOTFILES)}); default: the ones your profile selects"
+    for action, text in (
+        ("deploy", "repo -> home: D18 substitutions, diff shown, backup + journal before any overwrite"),
+        ("diff", "show repo (rendered) vs live differences, read-only"),
+        ("capture", "live -> repo configs/ after a diff and one confirmation (never automatic, D11)"),
+    ):
+        p = actions.add_parser(action, parents=[common], help=text)
+        p.add_argument("names", nargs="*", metavar="NAME", help=names_help)
+        if action != "diff":
+            p.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
     return parser
 
 
@@ -139,6 +157,8 @@ def main(
         preflight = preflight or Preflight(runner, log)
         if command == "check":
             return run_check(ctx, registry)
+        if command == "dotfiles":
+            return run_dotfiles(ctx, args, ui)
         if info.virtualisation.live and command != "menu":  # the menu header warns itself
             log.warning("Live system detected: every change is lost at the next reboot.")  # SYS-005
         if not len(registry):
@@ -185,6 +205,7 @@ def run_check(ctx: Context, registry: Registry) -> int:
     reporter.header()
     info: SystemInfo = ctx.facts["system"]
     reporter.compatibility(info, ctx.verbose)
+    dependency_preview(ctx)
     log.debug(f"Python: {platform.python_version()}")
     log.debug(f"User: {os.environ.get('USER', '?')} (uid {os.getuid()})")
     log.info(f"Profile: {ctx.profile.path} ({'found' if ctx.profile.exists else 'not created yet'})")
@@ -200,6 +221,84 @@ def run_check(ctx: Context, registry: Registry) -> int:
             log.info(f"{module.title}: available with warnings — " + "; ".join(p.message for p in problems))
         else:
             log.success(f"{module.title}: available")
+    return int(ExitCode.OK)
+
+
+def dependency_preview(ctx: Context) -> None:
+    """D35 preview for `linop check` (SYS-019): how each dependency of the profile's dotfiles is satisfied here.
+
+    Read-only (fc-list / PATH / folders). Short by default: totals + every line that is not plainly native;
+    -v adds the native and already-present lines (D30). Never silent: unsupported lines are warnings.
+    """
+    log = ctx.log
+    info: SystemInfo = ctx.facts["system"]
+    dist = info.distribution
+    if dist.family is None:
+        log.info("Configuration dependencies (D35): skipped — unknown distribution family, no package mapping column.")
+        return
+    profile = ctx.profile
+    resolver = Resolver.for_family(
+        dist.family, dist.id,
+        fonts={chain: profile.setting("fonts", chain) for chain in FONT_CHAINS},
+        version=dist.version_id or None,
+        flatpak_fallback=profile.setting("packages", "flatpak_fallback"),
+        probe=SystemProbe(ctx.runner, home=home_of(), root=SYSTEM_ROOT),
+    )
+    rows = resolver.resolve_all(resolver.table.for_dotfiles(dotfiles_for_profile(profile)))
+    counts = ", ".join(f"{n} {path}" for path, n in summary(rows).items() if n)
+    log.info(f"Configuration dependencies (D35, {resolver.distro} mapping): {counts or 'none for this profile'}")
+    for row in rows:
+        if row.present or row.path == "native":
+            log.debug(f"  {row.line}")
+        elif row.path == "unsupported":
+            log.warning(f"  {row.line}")
+        else:
+            log.info(f"  {row.line}")
+
+
+def run_dotfiles(ctx: Context, args: argparse.Namespace, ui: ConsoleUI) -> int:
+    """`linop dotfiles deploy|diff|capture` (D10, D11, CFG-001…CFG-003)."""
+    log = ctx.log
+    action = args.dotfiles_action
+    home = home_of()
+    unknown = [n for n in args.names if n not in dot_deploy.FILE_DOTFILES]
+    if unknown:
+        log.error(f"unknown dotfile(s): {', '.join(unknown)} (known: {', '.join(dot_deploy.FILE_DOTFILES)}; "
+                  "gno.conf is applied by the GNOME module)")
+        return int(ExitCode.USAGE)
+    if action == "capture":
+        names = args.names or dot_capture.deployed(home)
+        plan = dot_capture.plan_capture(names, home=home, repo_root=REPO_ROOT)
+        question = f"Copy {{n}} live file(s) INTO the repository ({REPO_ROOT / 'configs'})?"
+    else:
+        names = args.names or dot_deploy.selected(ctx.profile, home)
+        info: SystemInfo = ctx.facts["system"]
+        inputs = dot_deploy.inputs_from(ctx.profile, user=getpass.getuser(), home=home, monitors=info.monitors)
+        plan = dot_deploy.plan_deploy(names, inputs, home=home, repo_root=REPO_ROOT)
+        question = "Write {n} dotfile(s) into your home folder?"
+    if not names:
+        log.info("No dotfiles selected (your profile selects none and no name was given).")
+        return int(ExitCode.OK)
+    dot_deploy.show(plan, log, verbose=ctx.verbose or action == "diff")
+    pending = plan.pending
+    if action == "diff" or not pending:
+        if not pending:
+            log.success("Dotfiles are up to date: nothing to write.")
+        return int(ExitCode.OK)
+    if ctx.dry_run:
+        log.info(f"Dry run: {len(pending)} file(s) would be written; nothing was changed.")
+        return int(ExitCode.OK)
+    if not (args.yes or ui.confirm(question.format(n=len(pending)), False)):
+        log.warning("Nothing written.")
+        return int(ExitCode.OK)
+    with RunLock(ctx.paths.lock_file):
+        result = dot_deploy.write_changes(plan, journal=ctx.journal, backup=ctx.backup, dry_run=ctx.dry_run)
+    for name in result.written:
+        log.success(f"{name}: written")
+    for message in result.messages:
+        log.error(message)
+    if result.failed:
+        return int(ExitCode.PARTIAL if result.written else ExitCode.FAILURE)
     return int(ExitCode.OK)
 
 

@@ -1,0 +1,202 @@
+"""D8 / D18 acceptance (CFG-004, CFG-012, CFG-013): repo dotfile vs deployed rendering differs ONLY by D18.
+
+Golden files in this folder were built from configs/ with plain text tools (sed / head / tail), never by the
+code under test: gno.none.conf + hyprlock.no-axshell.conf are the v3.1.0 goldens (re-verified with diff),
+gno.file.conf = sed s/USER_PLACEHOLDER/arcontest/g, hyprland.*.conf = lines 1-18 + block + lines 24-end.
+configs.sha256 locks every file of configs/ (byte for byte unchanged since v3.1.0).
+"""
+
+from __future__ import annotations
+
+import difflib
+import hashlib
+from pathlib import Path
+
+import pytest
+
+from fai_linop.detect.monitor import Edid, Monitor
+from fai_linop.dotfiles.substitute import (
+    LINOP_SOURCE,
+    MONITOR_BEGIN,
+    MONITOR_END,
+    RULES,
+    Inputs,
+    SubstitutionError,
+    Wallpaper,
+    check,
+    monitor_block,
+    render,
+)
+
+REPO = Path(__file__).resolve().parents[2]
+CONFIGS = REPO / "configs"
+GOLDEN = Path(__file__).resolve().parent
+USER = "arcontest"  # test user kept on purpose (D29)
+HOME = Path("/home/arcontest")
+
+LAYOUT = [
+    {"vendor": "SAM", "product": 0x7255, "serial": "H1AK500000", "x": 0, "y": 0, "scale": 1.0, "primary": True},
+    {"vendor": "BOE", "product": 0x0BCA, "serial": "", "x": 1920, "y": -260, "scale": 1.25},
+    {"vendor": "DEL", "product": 0x4321, "serial": "", "name": "Dell U2720Q"},
+]
+# detected now: the connector names are whatever the driver reports today (D13 matches identity, not these)
+DETECTED = [Monitor("HDMI-A-1", Edid("SAM", 0x7255, 0, "H1AK500000")), Monitor("eDP-2", Edid("BOE", 0x0BCA, 0))]
+
+
+def src(rel: str) -> bytes:
+    return (CONFIGS / rel).read_bytes()
+
+
+def golden(name: str) -> bytes:
+    return (GOLDEN / name).read_bytes()
+
+
+def changed_lines(a: bytes, b: bytes) -> tuple[list[str], list[str]]:
+    """Line-by-line diff: (removed, added) lines."""
+    removed, added = [], []
+    for line in difflib.ndiff(a.decode().splitlines(True), b.decode().splitlines(True)):
+        if line.startswith("- "):
+            removed.append(line[2:])
+        elif line.startswith("+ "):
+            added.append(line[2:])
+    return removed, added
+
+
+def changed_numbers(a: bytes, b: bytes) -> set[int]:
+    la, lb = a.decode().splitlines(True), b.decode().splitlines(True)
+    assert len(la) == len(lb)
+    return {i for i, (x, y) in enumerate(zip(la, lb), 1) if x != y}
+
+
+# ------------------------------------------------------------------ configs/ lock (D8)
+def test_configs_are_byte_identical_to_the_lock():
+    lock = {}
+    for line in (GOLDEN / "configs.sha256").read_text().splitlines():
+        digest, rel = line.split(maxsplit=1)
+        lock[rel] = digest
+    files = {str(p.relative_to(REPO)) for p in CONFIGS.rglob("*") if p.is_file()}
+    assert files == set(lock), "a file was added to or removed from configs/"
+    for rel, digest in lock.items():
+        assert hashlib.sha256((REPO / rel).read_bytes()).hexdigest() == digest, f"{rel} changed (D8)"
+
+
+def test_substitution_table_is_closed():
+    assert set(RULES) == {"gno", "hyprland", "hyprlock", "verbatim"}
+    with pytest.raises(SubstitutionError, match="D18 allows only"):
+        render("sed", b"x", Inputs(USER, HOME))
+
+
+# ------------------------------------------------------------------ gno.conf (D18 #1)
+def test_gno_default_wallpaper_is_solid_black():
+    out = render("gno", src("gno.conf"), Inputs(USER, HOME))
+    assert out == golden("gno.none.conf")
+    assert check("gno", src("gno.conf"), out, USER) == []
+    assert changed_numbers(src("gno.conf"), out) == {3, 4, 5, 6, 42, 43}  # 3 + 2 wallpaper keys, 1 placeholder
+    text = out.decode()
+    assert "picture-uri=''\n" in text and "picture-uri-dark=''\n" in text and text.count("picture-options='none'") == 2
+    assert "primary-color='#000000000000'" in text and "USER_PLACEHOLDER" not in text
+
+
+def test_gno_wallpaper_file_from_the_profile():
+    inputs = Inputs(USER, HOME, Wallpaper("file", "~/Pictures/wallp/default.jpg", "zoom"))
+    out = render("gno", src("gno.conf"), inputs)
+    assert out == golden("gno.file.conf")
+    assert check("gno", src("gno.conf"), out, USER) == []
+
+
+def test_gno_owner_values_survive():
+    text = render("gno", src("gno.conf"), Inputs(USER, HOME)).decode()
+    for value in ("color-scheme='prefer-dark'", "gtk-theme='adw-gtk3-dark'", "font-name='Adwaita Sans 11'",
+                  "monospace-font-name='Adwaita Mono 11'", "binding='<Alt>Return'"):
+        assert value in text
+
+
+def test_gno_check_rejects_anything_else():
+    out = render("gno", src("gno.conf"), Inputs(USER, HOME)).decode()
+    bad = out.replace("gtk-theme='adw-gtk3-dark'", "gtk-theme='Adwaita'").encode()
+    assert any("gtk-theme" in p for p in check("gno", src("gno.conf"), bad, USER))
+    dropped = out.replace("picture-uri-dark=''\n", "").encode()
+    assert check("gno", src("gno.conf"), dropped, USER)
+
+
+def test_gno_wallpaper_path_must_be_a_safe_dconf_string():
+    for bad in (Wallpaper("file", "relative.jpg"), Wallpaper("file", "")):
+        with pytest.raises(SubstitutionError):
+            render("gno", src("gno.conf"), Inputs(USER, HOME, bad))
+    quoted = render("gno", src("gno.conf"), Inputs(USER, HOME, Wallpaper("file", "/w/it's my.jpg"))).decode()
+    assert "picture-uri='file:///w/it%27s%20my.jpg'" in quoted  # percent-encoded: a valid dconf string
+
+
+# ------------------------------------------------------------------ hyprland.conf (D18 #2)
+def test_hyprland_only_the_monitor_block_changes():
+    block = monitor_block(LAYOUT, DETECTED)
+    out = render("hyprland", src("hypr/hyprland.conf"), Inputs(USER, HOME, monitor_block=block))
+    assert out == golden("hyprland.layout.conf")
+    assert check("hyprland", src("hypr/hyprland.conf"), out) == []
+    removed, added = changed_lines(src("hypr/hyprland.conf"), out)
+    assert all(line.lstrip("#").lstrip().startswith("monitor=") for line in removed) and len(removed) == 5
+    assert added[0].rstrip() == MONITOR_BEGIN and added[-1].rstrip() == MONITOR_END
+    assert "eDP-2" in out.decode() and "1920x-260" in out.decode()
+
+
+def test_hyprland_without_layout_gets_the_catch_all_block():
+    out = render("hyprland", src("hypr/hyprland.conf"), Inputs(USER, HOME, monitor_block=monitor_block([], [])))
+    assert out == golden("hyprland.no-layout.conf")
+    assert check("hyprland", src("hypr/hyprland.conf"), out) == []
+
+
+def test_hyprland_block_is_regenerated_in_place_idempotently():
+    inputs = Inputs(USER, HOME, monitor_block=monitor_block(LAYOUT, DETECTED))
+    once = render("hyprland", src("hypr/hyprland.conf"), inputs)
+    assert render("hyprland", once, inputs) == once
+    other = Inputs(USER, HOME, monitor_block=monitor_block([], []))
+    assert render("hyprland", once, other) == golden("hyprland.no-layout.conf")
+
+
+def test_hyprland_check_rejects_other_changes():
+    out = render("hyprland", src("hypr/hyprland.conf"), Inputs(USER, HOME, monitor_block=monitor_block([], [])))
+    text = out.decode()
+    assert check("hyprland", src("hypr/hyprland.conf"), text.replace("$mainMod = ALT", "$mainMod = SUPER").encode())
+    assert check("hyprland", src("hypr/hyprland.conf"), (text + "monitor=DP-9,preferred,auto,1\n").encode())
+    assert check("hyprland", src("hypr/hyprland.conf"), (text + MONITOR_BEGIN + "\n" + MONITOR_END + "\n").encode())
+
+
+def test_monitor_block_matches_identity_not_connector():
+    swapped = [Monitor("eDP-1", Edid("BOE", 0x0BCA, 0)), Monitor("DP-3", Edid("SAM", 0x7255, 0, "H1AK500000"))]
+    block = monitor_block(LAYOUT, swapped)
+    assert "monitor=DP-3,preferred,0x0,1" in block and "monitor=eDP-1,preferred,1920x-260,1.25" in block
+    disabled = monitor_block([{**LAYOUT[1], "enabled": False, "transform": 1}], DETECTED)
+    assert "monitor=eDP-2,disable" in disabled
+    rotated = monitor_block([{**LAYOUT[1], "transform": 1}], DETECTED)
+    assert "monitor=eDP-2,preferred,1920x-260,1.25,transform,1" in rotated
+
+
+# ------------------------------------------------------------------ hyprlock.conf (D18 #3)
+def test_hyprlock_without_axshell_uses_linop_colors():
+    out = render("hyprlock", src("hypr/hyprlock.conf"), Inputs(USER, HOME, axshell=False))
+    assert out == golden("hyprlock.no-axshell.conf")
+    assert check("hyprlock", src("hypr/hyprlock.conf"), out) == []
+    assert changed_numbers(src("hypr/hyprlock.conf"), out) == {1}
+    assert out.decode().splitlines()[0] == LINOP_SOURCE
+
+
+def test_hyprlock_with_axshell_is_byte_identical():
+    out = render("hyprlock", src("hypr/hyprlock.conf"), Inputs(USER, HOME, axshell=True))
+    assert out == src("hypr/hyprlock.conf")
+
+
+# ------------------------------------------------------------------ verbatim files
+@pytest.mark.parametrize("rel", ["terminator/config", "hypr/hypridle.conf", "hypr/linop-colors.conf"])
+def test_verbatim_files_are_byte_identical(rel):
+    out = render("verbatim", src(rel), Inputs(USER, HOME))
+    assert out == src(rel) and check("verbatim", src(rel), out) == []
+    assert check("verbatim", src(rel), out + b"\n") == ["verbatim file differs from the repo"]
+
+
+def test_line_endings_are_kept():
+    crlf = src("gno.conf").replace(b"\n", b"\r\n")
+    out = render("gno", crlf, Inputs(USER, HOME))
+    assert out.count(b"\r\n") == crlf.count(b"\r\n") and check("gno", crlf, out, USER) == []
+    hypr = src("hypr/hyprland.conf").replace(b"\n", b"\r\n")
+    out = render("hyprland", hypr, Inputs(USER, HOME, monitor_block=monitor_block([], [])))
+    assert b"\n" not in out.replace(b"\r\n", b"") and check("hyprland", hypr, out) == []
