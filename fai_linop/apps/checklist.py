@@ -137,6 +137,17 @@ class Checklist:
             self.states = inventory(self.catalog, self.pm)
         return self.states[app_id]
 
+    def shown(self, key: str) -> list[App]:
+        """A category's apps that can be installed here; the others are one note line (owner 2026-11-29)."""
+        return [a for a in self.catalog.in_category(key) if a.locked or self.state(a.id).available]
+
+    def hidden_note(self, key: str) -> str:
+        gone = [a for a in self.catalog.in_category(key) if not a.locked and not self.state(a.id).available]
+        if not gone:
+            return ""
+        return (f"Not available on {self.pm.column}, not listed: "
+                + "; ".join(f"{a.name} ({self.state(a.id).reason})" for a in gone))
+
     # ---------------------------------------------------------- screens
     def run(self) -> Selection:
         if keys.interactive(self.console, self.stream):
@@ -175,7 +186,7 @@ class Checklist:
                 mark = marks[self.selection.preset_state(cat, g)]
                 rows.append(keys.line(f"[{mark}] preset [bold]{escape(g)}[/] ({len(cat.preset(g))} apps)", pos == i))
             for j, key in enumerate(categories):
-                apps = cat.in_category(key)
+                apps = self.shown(key)
                 picked = sum(1 for a in apps if self.selection.is_selected(a.id))
                 rows.append(keys.line(f"    {escape(cat.categories[key]):<24} {picked}/{len(apps)}  ›",
                                       pos == len(presets) + j))
@@ -212,13 +223,18 @@ class Checklist:
 
     def category_keys(self, key: str, key_source: keys.KeySource | None = None) -> None:
         """Category screen with ↑/↓: Space toggles, a all available, n none, i details, Enter / Esc back."""
-        apps = self.catalog.in_category(key)
+        apps = self.shown(key)
         title = self.catalog.categories[key]
+        note = self.hidden_note(key)
+        if not apps:
+            self.say(note or f"{title}: nothing to choose", "yellow")
+            return
 
         def render(pos: int) -> Any:
             table = self.category_table(title, apps, cursor=pos)
-            return Group(table, Text("↑/↓ move · Space select · a all · n none · i details · Enter back",
-                                     style=keys.HELP_STYLE))
+            extra = [Text(note, style="dim")] if note else []
+            return Group(table, *extra, Text("↑/↓ move · Space select · a all · n none · i details · Enter back",
+                                             style=keys.HELP_STYLE))
 
         def handle(k: str, pos: int) -> Any:
             app = apps[pos]
@@ -255,7 +271,7 @@ class Checklist:
         self.say(f"Applications ({self.pm.column} mapping): {len(sel.apps)} selected", "bold")
         self.say("Presets (D28): " + " · ".join(presets))
         for number, (key, title) in enumerate(cat.categories.items(), start=1):
-            apps = cat.in_category(key)
+            apps = self.shown(key)
             picked = sum(1 for a in apps if sel.is_selected(a.id))
             self.say(f"{number:>3}. {title:<24} {picked}/{len(apps)}")
 
@@ -273,10 +289,13 @@ class Checklist:
                 self.say(f"preset {name}: {'selected' if on else 'deselected'} (every app stays changeable)")
 
     def category_screen(self, key: str) -> None:
-        apps = self.catalog.in_category(key)
+        apps = self.shown(key)
         title = self.catalog.categories[key]
+        note = self.hidden_note(key)
         while True:
             self.render_category(title, apps)
+            if note:
+                self.say(note, "dim")
             cmd = self.ask("Numbers to select / deselect (1 3 5-7), a = all available, n = none, i <n> = details, "
                            "Enter = back")
             low = cmd.lower()

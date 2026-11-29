@@ -55,3 +55,19 @@ def test_apps_checklist_with_arrow_keys(make_ctx, tmp_path):
     # the cursor starts on the first category: Enter opens it, Space toggles an unlocked app, Enter back, Esc done
     cl.run_keys(script(ENTER, *[DOWN] * downs, SPACE, ENTER, ESC))
     assert sel.is_selected(app.id) is not was
+
+
+def test_apps_not_installable_here_are_not_listed_but_named(make_ctx, tmp_path):
+    """Owner 2026-11-29: an app this distro cannot install is no row to tick; one note line names it and why."""
+    from fai_linop.apps.catalog import AppCatalog, Selection
+    from fai_linop.apps.checklist import Checklist
+    from fai_linop.fonts.manager import package_manager
+    from test_apps_module import setup
+
+    _, ctx, _ = setup(make_ctx, tmp_path, family="fedora")
+    catalog = AppCatalog.load()
+    cl = Checklist(catalog, Selection.from_profile(catalog, ["base"], []), package_manager(ctx), con())
+    key = next(k for k in catalog.categories if any(a.id == "gobuster" for a in catalog.in_category(k)))
+    assert "gobuster" not in [a.id for a in cl.shown(key)]
+    assert "nmap" in [a.id for a in cl.shown(key)]
+    assert "Not available on fedora, not listed:" in cl.hidden_note(key) and "Gobuster" in cl.hidden_note(key)
