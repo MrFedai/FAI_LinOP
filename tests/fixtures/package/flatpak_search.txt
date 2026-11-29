@@ -1,0 +1,2 @@
+org.gimp.GIMP	GNU Image Manipulation Program	Create images and edit photographs
+org.gimp.GIMP.Plugin.GMic	G'MIC	G'MIC plug-in for GIMP

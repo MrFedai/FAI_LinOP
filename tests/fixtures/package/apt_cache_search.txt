@@ -1,0 +1,3 @@
+zsh - shell with lots of features
+zsh-autosuggestions - Fish-like fast/unobtrusive autosuggestions for zsh
+zsh-common - architecture independent files for Zsh

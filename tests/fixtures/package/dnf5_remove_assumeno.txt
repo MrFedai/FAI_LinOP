@@ -1,0 +1,13 @@
+Updating and loading repositories:
+Repositories loaded.
+Package                     Arch    Version                     Repository            Size
+Removing:
+ zsh                        x86_64  5.9-15.fc41                 fedora           8.4 MiB
+Removing unused dependencies:
+ zsh-syntax-highlighting    noarch  0.8.0-4.fc41                fedora         111.4 KiB
+
+Transaction Summary:
+ Removing:           2 packages
+
+After this operation, 9 MiB will be freed (install 0 B, remove 9 MiB).
+Operation aborted by the user.

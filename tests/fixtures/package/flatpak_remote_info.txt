@@ -1,0 +1,19 @@
+
+GIMP - GNU Image Manipulation Program
+
+          ID: org.gimp.GIMP
+         Ref: app/org.gimp.GIMP/x86_64/stable
+        Arch: x86_64
+      Branch: stable
+     Version: 2.10.38
+     License: GPL-3.0+
+  Collection: org.flathub.Stable
+    Download: 135.4 MB
+   Installed: 405.1 MB
+     Runtime: org.gnome.Platform/x86_64/46
+         Sdk: org.gnome.Sdk/x86_64/46
+
+      Commit: 4b5d3c1e7f6a2b9c8d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c
+      Parent: 9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b
+     Subject: Update to 2.10.38 (5f8a0f6b)
+        Date: 2024-05-04 14:22:31 +0000

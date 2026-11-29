@@ -1,0 +1,22 @@
+Name            : zsh
+Version         : 5.9-5
+Description     : A very advanced and programmable command interpreter (shell) for UNIX
+Architecture    : x86_64
+URL             : https://www.zsh.org/
+Licenses        : custom
+Groups          : None
+Provides        : None
+Depends On      : pcre2  libcap  gdbm
+Optional Deps   : None
+Required By     : oh-my-zsh-git
+Optional For    : None
+Conflicts With  : None
+Replaces        : None
+Installed Size  : 7.82 MiB
+Packager        : Levente Polyak <anthraxx@archlinux.org>
+Build Date      : Sat 27 Apr 2024 06:11:08 PM CEST
+Install Date    : Mon 13 May 2024 09:41:52 AM CEST
+Install Reason  : Explicitly installed
+Install Script  : No
+Validated By    : Signature
+

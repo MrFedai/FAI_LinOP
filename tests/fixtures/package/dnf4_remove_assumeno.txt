@@ -1,0 +1,15 @@
+Dependencies resolved.
+================================================================================
+ Package                   Architecture  Version            Repository     Size
+================================================================================
+Removing:
+ btop                      x86_64        1.3.2-1.fc40       @updates      3.1 M
+Removing unused dependencies:
+ libgcc-extra              x86_64        14.1.1-7.fc40      @updates      120 k
+
+Transaction Summary
+================================================================================
+Remove  2 Packages
+
+Freed space: 3.2 M
+Is this ok [y/N]: Operation aborted.

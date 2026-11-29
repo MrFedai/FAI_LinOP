@@ -1,0 +1,22 @@
+Repository      : aur
+Name            : google-chrome
+Keywords        : browser  chrome  google  web
+Version         : 131.0.6778.85-1
+Description     : The popular web browser by Google (Stable Channel)
+URL             : https://www.google.com/chrome
+AUR URL         : https://aur.archlinux.org/packages/google-chrome
+Groups          : None
+Licenses        : custom:chrome
+Provides        : None
+Depends On      : alsa-lib  gtk3  libcups  libxss  libxtst  nss  ttf-liberation  xdg-utils
+Make Deps       : None
+Check Deps      : None
+Optional Deps   : pipewire  kdialog  gnome-keyring
+Conflicts With  : None
+Maintainer      : gromit
+Votes           : 2032
+Popularity      : 21.24
+First Submitted : Thu 18 Feb 2010 04:13:56 PM CET
+Last Modified   : Wed 20 Nov 2024 08:41:17 PM CET
+Out-of-date     : No
+

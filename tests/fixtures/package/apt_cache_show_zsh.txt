@@ -1,0 +1,23 @@
+Package: zsh
+Architecture: amd64
+Version: 5.9-6ubuntu2
+Priority: optional
+Section: shells
+Origin: Ubuntu
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Original-Maintainer: Debian Zsh Maintainers <pkg-zsh-devel@lists.alioth.debian.org>
+Bugs: https://bugs.launchpad.net/ubuntu/+filebug
+Installed-Size: 2524
+Depends: zsh-common (= 5.9-6ubuntu2), libc6 (>= 2.38), libcap2 (>= 1:2.10), libtinfo6 (>= 6)
+Recommends: libgdbm6t64 (>= 1.16), libncursesw6 (>= 6), libpcre2-8-0 (>= 10.22)
+Suggests: zsh-doc
+Filename: pool/main/z/zsh/zsh_5.9-6ubuntu2_amd64.deb
+Size: 818938
+MD5sum: 0c7e4a4c3cb1b1a3d1a6e3c0f2c4b2b7
+SHA1: 3e1a4b7c9d1f2e3a4b5c6d7e8f9a0b1c2d3e4f5a
+SHA256: 9f2b1c4d6e8a0b2c4d6e8f0a2b4c6d8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c
+Homepage: https://www.zsh.org/
+Description: shell with lots of features
+Task: server, cloud-image
+Description-md5: 4f2fdbd0d1d0e0ad4ffd0a3b1ae1c0b2
+

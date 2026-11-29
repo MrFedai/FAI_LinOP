@@ -1,0 +1,6 @@
+extra/zsh 5.9-5 [installed]
+    A very advanced and programmable command interpreter (shell) for UNIX
+extra/zsh-autosuggestions 0.7.0-2
+    Fish-like autosuggestions for zsh
+extra/zsh-completions 0.35.0-1
+    Additional completion definitions for Zsh

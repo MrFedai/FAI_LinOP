@@ -1,0 +1,3 @@
+zsh	5.9-15.fc41
+package fastfetch is not installed
+git	2.47.1-1.fc41

@@ -1,0 +1,32 @@
+Installed packages
+Name           : zsh
+Epoch          : 0
+Version        : 5.9
+Release        : 15.fc41
+Architecture   : x86_64
+Installed size : 8.4 MiB
+Source         : zsh-5.9-15.fc41.src.rpm
+From repository: fedora
+Summary        : Powerful interactive shell
+URL            : http://zsh.sourceforge.net/
+License        : MIT-Modern-Variant AND ISC AND GPL-2.0-only
+Description    : The zsh shell is a command interpreter usable as an interactive login
+               : shell and as a shell script command processor.
+Vendor         : Fedora Project
+
+Available packages
+Name            : zsh
+Epoch           : 0
+Version         : 5.9
+Release         : 16.fc41
+Architecture    : x86_64
+Download size   : 3.3 MiB
+Installed size  : 8.4 MiB
+Source          : zsh-5.9-16.fc41.src.rpm
+Repository      : updates
+Summary         : Powerful interactive shell
+URL             : http://zsh.sourceforge.net/
+License         : MIT-Modern-Variant AND ISC AND GPL-2.0-only
+Description     : The zsh shell is a command interpreter usable as an interactive login
+                : shell and as a shell script command processor.
+Vendor          : Fedora Project

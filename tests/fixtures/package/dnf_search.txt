@@ -1,0 +1,9 @@
+Updating and loading repositories:
+Repositories loaded.
+Matched fields: name (exact)
+ zsh.x86_64: Powerful interactive shell
+Matched fields: name, summary
+ zsh-syntax-highlighting.noarch: Fish shell like syntax highlighting for Zsh
+========================= Name Exactly Matched: zsh =========================
+zsh.x86_64 : Powerful interactive shell
+zsh-lovers.noarch : Tips, tricks and examples for the Z shell

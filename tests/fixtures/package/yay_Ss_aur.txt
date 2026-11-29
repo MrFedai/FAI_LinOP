@@ -1,0 +1,4 @@
+aur/google-chrome 131.0.6778.85-1 (+2032 21.24) (Installed)
+    The popular web browser by Google (Stable Channel)
+aur/google-chrome-beta 132.0.6834.32-1 (+213 1.05)
+    The popular web browser by Google (Beta Channel)
