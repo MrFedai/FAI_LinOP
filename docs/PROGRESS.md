@@ -1177,3 +1177,131 @@ files exist.
 - **strap.sh checksum pin (SEC-015):** BlackArch is enabled only after you put the sha256 (or the sha1 blackarch.org
   publishes) of the strap.sh you checked into `["security.blackarch"] strap_checksum` (the module asks for it). Should
   FAI_LinOP ship a default pin in the code instead (it must then be updated whenever blackarch.org changes strap.sh)?
+
+## M8b — Gaming (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M8b = brief phase 8, gaming half (task #31, branch `task/31-m8b-oyun-v4-0-0`); security is M8a |
+| Features implemented | GAM-001…GAM-010 Planned → Tested (UNIT) |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job on every test file (three runs, golden included), devops `lint` job |
+| Test results | 1279 passed, 0 failed; lint green |
+| Features carried forward | none |
+| Known issues | new driver package names (AUR 580xx legacy, Debian / Fedora NVIDIA names) NOT VERIFIED (M11 containers); hardware behaviour NATIVE NOT TESTED |
+| Next milestone | M9 — Debloat + optimisation |
+
+### What was done
+
+Two modules in `fai_linop/gaming/`, menu "Gaming", one line each in `core/registry.py` MODULES; the ids are the ones
+`core/profile.py` PLANNED_MODULES already names (`gaming.drivers`, `gaming.setup`), so no schema change. Nothing reads or
+imports a desktop (D12, GAM-001): both modules plan and apply with session = none / tty and without any session facts.
+
+- **Shared base** (`gaming/base.py`): paths under a fake root / home for tests; `approval_question` — every driver step,
+  every optional / external source and the modeset drop-in has its OWN yes, kept in `ctx.facts` for THIS run only (the
+  profile keeps the wish as the next default), so `linop apply` never installs a driver: the step is skipped with the reason.
+  A key asked by one gaming module counts for the other (asked once per run). `GamingModule` reuses the M8a step runner
+  (`security/base.py`: journal, verified backup before a root file is replaced, undo commands, first failure stops the rest) and
+  adds home files (backup / restore without sudo) and "repositories enabled in this run" (the second module does not plan
+  [multilib] again). `DriverProvider` + `DriverStep`; NVIDIA generation from the PCI device id (Turing+ = the verified M2
+  open-module threshold 0x1E00; Maxwell starts ≈ 0x1340, approximate).
+- **Drivers** `gaming.drivers` (GAM-001, GAM-003…005, GAM-008, GAM-010), one provider per distro where the variation is real:
+  - `arch.py`: Turing+ → `nvidia-open` (stock kernel, release contains `-arch`) or `nvidia-open-dkms` (any other kernel; note
+    to install that kernel's headers — not guessed) + `nvidia-utils`, `lib32-nvidia-utils`, `nvidia-settings`; Maxwell /
+    Pascal / Volta → AUR 580xx legacy branch (AUR yes, PKGBUILD review); Kepler → nothing (nouveau stays). AMD → mesa,
+    vulkan-radeon, xf86-video-amdgpu + lib32; Intel → mesa, vulkan-intel + lib32 (lib32 only with the [multilib] yes).
+  - `apt.py`: Debian `nvidia-driver` + `firmware-misc-nonfree` + `linux-headers-amd64` only when the user enabled contrib +
+    non-free (FAI_LinOP never edits apt sources: otherwise a manual note), with its own "Debian non-free" yes; Ubuntu
+    (subclass) reads `ubuntu-drivers devices` for the report and plans `ubuntu-drivers install` (+ `ubuntu-drivers-common`),
+    skips when the recommended package is installed. AMD / Intel: Mesa + `mesa-vulkan-drivers`; i386 reported, not added.
+  - `fedora.py`: `akmod-nvidia` + `xorg-x11-drv-nvidia-cuda` from RPM Fusion nonfree (own yes; RPM Fusion free enabled first
+    as its companion); akmods wait note. AMD / Intel: Mesa + `mesa-vulkan-drivers`.
+  - A GPU already driven by the NVIDIA module keeps its module everywhere (Arch only adds the missing lib32 userspace).
+  - Hybrid machines: one step and one yes per vendor; shared repository lines planned once; PRIME note in the report.
+  - Package names only from `data/packages.toml` through `PackageManager.plan_install` (installed skipped, missing mapping
+    reported, repositories gated by `package/repos.py`); package installs never claimed reversible (D6); kernel-module steps
+    mark the reboot.
+- **Modeset** (`gaming/modeset.py`, GAM-008): read-only state from sysfs, `/proc/cmdline` and modprobe.d (`enabled`,
+  `configured` = reboot pending, `missing`, `unknown`). With its own yes and an NVIDIA driver in use or approved:
+  `/etc/modprobe.d/linop-nvidia.conf` (diff shown, backup when present) + the installed initramfs tool (`mkinitcpio -P` /
+  `update-initramfs -u -k all` / `dracut --force --regenerate-all`); rollback removes the drop-in, then rebuilds. No known tool
+  → manual note. The bootloader and kernel command line are never edited.
+- **Compatibility report** (`gaming/report.py`, GAM-010): printed in `detect()`, before the first question — GPUs + bound
+  driver, recommended driver per GPU, loaded NVIDIA module, hybrid note, 32-bit state (multilib / i386 / .i686), external
+  sources a step needs, Vulkan ICD files, Secure Boot (EFI variable) for out-of-tree modules, modeset, session. The plan notes
+  end with "will do / will not do / never done".
+- **Setup** `gaming.setup` (GAM-001, GAM-002, GAM-006, GAM-007, GAM-009): numbered picker over the `data/apps.toml` gaming
+  category (Steam, Lutris, Heroic, Wine + new GameMode, MangoHud apps); only `items` is answered, so the answers stay in the
+  `[gaming] items` schema; the sources the selection needs ([multilib], the AUR for Heroic) are asked right after the
+  selection, for this run only. Steam / Heroic come from Flathub outside Arch (D22); lib32 split packages are left out off
+  Arch with one note. GameMode: `~/.config/gamemode.ini` gets `desiredgov` / `igpu_desiredgov = performance` (rest kept, diff,
+  backup, rollback). Group: `usermod -aG gamemode` where the group exists or the Arch package creates it; rollback runs
+  `gpasswd -d` only for a membership this module added.
+
+### Design decisions (within ARCHITECTURE)
+
+- **v2.5 bug not ported (rule 2):** v2.5 wrote `~/.config/gamemode/gamemode.ini`; GameMode reads `$XDG_CONFIG_HOME/gamemode.ini`
+  (`~/.config/gamemode.ini`), so the v2.5 file never had an effect. The intent (performance governor) is kept on the path
+  GameMode reads; GAM-006 migration says `fix`.
+- **GAM-008 widened as the task asked:** the row said "warn only"; it now audits and offers the approved, reversible drop-in
+  (never the bootloader). Row purpose / safety / migration / reversible updated.
+- Arch's NVIDIA packages are open-module only (the proprietary `nvidia` / `nvidia-dkms` packages are gone), so pre-Turing GPUs
+  go to the AUR 580xx legacy branch behind the AUR yes, instead of a repository package that no longer exists.
+- The AUR is asked even when a helper is installed (`always_ask`), because a helper being present is not an approval.
+- The step runner is the M8a `SecurityModule` (subclassed), not a copy.
+
+### Files
+
+New: `fai_linop/gaming/{__init__,base,drivers,arch,apt,fedora,modeset,report,gaming}.py`,
+`tests/unit/{gamekit,test_gaming_drivers,test_gaming_setup,test_m8b_rows}.py`.
+Modified: `fai_linop/core/registry.py` (2 MODULES lines), `fai_linop/data/packages.toml` (`nvidia-legacy-dkms`,
+`nvidia-legacy-utils`, `lib32-nvidia-legacy-utils`, `nvidia-driver`, `firmware-misc-nonfree`, `linux-headers-amd64`,
+`akmod-nvidia`, `xorg-x11-drv-nvidia-cuda`), `fai_linop/data/apps.toml` (`gamemode`, `mangohud` apps),
+`fai_linop/data/features.toml` (GAM rows), `docs/FEATURE_REGISTRY.md`, `docs/COMPATIBILITY_MATRIX.md`,
+`tests/unit/test_apps_catalog.py` (75 apps), `tests/unit/test_terminal.py` (Gaming is available now), this file.
+`fai_linop/security/` not touched (imported only).
+
+### Evidence
+
+- `unit` `20261129-124931-0296-unit` (gaming drivers + setup, terminal, mapping, apps catalog, architecture, registry, profile
+  schema) → `2 failed, 407 passed`: the two catalog counts in `test_apps_catalog.py` (73 apps → 75 with GameMode / MangoHud);
+  expectations updated.
+- `unit` `20261129-125232-da4c-unit` (features incl. Markdown sync, m8b / m8a / m7 rows, apps, cli, ui, flow) → `105 passed`.
+  `FEATURE_REGISTRY.md` was updated by hand to the render output (running the generator needs an interactive approval here);
+  the sync test confirms it matches `render_registry`.
+- Closing: `lint` `20261129-125307-b223-lint` → exit 0; every test file (53) in three runs: `20261129-125302-1c5d-unit` →
+  `553 passed`, `20261129-125305-8c0b-unit` → `319 passed`, `20261129-125307-a512-unit` → `407 passed` (1279 passed, 0 failed).
+
+### What is NOT tested
+
+- No driver, package, repository, kernel module, initramfs or group was touched: pacman / apt / dnf / ubuntu-drivers /
+  mkinitcpio / usermod only through FakeRunner, sysfs / procfs / modprobe.d / EFI variables / Vulkan ICDs as fake files under
+  `tmp_path`. INTEGRATION (containers, M11), VM and NATIVE are NOT TESTED (rule 3); the owner's Arch + NVIDIA machine (D20)
+  is the native test for GAM-003 / GAM-008.
+- GPU generation thresholds below Turing are approximate PCI id ranges (not checked on hardware).
+- The approval questions and the picker ran through scripted input streams, not a real terminal.
+
+### Risks
+
+- New package names (AUR `nvidia-580xx-*`, Debian `nvidia-driver` / `firmware-misc-nonfree` / `linux-headers-amd64`, Fedora
+  `akmod-nvidia` / `xorg-x11-drv-nvidia-cuda`) are NOT VERIFIED like the rest of the table; a missing name is reported at plan
+  time, never guessed.
+- Arch: a non-stock kernel gets `nvidia-open-dkms`, which needs that kernel's headers package; FAI_LinOP names the need but
+  does not pick the package.
+- Secure Boot enabled: out-of-tree NVIDIA / DKMS / akmod modules must be signed; the report and the plan say so, signing is
+  not done here.
+
+### Deviations from the rules
+
+- None. (`fai_linop/security/base.py` is imported, not modified.)
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 2, Partially Supported 6, Planned 32, Removed 7, Tested 176
+(M8b: GAM-001…GAM-010 Planned → Tested). `tests/unit/test_m8b_rows.py` checks the 10 rows, their `UNIT TESTED (M8b)` notes,
+the NOT TESTED / NATIVE NOT TESTED labels, that only `gaming.*` modules claim them and that the module files exist.
+
+### Questions for the owner
+
+- None.
