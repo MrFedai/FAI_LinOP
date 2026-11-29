@@ -12,6 +12,9 @@ from collections.abc import Iterable
 from typing import Any, Protocol
 
 from fai_linop.core.module import Facts, Module
+from fai_linop.desktop.generic import GenericDesktopModule
+from fai_linop.desktop.kde import KdeModule
+from fai_linop.desktop.xfce import XfceModule
 from fai_linop.fonts.manager import FontsModule
 from fai_linop.terminal import GnomeTerminalModule
 from fai_linop.terminal.alacritty import AlacrittyModule
@@ -85,6 +88,9 @@ MODULES: tuple[type[Module], ...] = (
     ZshModule,  # M5 terminal.zsh
     FishModule,  # M5 terminal.fish
     BashModule,  # M5 terminal.bash
+    KdeModule,  # M6b desktop.kde
+    XfceModule,  # M6b desktop.xfce
+    GenericDesktopModule,  # M6b desktop.generic
 )
 
 

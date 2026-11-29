@@ -1,0 +1,244 @@
+# Portable shortcut model (D34f, DSK-029): the owner's shortcuts, extracted from configs/gno.conf and
+# configs/hypr/hyprland.conf. Neither file is changed (D8): GNOME and Hyprland keep using their native files;
+# KDE Plasma and XFCE are generated from this model (desktop/kde.py, desktop/xfce.py).
+# A profile overrides one binding by id with a [[shortcuts.binding]] table (keys / command).
+#
+# Keys of one [[binding]]:
+#   id          portable action id
+#   keys        portable chord: modifiers in the order Super, Ctrl, Alt, Shift, then the key ("Alt+Shift+Tab").
+#               When the binding comes from gno.conf it is that chord (GNOME is primary, D12), else Hyprland's.
+#   group       report heading only
+#   command     launcher bindings: the program to start (the same in gno.conf and hyprland.conf)
+#   role        launcher bindings without a fixed program: "browser" | "file-manager" = the desktop's default app
+#   gnome       where gno.conf binds it: "<dconf path>:<key>"                  (absent: not in gno.conf)
+#   gnome_keys  the chord gno.conf uses when it differs from `keys`
+#   hyprland    the dispatcher (+ arguments) of the hyprland.conf bind line     (absent: not in hyprland.conf)
+#   hyprland_keys  the chord hyprland.conf uses when it differs from `keys`
+#   origin      why `keys` is what it is when neither file is its source
+#   kde         { group = kglobalshortcutsrc group, key = action, default = KDE default, name = friendly name };
+#               launcher bindings use the [services] group of their .desktop file instead (no `kde` table)
+#   xfce        "xfwm4:<action>" | "command:<command line>" | "native:<reason>" (XFCE handles it itself) |
+#               "none:<reason>" (no XFCE equivalent: reported, not guessed)
+# tests/unit/test_shortcuts.py checks every gnome / hyprland reference against both files.
+
+[[binding]]
+id = "close-window"
+group = "windows"
+keys = "Alt+W"
+gnome = "org/gnome/desktop/wm/keybindings:close"
+hyprland = "killactive"
+kde = { group = "kwin", key = "Window Close", default = "Alt+F4", name = "Close Window" }
+xfce = "xfwm4:close_window_key"
+
+[[binding]]
+id = "launch-terminal"
+group = "launchers"
+keys = "Alt+Return"
+command = "terminator"
+gnome = "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0:binding"
+hyprland = "exec, $terminal"
+xfce = "command:terminator"
+
+[[binding]]
+id = "launch-file-manager"
+group = "launchers"
+keys = "Alt+G"
+role = "file-manager"
+gnome = "org/gnome/settings-daemon/plugins/media-keys:home"
+hyprland = "exec, $fileManager"
+xfce = "command:exo-open --launch FileManager"
+
+[[binding]]
+id = "launch-browser"
+group = "launchers"
+keys = "Alt+F"
+role = "browser"
+gnome = "org/gnome/settings-daemon/plugins/media-keys:www"
+hyprland = "exec, $web"
+xfce = "command:exo-open --launch WebBrowser"
+
+[[binding]]
+id = "launcher"
+group = "launchers"
+keys = "Super"
+hyprland = "exec, $menu"
+hyprland_keys = "Alt"
+origin = "gno.conf keeps GNOME's default overlay key (Super); a lone Alt would break application menus on KDE / XFCE"
+kde = { group = "plasmashell", key = "activate application launcher", default = "Meta\tAlt+F1", name = "Activate Application Launcher" }
+xfce = "command:xfce4-appfinder"
+
+[[binding]]
+id = "switch-to-workspace-1"
+group = "workspaces"
+keys = "Alt+1"
+hyprland = "workspace, 1"
+kde = { group = "kwin", key = "Switch to Desktop 1", default = "Ctrl+F1", name = "Switch to Desktop 1" }
+xfce = "xfwm4:workspace_1_key"
+
+[[binding]]
+id = "switch-to-workspace-2"
+group = "workspaces"
+keys = "Alt+2"
+hyprland = "workspace, 2"
+kde = { group = "kwin", key = "Switch to Desktop 2", default = "Ctrl+F2", name = "Switch to Desktop 2" }
+xfce = "xfwm4:workspace_2_key"
+
+[[binding]]
+id = "switch-to-workspace-3"
+group = "workspaces"
+keys = "Alt+3"
+hyprland = "workspace, 3"
+kde = { group = "kwin", key = "Switch to Desktop 3", default = "Ctrl+F3", name = "Switch to Desktop 3" }
+xfce = "xfwm4:workspace_3_key"
+
+[[binding]]
+id = "switch-to-workspace-4"
+group = "workspaces"
+keys = "Alt+4"
+hyprland = "workspace, 4"
+kde = { group = "kwin", key = "Switch to Desktop 4", default = "Ctrl+F4", name = "Switch to Desktop 4" }
+xfce = "xfwm4:workspace_4_key"
+
+[[binding]]
+id = "move-to-workspace-1"
+group = "workspaces"
+keys = "Super+1"
+gnome = "org/gnome/desktop/wm/keybindings:move-to-workspace-1"
+hyprland = "movetoworkspace, 1"
+hyprland_keys = "Alt+Shift+1"
+kde = { group = "kwin", key = "Window to Desktop 1", default = "none", name = "Window to Desktop 1" }
+xfce = "xfwm4:move_window_workspace_1_key"
+
+[[binding]]
+id = "move-to-workspace-2"
+group = "workspaces"
+keys = "Super+2"
+gnome = "org/gnome/desktop/wm/keybindings:move-to-workspace-2"
+hyprland = "movetoworkspace, 2"
+hyprland_keys = "Alt+Shift+2"
+kde = { group = "kwin", key = "Window to Desktop 2", default = "none", name = "Window to Desktop 2" }
+xfce = "xfwm4:move_window_workspace_2_key"
+
+[[binding]]
+id = "move-to-workspace-3"
+group = "workspaces"
+keys = "Super+3"
+gnome = "org/gnome/desktop/wm/keybindings:move-to-workspace-3"
+hyprland = "movetoworkspace, 3"
+hyprland_keys = "Alt+Shift+3"
+kde = { group = "kwin", key = "Window to Desktop 3", default = "none", name = "Window to Desktop 3" }
+xfce = "xfwm4:move_window_workspace_3_key"
+
+[[binding]]
+id = "switch-windows"
+group = "navigation"
+keys = "Alt+Tab"
+gnome = "org/gnome/desktop/wm/keybindings:switch-windows"
+kde = { group = "kwin", key = "Walk Through Windows", default = "Alt+Tab", name = "Walk Through Windows" }
+xfce = "xfwm4:cycle_windows_key"
+
+[[binding]]
+id = "switch-windows-backward"
+group = "navigation"
+keys = "Alt+Shift+Tab"
+gnome = "org/gnome/desktop/wm/keybindings:switch-windows-backward"
+kde = { group = "kwin", key = "Walk Through Windows (Reverse)", default = "Alt+Shift+Tab", name = "Walk Through Windows (Reverse)" }
+xfce = "xfwm4:cycle_reverse_windows_key"
+
+[[binding]]
+id = "focus-left"
+group = "navigation"
+keys = "Alt+Left"
+hyprland = "movefocus, l"
+kde = { group = "kwin", key = "Switch Window Left", default = "Meta+Alt+Left", name = "Switch to Window to the Left" }
+xfce = "none:xfwm4 has no directional focus action"
+
+[[binding]]
+id = "focus-right"
+group = "navigation"
+keys = "Alt+Right"
+hyprland = "movefocus, r"
+kde = { group = "kwin", key = "Switch Window Right", default = "Meta+Alt+Right", name = "Switch to Window to the Right" }
+xfce = "none:xfwm4 has no directional focus action"
+
+[[binding]]
+id = "focus-up"
+group = "navigation"
+keys = "Alt+Up"
+hyprland = "movefocus, u"
+kde = { group = "kwin", key = "Switch Window Up", default = "Meta+Alt+Up", name = "Switch to Window Above" }
+xfce = "none:xfwm4 has no directional focus action"
+
+[[binding]]
+id = "focus-down"
+group = "navigation"
+keys = "Alt+Down"
+hyprland = "movefocus, d"
+kde = { group = "kwin", key = "Switch Window Down", default = "Meta+Alt+Down", name = "Switch to Window Below" }
+xfce = "none:xfwm4 has no directional focus action"
+
+[[binding]]
+id = "screenshot"
+group = "system"
+keys = "Alt+T"
+gnome = "org/gnome/shell/keybindings:show-screenshot-ui"
+kde = { group = "org.kde.spectacle.desktop", key = "_launch", default = "Print", name = "Launch Spectacle" }
+xfce = "command:xfce4-screenshooter -r"
+
+[[binding]]
+id = "volume-up"
+group = "media"
+keys = "XF86AudioRaiseVolume"
+hyprland = "exec, wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"
+kde = { group = "kmix", key = "increase_volume", default = "Volume Up", name = "Increase Volume" }
+xfce = "native:the XFCE PulseAudio panel plugin binds the volume keys itself"
+
+[[binding]]
+id = "volume-down"
+group = "media"
+keys = "XF86AudioLowerVolume"
+hyprland = "exec, wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+kde = { group = "kmix", key = "decrease_volume", default = "Volume Down", name = "Decrease Volume" }
+xfce = "native:the XFCE PulseAudio panel plugin binds the volume keys itself"
+
+[[binding]]
+id = "volume-mute"
+group = "media"
+keys = "XF86AudioMute"
+hyprland = "exec, wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+kde = { group = "kmix", key = "mute", default = "Volume Mute", name = "Mute" }
+xfce = "native:the XFCE PulseAudio panel plugin binds the volume keys itself"
+
+[[binding]]
+id = "brightness-up"
+group = "media"
+keys = "XF86MonBrightnessUp"
+hyprland = "exec, brightnessctl -e4 -n2 set 5%+"
+kde = { group = "org_kde_powerdevil", key = "Increase Screen Brightness", default = "Monitor Brightness Up", name = "Increase Screen Brightness" }
+xfce = "native:xfce4-power-manager binds the brightness keys itself"
+
+[[binding]]
+id = "brightness-down"
+group = "media"
+keys = "XF86MonBrightnessDown"
+hyprland = "exec, brightnessctl -e4 -n2 set 5%-"
+kde = { group = "org_kde_powerdevil", key = "Decrease Screen Brightness", default = "Monitor Brightness Down", name = "Decrease Screen Brightness" }
+xfce = "native:xfce4-power-manager binds the brightness keys itself"
+
+[[binding]]
+id = "lock-screen"
+group = "system"
+keys = "Alt+L"
+hyprland = "exec, hyprlock"
+origin = "gno.conf keeps GNOME's default (Super+L); the owner's own binding is Hyprland's"
+kde = { group = "ksmserver", key = "Lock Session", default = "Meta+L\tScreensaver", name = "Lock Session" }
+xfce = "command:xflock4"
+
+[[binding]]
+id = "log-out"
+group = "system"
+keys = "Alt+M"
+gnome = "org/gnome/settings-daemon/plugins/media-keys:logout"
+hyprland = "exit"
+kde = { group = "ksmserver", key = "Log Out", default = "Ctrl+Alt+Del", name = "Show Logout Prompt" }
+xfce = "command:xfce4-session-logout"
