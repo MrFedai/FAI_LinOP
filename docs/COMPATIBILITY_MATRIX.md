@@ -1,6 +1,6 @@
 # Compatibility matrix — FAI_LinOP v4.0.0
 
-**State at M3 (2026-11-29): the core foundation, system detection (M2) and the package abstraction (M3) are UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
+**State at M4 (2026-11-29): the core foundation, system detection (M2), the package abstraction (M3) and the profile schema, D35 resolver and dotfile manager (M4) are UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
 are distribution-independent and change nothing on the machine, so every per-distribution cell is still NOT TESTED until the
 M11 container runs.**
 Cells change only with evidence from a run (command + output in `docs/PROGRESS.md`), labelled with the highest level actually
@@ -66,6 +66,9 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 | Package providers (pacman, AUR, apt, dnf, flatpak) — parsers on recorded real-format output, commands, idempotency, dry run | SYS-008, SYS-034…SYS-038, SYS-046 | UNIT TESTED (M3) | tests/unit/test_package_parsers.py, test_package_providers.py, tests/fixtures/package/ |
 | Mapping table (4 distros explicit, D28 groups / removals), unknown-name handling | SYS-039, SYS-040 | UNIT TESTED (M3) — names NOT VERIFIED against real repositories (scripts/verify_catalog.py runs in M11 containers) | tests/unit/test_package_mapping.py, test_verify_catalog.py |
 | Third-party repo gate, multilib, BlackArch (ONE-WAY), keyring repair, stale lock, reflector, base deps; `-Scc` / gnupg scan | SYS-001, SYS-041…SYS-045 | UNIT TESTED (M3) | tests/unit/test_package_repos.py, test_package_manager.py, test_package_safety.py |
+| Profile schema (unknown key / wrong type / invalid value with path + expectation), template ↔ schema, owner profile (D26), tomlkit round trip | CFG-005, CFG-006, SYS-023 | UNIT TESTED (M4) | tests/unit/test_profile_schema.py |
+| D35 resolver: 4 distro columns × 38 requirements (native / Flatpak / fallback / unsupported), missing mappings reported, read-only presence probe, `linop check` preview | CFG-007…CFG-011, DSK-002 (resolution only), SYS-019 (partial) | UNIT TESTED (M4) — the resolution is data-driven; no real distro was probed | tests/unit/test_require_resolver.py |
+| Dotfile manager (deploy / diff / capture, backup + journal before overwrite, dry run, idempotency) + D18 golden files + `configs/` sha256 lock | CFG-001…CFG-004, CFG-012, CFG-013 | UNIT TESTED (M4) — files written only under `tmp_path`; no real home, no dconf | tests/unit/test_dotfiles.py, tests/golden/test_golden.py |
 | `setup.sh` run, CI on GitHub | SYS-026, SYS-027 | NOT TESTED (syntax / content checks only) | lint job (`bash -n`), tests/unit/test_architecture.py |
 
 ## Desktop and hardware (VM / native only)

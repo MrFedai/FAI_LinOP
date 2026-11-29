@@ -378,3 +378,125 @@ None. One-axis tree (`fai_linop/package/<provider>.py`), every command through `
 ### Questions for the owner
 
 None.
+
+## M4 — Personal profile and settings migration (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M4 = brief phase 4 "Configuration migration and personal profile" (task #24, branch `task/24-m4-kisisel-profil-ayar-tasima-v4`) |
+| Features implemented | 14 M4 registry rows: 13 Tested (UNIT) — CFG-001 … CFG-013; DSK-002 Partially Supported with reason (resolution done, install runs with the GNOME module, M6a) |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job with all 28 test files under `tests/` (two runs of 14), devops `lint` job |
+| Test results | 598 passed (321 + 277), 0 failed; lint green |
+| Features carried forward | gno.conf `dconf load /` + `dconf dump /` capture → GNOME module (M6a, CFG-014 …); monitor mode selection + owner layout identities → display module (M6a); fontconfig fallback file + font installs → M5; dependency installs + their lines in the final run report → M5 / M6a; portable shortcut model contents → M6b |
+| Known issues | 4 requirement packages have no `packages.toml` mapping yet (Adwaita fonts, Iosevka Nerd Font, wireplumber, playerctl): reported as missing on every distro (see Risks) |
+| Next milestone | M5 — terminal, fonts and Zsh |
+
+### What was done
+
+- **Profile schema** (`core/profile.py`, CFG-006): closed `SCHEMA` of sections and keys — `[profile]`, `[modules]`, `[packages]`
+  (D28 groups, extra, custom_file, flatpak_fallback, aur_helper), `[apps]` (browser / file manager / editor as logical ids),
+  `[terminal]`, `[shell]` (zsh / OMZ / theme / plugins / starship), `[theme]` (dark mode), `[fonts]` (sans + monospace fallback
+  order, D34e), `[desktop]`, `[display]` (`tie_break`, default `resolution`; `[[display.monitors]]` layout keyed by EDID vendor /
+  product / serial, D13 — no connector, no mode), `[shortcuts]` (`[[shortcuts.binding]]` portable model, D34f), `[wallpaper]`
+  (default `none` = solid black, `repo` default `https://github.com/MrFedai/wallp`, D18 / D25), `[security]` / `[gaming]` opt-in
+  items (D23), `[cleanup]`. `validate()` reports `<path>: <problem> (expected …)` for unknown sections / keys / module ids, wrong
+  types, invalid values, missing required entry keys and cross-key rules (one primary monitor, duplicate identity, scale range,
+  wallpaper file); `setting()` returns the schema default. Registered module ids and `[<module id>]` answer tables are accepted
+  (SYS-016 mechanism); `cli.py` passes the registry ids and the package catalog.
+- `fai_linop/data/profile.template.toml` documents every key and the v4.0 module ids; `profiles/mrfedai.toml` (CFG-005, D26):
+  GNOME + Terminator + Zsh + Oh-My-Zsh, optimization + cleanup ON, groups base + essentials + media + cyber, gaming / BlackArch /
+  security hardening OFF, Hyprland off, wallpaper none.
+- **D35 resolver** (`require/resolver.py`, `data/requirements.toml`, CFG-007 … CFG-011): 38 requirements = every row of the
+  inventory §3 table (docs/SOURCE_AUDIT.md §9) incl. the generated kitty.conf and the zsh themes. Order per distro column: native
+  package from `packages.toml` (repo / AUR / PPA / COPR, or `provided_by` the base system / GNOME) → Flatpak only for apps that
+  allow it (D22) → fallback (fonts: the profile's `[fonts]` order, requested font first — D34e; others: documented substitute)
+  → unsupported with the reason. `[meta.unmapped]` lists the 4 package ids without a mapping; they are reported on every distro.
+  `Resolver.for_family(family, distro_id)` connects M2 detection to the M3 mapping column. `SystemProbe` marks "already present"
+  read-only (fc-list with `mutating=False`, PATH, theme / icon / extension folders).
+- `linop check` gains the D35 preview (SYS-019): totals + every fallback / Flatpak / unsupported line for the profile's dotfiles
+  (unsupported as warnings), native / present lines with `-v`.
+- **Dotfile manager** (`dotfiles/`, CFG-001 … CFG-004, CFG-012, CFG-013): `substitute.py` is the closed D18 table
+  (gno / hyprland / hyprlock / verbatim) + `check()` (the D8 acceptance check; a rendering that fails it is never deployed);
+  `deploy.py` (render → plan → `show()` → `write_changes()`), `diff.py`, `capture.py`. CLI `linop dotfiles deploy|diff|capture
+  [NAME …] [--yes]`; global `--dry-run` writes nothing.
+- hyprland.conf monitor block: the profile layout matched to the monitors detected now by EDID identity →
+  `monitor=<connector>,preferred,<x>x<y>,<scale>[,transform,N]`, disabled entries `,disable`, unmatched entries as a comment,
+  catch-all `monitor=,preferred,auto,1`; regenerated in place. Mode stays `preferred` until M6a picks the maximum (D13).
+
+### Design decisions (within ARCHITECTURE)
+
+- Every profile key is optional (missing = default): the staged flow creates profiles that hold only `[modules]`, so a required
+  top-level key would make the next run fail. Only entries of `[[display.monitors]]` / `[[shortcuts.binding]]` have required keys.
+- `[modules]` keys are checked against `PLANNED_MODULES` + the registered module ids, so a typo is reported and a real module is
+  never rejected; later milestones extend `PLANNED_MODULES` if they choose other ids.
+- `configs/gno.conf` has no file target: its D18 rendering is `substitute.render_gno`; loading it (`dconf load /` after a
+  `dconf dump /` backup) and capturing it from dconf are the GNOME module's (M6a, ARCHITECTURE §6).
+- Overwrite safety is structural: `write_changes()` refuses a plan whose diff was not shown; before each overwrite a verified
+  backup is taken and its path journaled (`started` entry) before the atomic write; a target that changed after the plan or is a
+  symlink is not touched; a new file overwrites nothing and its content is shown with `-v`.
+- capture is reachable only from `cli.py` (AST test), default answer No, repo file backed up and journaled; generated parts go
+  back to the native repo lines (monitor lines, Ax-Shell source line).
+- Flatpak never satisfies a font / theme / extension; the Flathub Chrome is reported with the reference it cannot satisfy
+  (`google-chrome.desktop` favourite, `google-chrome-stable` bind).
+- Golden files are built from `configs/` with sed / head / tail (gno + hyprlock = the v3.1.0 goldens re-verified with `diff`),
+  never by the code under test; `tests/golden/configs.sha256` matches v3.1.0's `sources.sha256` for every text file.
+
+### Files
+
+New: `fai_linop/require/{__init__,resolver}.py`, `fai_linop/dotfiles/{__init__,substitute,diff,deploy,capture}.py`,
+`fai_linop/data/{requirements,profile.template}.toml`, `profiles/mrfedai.toml`, `tests/unit/test_profile_schema.py`,
+`tests/unit/test_require_resolver.py`, `tests/unit/test_dotfiles.py`, `tests/golden/test_golden.py`,
+`tests/golden/{gno.none,gno.file,hyprland.layout,hyprland.no-layout,hyprlock.no-axshell}.conf`, `tests/golden/configs.sha256`.
+Modified: `fai_linop/core/profile.py` (schema), `fai_linop/cli.py` (`dotfiles` command, check preview, schema-aware validation),
+`fai_linop/data/features.toml` (M4 rows + SYS-016 / SYS-019 / SYS-023 / SYS-030 notes), `docs/FEATURE_REGISTRY.md`
+(regenerated), `docs/COMPATIBILITY_MATRIX.md` (three unit-test rows), `tests/unit/test_features.py` (M4 row test), this file.
+`configs/`, `legacy/`, `CLAUDE.md`, `docs/SPEC.md`, M0 documents untouched.
+
+### Evidence
+
+- `unit` job `20261129-083803-29dd-unit` (schema + profile + cli + flow): `66 passed`.
+- `unit` job `20261129-084148-9553-unit` (resolver, first run): `2 failed, 16 passed` — the no-download check matched the
+  catalog text "no external downloads", and terminator is required by three dotfiles (present count 9, not 7); both test-side.
+- `unit` job `20261129-084833-a26a-unit` (dotfiles + golden + resolver + cli + check + architecture): `1 failed, 177 passed` —
+  `Path.as_uri()` percent-encodes a quote, so a quoted wallpaper path is valid; test corrected. `20261129-084844-fdde-unit`
+  golden green; `20261129-084918-ff1c-unit` → `20261129-084934-88fb-unit` check preview (warning prefix in the assertion) → `20 passed`.
+- Full suite: `unit` jobs `20261129-085112-6ba8-unit` (14 files) → `321 passed`, `20261129-085114-2306-unit` (14 files) →
+  `277 passed`; `lint` job `20261129-085114-1559-lint` → exit 0. M1–M3's 486 tests are included and green, incl.
+  `test_subprocess_only_in_core_runner` and `test_no_placeholders` over the new modules.
+- `FEATURE_REGISTRY.md` regenerated with `fai_linop.core.features.main([])` as a temporary test through the `unit` job
+  (`20261129-085051-0079-unit`, not committed); `test_registry_markdown_is_generated_and_in_sync` green.
+- `sha256sum configs/…` equals v3.1.0 `tests/golden/sources.sha256` for all six text files (configs/ unchanged).
+
+### What is NOT tested
+
+- Everything ran against `tmp_path` and FakeRunner: no real home, no `dconf`, no `fc-list` on a real system, no package
+  manager. INTEGRATION, VM and NATIVE are NOT TESTED; every per-distro cell stays NOT TESTED.
+- Hyprland reading the generated monitor block (checked only by string comparison), hyprlock with `linop-colors.conf`.
+- The resolver's distro paths come from `packages.toml`, whose names are NOT VERIFIED against live repositories (M3 risk).
+
+### Risks
+
+- Unmapped requirement packages (Adwaita fonts, Iosevka Nerd Font, wireplumber, playerctl) show fallback / unsupported even on
+  Arch, where they are packaged; adding verified rows to `packages.toml` turns them native (the table test then fails on purpose
+  until `[meta.unmapped]` and the expectations are updated).
+- The generated hyprland block names today's connector for each identity; after a driver renames a connector the next deploy
+  regenerates it (M6a may switch to `desc:` matching).
+- The owner's monitor identities are not in `profiles/mrfedai.toml` (no EDID data in the repo; guessing is not allowed): until the
+  display module records them, the Hyprland block holds only the catch-all line.
+
+### Deviations from the rules
+
+- Profile key name `display.tie_break` (task text) instead of `display.prefer` (ARCHITECTURE §10): same meaning (D13 tie-break,
+  default resolution). Recorded for the owner / orchestrator; ARCHITECTURE was not edited (outside this task's files).
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 2, Partially Supported 6, Planned 153, Removed 7, Tested 55
+(M4: 13 rows Planned → Tested, DSK-002 Planned → Partially Supported). `tests/unit/test_features.py` checks the 14 rows and
+their `UNIT TESTED (M4)` notes.
+
+### Questions for the owner
+
+None (the appearance-dependency question is answered by D35: fallback + report, no download).
