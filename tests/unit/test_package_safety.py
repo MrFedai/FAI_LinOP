@@ -75,10 +75,12 @@ def every_planned_argv(tmp_path) -> list[tuple[str, ...]]:
     actions = (keyring_repair_actions(conf.read_text(), conf) + mirror_actions(tmp_path / "m")
                + lock_actions(LockState(True, False)) + bootstrap_actions(tmp_path, "yay", "abc")
                + bootstrap_actions(tmp_path, "paru"))
-    for repo_id, distro in (("multilib", "arch"), ("blackarch", "arch"), ("aur", "arch"), ("flathub", "fedora"),
+    for repo_id, distro in (("multilib", "arch"), ("aur", "arch"), ("flathub", "fedora"),
                             ("rpmfusion-free", "fedora"), ("rpmfusion-nonfree", "fedora"),
                             ("ppa:a/b", "ubuntu"), ("copr:a/b", "fedora")):
         actions += enable_actions(repo_id, distro=distro, state_dir=tmp_path, version="41", pacman_conf=conf)
+    with pytest.raises(ValueError, match="security.blackarch"):  # one verified BlackArch path (security/blackarch.py)
+        enable_actions("blackarch", distro="arch", state_dir=tmp_path, version="41", pacman_conf=conf)
     argvs += [a.argv for a in actions if a.argv]
     return argvs
 
