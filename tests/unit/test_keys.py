@@ -1,0 +1,57 @@
+"""Arrow-key lists (D37): ↑/↓ move, Space toggles, Enter confirms. Keys come from a script, never a terminal."""
+
+from __future__ import annotations
+
+import io
+
+from rich.console import Console
+
+from fai_linop.ui import keys
+from fai_linop.ui.keys import DOWN, ENTER, ESC, SPACE, UP
+
+
+def script(*seq):
+    it = iter(seq)
+    return lambda: next(it)
+
+
+def con():
+    return Console(file=io.StringIO(), force_terminal=True, width=120)
+
+
+def test_pick_one_moves_and_confirms():
+    options = ["Terminator", "Kitty", "Alacritty", "Skip"]
+    assert keys.pick_one(con(), "t", options, {}, 0, keys=script(DOWN, DOWN, ENTER)) == "Alacritty"
+    assert keys.pick_one(con(), "t", options, {}, 0, keys=script(UP, ENTER)) == "Skip"  # wraps around
+    assert keys.pick_one(con(), "t", options, {}, 0, keys=script("2")) == "Kitty"  # number jumps and selects
+
+
+def test_pick_many_space_toggles_enter_finishes():
+    labels = ["a", "b", "c"]
+    assert keys.pick_many(con(), "t", labels, {0}, keys=script(SPACE, DOWN, SPACE, ENTER)) == {1}
+    assert keys.pick_many(con(), "t", labels, set(), keys=script("a", ESC)) == {0, 1, 2}
+    assert keys.pick_many(con(), "t", labels, {0, 2}, keys=script("n", "3", ENTER)) == {2}  # 3 toggles row 3
+
+
+def test_never_interactive_with_a_stream_or_without_a_terminal():
+    assert not keys.interactive(con(), io.StringIO(""))
+    assert not keys.interactive(Console(file=io.StringIO()), None)  # not a terminal
+
+
+def test_apps_checklist_with_arrow_keys(make_ctx, tmp_path):
+    from fai_linop.apps.catalog import AppCatalog, Selection
+    from fai_linop.apps.checklist import Checklist
+    from fai_linop.fonts.manager import package_manager
+    from test_apps_module import setup  # same fixture data as the numbered checklist tests
+
+    _, ctx, _ = setup(make_ctx, tmp_path, text="")
+    catalog = AppCatalog.load()
+    sel = Selection.from_profile(catalog, ["base"], [])
+    cl = Checklist(catalog, sel, package_manager(ctx), con())
+    first = catalog.in_category(next(iter(catalog.categories)))
+    downs = next(i for i, a in enumerate(first) if not a.locked)
+    app = first[downs]
+    was = sel.is_selected(app.id)
+    # the cursor starts on the first category: Enter opens it, Space toggles an unlocked app, Enter back, Esc done
+    cl.run_keys(script(ENTER, *[DOWN] * downs, SPACE, ENTER, ESC))
+    assert sel.is_selected(app.id) is not was

@@ -16,6 +16,8 @@ from rich.prompt import Confirm, Prompt
 from fai_linop.core.log import RunLog
 from fai_linop.core.module import Module, ModuleResult, Plan, Question
 from fai_linop.core.registry import Registry
+from fai_linop.ui import keys
+from fai_linop.ui.keys import question_text
 from fai_linop.ui.report import Reporter
 
 
@@ -44,15 +46,6 @@ MENU: tuple[MenuEntry, ...] = (
 FULL_RUN = "11"
 FULL_RUN_ALIAS = "f"  # the letter of earlier builds still works
 EXIT = "0"
-
-
-# v2.5 colours: questions bold yellow ">> …", section titles cyan "=== … ===", progress "[*]" green (report.py)
-QUESTION = "bold yellow"
-SECTION = "bold cyan"
-
-
-def question_text(prompt: str) -> str:
-    return f"[{QUESTION}]>> {escape(prompt)}[/]"
 
 
 class _Answers:
@@ -106,6 +99,9 @@ class ConsoleUI:
         The answer is the number; the option's name is accepted too. Enter keeps the default."""
         options = list(options)
         hints = hints or {}
+        if keys.interactive(self.console, self.stream):  # ↑/↓ + Enter on a terminal (D37)
+            start = options.index(default) if default in options else 0
+            return keys.pick_one(self.console, question_text(prompt), options, hints, start)
         self.console.print(question_text(prompt))
         for number, option in enumerate(options, 1):
             hint = f"  [dim]({escape(hints[option])})[/]" if hints.get(option) else ""

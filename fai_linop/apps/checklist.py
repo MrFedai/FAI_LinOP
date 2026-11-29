@@ -1,4 +1,5 @@
-"""Interactive application checklist (APP-016, APP-017; brief phase 7; D21 / D34b: rich prompts, no TUI, works over SSH).
+"""Interactive application checklist (APP-016, APP-017; brief phase 7; D21 / D34b / D37: ↑/↓ + Space on a terminal,
+numbered rich prompts otherwise; works over SSH).
 
 Main screen: the D28 presets and the 12 categories with "selected / total". A category screen lists its apps with
 selection, install method on THIS distro (repo / AUR / Flatpak / PPA / COPR / unavailable + reason), installed
@@ -14,16 +15,18 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any
 
-from rich.console import Console
+from rich.console import Console, Group
 from rich.markup import escape
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
+from rich.text import Text
 
 from fai_linop.apps.catalog import BASE, PRESETS, App, AppCatalog, Selection
 from fai_linop.package import PackageManager
 from fai_linop.package.base import human_size
 from fai_linop.package.mapping import Resolution
 from fai_linop.package.repos import repo_for
+from fai_linop.ui import keys
 
 NATIVE = ("repo", "ppa", "copr")
 
@@ -136,6 +139,8 @@ class Checklist:
 
     # ---------------------------------------------------------- screens
     def run(self) -> Selection:
+        if keys.interactive(self.console, self.stream):
+            return self.run_keys()
         categories = list(self.catalog.categories)
         while True:
             self.main_screen()
@@ -151,6 +156,92 @@ class Checklist:
                 self.category_screen(categories[int(low) - 1])
             else:
                 self.say(f"Unknown choice '{cmd}'", "yellow")
+
+    # ---------------------------------------------------------- arrow keys (D37)
+    def run_keys(self, key_source: keys.KeySource | None = None) -> Selection:
+        """Main screen with ↑/↓: Space / Enter toggles a preset or opens a category, s shows the selection,
+        Enter on "Done" (or Esc) finishes. ``key_source`` replaces the terminal in tests."""
+        cat = self.catalog
+        presets = [g for g in PRESETS if g != BASE]
+        categories = list(cat.categories)
+        count = len(presets) + len(categories) + 1
+        cursor = len(presets)
+        marks = {"all": "x", "some": "~", "none": " "}
+
+        def render(pos: int) -> Any:
+            rows: list[Any] = [Text.from_markup(f"[bold]Applications ({escape(self.pm.column)} mapping): "
+                                                f"{len(self.selection.apps)} selected[/]  [dim]base is always installed[/]")]
+            for i, g in enumerate(presets):
+                mark = marks[self.selection.preset_state(cat, g)]
+                rows.append(keys.line(f"[{mark}] preset [bold]{escape(g)}[/] ({len(cat.preset(g))} apps)", pos == i))
+            for j, key in enumerate(categories):
+                apps = cat.in_category(key)
+                picked = sum(1 for a in apps if self.selection.is_selected(a.id))
+                rows.append(keys.line(f"    {escape(cat.categories[key]):<24} {picked}/{len(apps)}  ›",
+                                      pos == len(presets) + j))
+            rows.append(keys.line("[bold green]✔ Done — continue[/]", pos == count - 1))
+            rows.append(Text("↑/↓ move · Space/Enter toggle preset or open category · s show selection · "
+                             "Esc done", style=keys.HELP_STYLE))
+            return Group(*rows)
+
+        def handle(key: str, pos: int) -> Any:
+            if key in (keys.SPACE, keys.ENTER):
+                if pos < len(presets):
+                    g = presets[pos]
+                    self.selection.set_preset(cat, g, self.selection.preset_state(cat, g) != "all")
+                    return None
+                return ("done",) if pos == count - 1 else ("open", categories[pos - len(presets)])
+            if key == "s":
+                return ("show",)
+            if key in (keys.ESC, "q"):
+                return ("done",)
+            return None
+
+        while True:
+            action = keys.key_loop(self.console, render, count, handle, start=cursor, keys=key_source, digit="")
+            if action[0] == "done":
+                return self.selection
+            if action[0] == "show":
+                self.selection_screen()
+            else:
+                cursor = len(presets) + categories.index(action[1])
+                self.category_keys(action[1], key_source)
+
+    def category_keys(self, key: str, key_source: keys.KeySource | None = None) -> None:
+        """Category screen with ↑/↓: Space toggles, a all available, n none, i details, Enter / Esc back."""
+        apps = self.catalog.in_category(key)
+        title = self.catalog.categories[key]
+
+        def render(pos: int) -> Any:
+            table = self.category_table(title, apps, cursor=pos)
+            return Group(table, Text("↑/↓ move · Space select · a all · n none · i details · Enter back",
+                                     style=keys.HELP_STYLE))
+
+        def handle(k: str, pos: int) -> Any:
+            app = apps[pos]
+            if k == keys.SPACE:
+                if not app.locked:
+                    self.selection.toggle(app)
+            elif k == "a":
+                for a in apps:
+                    if self.state(a.id).available:
+                        self.selection.select(a, True)
+            elif k == "n":
+                for a in apps:
+                    self.selection.select(a, False)
+            elif k == "i":
+                return ("details", pos)
+            elif k in (keys.ENTER, keys.ESC, "q"):
+                return ("back",)
+            return None
+
+        cursor = 0
+        while True:
+            action = keys.key_loop(self.console, render, len(apps), handle, start=cursor, keys=key_source, digit="")
+            if action[0] == "back":
+                return
+            cursor = action[1]
+            self.details(apps[cursor])
 
     def main_screen(self) -> None:
         cat, sel = self.catalog, self.selection
@@ -214,6 +305,9 @@ class Checklist:
                     self.say(self.selection.toggle(app))
 
     def render_category(self, title: str, apps: list[App]) -> None:
+        self.console.print(self.category_table(title, apps))
+
+    def category_table(self, title: str, apps: list[App], cursor: int | None = None) -> Table:
         table = Table(title=title, show_lines=False)
         for column in ("#", "Sel", "App", "Method", "Status", "Description"):
             table.add_column(column)
@@ -222,8 +316,9 @@ class Checklist:
             mark = "[*]" if app.locked else "[x]" if self.selection.is_selected(app.id) else "[ ]"
             method = st.method + (f" (needs {', '.join(st.repos)})" if st.repos else "")
             table.add_row(str(number), escape(mark), escape(app.name), escape(method), escape(st.status),
-                          escape(app.description + (" (optional)" if app.optional else "")))
-        self.console.print(table)
+                          escape(app.description + (" (optional)" if app.optional else "")),
+                          style=keys.CURSOR_STYLE if cursor == number - 1 else None)
+        return table
 
     def details(self, app: App) -> None:
         """Description, every package with its method here, sizes and dependencies when the provider reports them."""

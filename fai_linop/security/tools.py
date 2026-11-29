@@ -29,6 +29,8 @@ from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package.mapping import Catalog
 from fai_linop.security.base import SecurityModule, wanted
 from fai_linop.security.dashboard import show_dashboard
+from fai_linop.ui import keys
+from fai_linop.ui.keys import question_text
 
 DEFAULT_ITEMS = ("defence", "audit")  # [security] items = ["tools"] (v2.5 SEC-001 set)
 THIRD_PARTY = ("aur", "ppa", "copr")  # methods whose source needs the explicit yes (Flathub: D22 setting)
@@ -66,6 +68,11 @@ def category_picker(categories: dict[str, Category]):
     def pick(console: Any, stream: Any, default: Any) -> list[str]:
         chosen = selected(categories, default)
         items = list(categories.values())
+        if keys.interactive(console, stream):  # ↑/↓ + Space on a terminal (D37)
+            labels = [f"[bold]{escape(c.name)}[/]: {escape(', '.join(c.tools))}" for c in items]
+            marked = keys.pick_many(console, question_text("Security tools: categories"), labels,
+                                    {i for i, c in enumerate(items) if c.key in chosen})
+            return [c.key for i, c in enumerate(items) if i in marked]
         for number, cat in enumerate(items, start=1):
             mark = "[green]x[/]" if cat.key in chosen else " "
             console.print(f"  [{mark}] {number}) [bold]{escape(cat.name)}[/]: {escape(', '.join(cat.tools))}",

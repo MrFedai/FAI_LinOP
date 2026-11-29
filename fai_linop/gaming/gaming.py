@@ -42,6 +42,8 @@ from fai_linop.gaming.base import (
 from fai_linop.package.base import unified_diff
 from fai_linop.package.repos import repo_for
 from fai_linop.security.base import Step
+from fai_linop.ui import keys
+from fai_linop.ui.keys import question_text
 
 ITEMS = ("steam", "lutris", "heroic", "wine", "gamemode", "mangohud")  # [gaming] items (core/profile.py)
 V25_ITEMS = ("steam", "gamemode")  # GAM-002: the v2.5 set
@@ -102,6 +104,11 @@ def items_picker(catalog: AppCatalog, after: After | None = None):
     def choose(console: Any, stream: Any, default: Any) -> list[str]:
         apps = [catalog.apps[i] for i in ITEMS if i in catalog.apps]
         chosen = [a.id for a in apps if isinstance(default, list) and a.id in default]
+        if keys.interactive(console, stream):  # ↑/↓ + Space on a terminal (D37)
+            labels = [f"[bold]{escape(a.name)}[/]: {escape(a.description)}" for a in apps]
+            marked = keys.pick_many(console, question_text("Gaming applications"), labels,
+                                    {i for i, a in enumerate(apps) if a.id in chosen})
+            return [a.id for i, a in enumerate(apps) if i in marked]
         for number, app in enumerate(apps, start=1):
             mark = "[green]x[/]" if app.id in chosen else " "
             console.print(f"  [{mark}] {number}) [bold]{escape(app.name)}[/]: {escape(app.description)}",
