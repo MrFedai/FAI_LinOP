@@ -1,6 +1,6 @@
 # Compatibility matrix — FAI_LinOP v4.0.0
 
-**State at M5 (2026-11-29): the core foundation, system detection (M2), the package abstraction (M3), the profile schema, D35 resolver and dotfile manager (M4) and the terminal, shell and font modules (M5) are UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
+**State at M6 (2026-11-29): the core foundation, system detection (M2), the package abstraction (M3), the profile schema, D35 resolver and dotfile manager (M4), the terminal, shell and font modules (M5) and the desktop + monitor modules (M6: GNOME, Hyprland, KDE, XFCE, generic; Mutter / Hyprland / kscreen / xrandr monitor back-ends) are UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
 are distribution-independent and change nothing on the machine, so every per-distribution cell is still NOT TESTED until the
 M11 container runs.**
 Cells change only with evidence from a run (command + output in `docs/PROGRESS.md`), labelled with the highest level actually
@@ -82,17 +82,18 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 | Portable shortcut model ↔ gno.conf ↔ hyprland.conf (both read only), chord converters (GNOME / Hyprland / Qt / GTK), profile overrides | DSK-029 | UNIT TESTED (M6b) | tests/unit/test_shortcuts.py |
 | KDE Plasma: kwriteconfig6 / plasma-apply-colorscheme sequences, kglobalshortcutsrc conflicts kept unless confirmed, idempotent, dry run, verify, rollback | DSK-026, DSK-030, DSK-031 (KDE) | UNIT TESTED (M6b) — partial: no Plasma session | tests/unit/test_kde.py |
 | XFCE: xfconf-query sequences (shortcuts, xsettings, wallpaper), conflicts, uninitialised trees untouched, adw-gtk3 / Adwaita fallback (D35), verify, rollback | DSK-027, DSK-030, DSK-031 (XFCE) | UNIT TESTED (M6b) — partial: no XFCE session | tests/unit/test_xfce.py |
-| ArCoN theme values from gno.conf, Hyprland GTK + Qt dark mode (library for M6a), catalog | DSK-031 | UNIT TESTED (M6b) — partial: Hyprland wiring after M6a | tests/unit/test_theme.py |
+| ArCoN theme values from gno.conf, Hyprland GTK + Qt dark mode, catalog | DSK-031 | UNIT TESTED (M6b) | tests/unit/test_theme.py |
+| Hyprland dark mode wired into desktop.hyprland: adw-gtk3 via mapping, gsettings color-scheme / gtk-theme only where they differ, idempotent re-run, dry run, rollback, untouched inside a GNOME session | DSK-031 (Hyprland) | UNIT TESTED (M6 wiring) — no Hyprland session | tests/unit/test_hyprland_desktop.py |
 | Generic / unknown desktop: manual steps only, never a crash | DSK-028 | UNIT TESTED (M6b) | tests/unit/test_shortcuts_generic.py, test_m6b_rows.py (`linop plan`) |
-| kscreen-doctor / xrandr back-ends: parsers on fixtures, EDID identity matching, apply command, verify | DSP-007, DSP-008 | UNIT TESTED (M6b) — partial: wired into display.monitors after M6a | tests/unit/test_display_kscreen.py, test_display_xrandr.py |
+| kscreen-doctor / xrandr back-ends of display.monitors: back-end choice per session (GNOME → mutter, Hyprland → hyprland, KDE → kscreen, other local X11 → xrandr, unknown → unsupported report), parsers on fixtures, EDID identity matching, read / apply / verify / fallback through display/select.py, rollback, dry run; kscreen persists itself, xrandr says the layout lasts until logout | DSP-007, DSP-008 | UNIT TESTED (M6b + M6 wiring) — stateful fakes behind FakeRunner; no Plasma session, no X server | tests/unit/test_display.py, test_display_kscreen.py, test_display_xrandr.py |
 | `setup.sh` run, CI on GitHub | SYS-026, SYS-027 | NOT TESTED (syntax / content checks only) | lint job (`bash -n`), tests/unit/test_architecture.py |
 
 ## Desktop and hardware (VM / native only)
 
 | Area | GNOME (Wayland) | Hyprland | KDE Plasma | XFCE (X11) | Owner machine (Arch, NVIDIA, 2–3 monitors, D20) |
 |---|---|---|---|---|---|
-| Settings / theme / dark mode | NOT TESTED | NOT TESTED | NOT TESTED (Partial: unit only, M6b) | NOT TESTED (Partial: unit only, M6b) | NOT TESTED |
-| Shortcuts | NOT TESTED | NOT TESTED | NOT TESTED (Partial: unit only, M6b) | NOT TESTED (Partial: unit only, M6b) | NOT TESTED |
-| Monitor modes (D13) | NOT TESTED | NOT TESTED | NOT TESTED (kscreen back-end unit only, M6b) | NOT TESTED (xrandr back-end unit only, M6b) | NOT TESTED |
+| Settings / theme / dark mode | NOT TESTED | NOT TESTED (unit only, M6 wiring) | NOT TESTED (unit only, M6b) | NOT TESTED (unit only, M6b) | NOT TESTED |
+| Shortcuts | NOT TESTED | NOT TESTED | NOT TESTED (unit only, M6b) | NOT TESTED (unit only, M6b) | NOT TESTED |
+| Monitor modes (D13) | NOT TESTED | NOT TESTED | NOT TESTED (kscreen back-end unit only, M6 wiring) | NOT TESTED (xrandr back-end unit only, M6 wiring) | NOT TESTED |
 | GPU drivers / gaming | — | — | — | — | NOT TESTED |
 | USBGuard / OpenSnitch | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |

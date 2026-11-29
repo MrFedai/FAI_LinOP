@@ -881,3 +881,46 @@ the desktop / monitor rows, the module files and that the registered modules cla
 ### Questions for the owner
 
 - None new. (The task brief says "9 M6b rows"; the registry has 8 — DSK-026 … DSK-031, DSP-007, DSP-008.)
+
+### Addendum — M6 wiring (2026-11-29, task #28)
+
+M6a and M6b ran in parallel; this follow-up connects them and closes M6.
+
+- **Monitor back-ends.** `display/kscreen.py` (`KScreenBackend`) and `display/xrandr.py` (`XrandrBackend`) now follow the
+  back-end contract of `display/__init__.py` (name, title, supports, available, read → `DisplayState`, apply(…, persistent),
+  persists_itself, recovery) and are one line each in the explicit back-end list: mutter → hyprland → kscreen → xrandr.
+  Each `supports(facts)` checks the session itself: GNOME → mutter, Hyprland → hyprland, KDE Plasma with D-Bus → kscreen,
+  any other local X11 session (never over SSH) → xrandr; anything else → "no display back-end" problem, never a crash.
+  The parsers and their fixtures are kept. Mode choice, verify and fallback stay `display/select.py` (no second algorithm).
+- **Identity (D13).** xrandr reads the EDID itself, so `Output.identity` was added to display's `Output`; `select` /
+  snapshot / restore use it before the connector lookup (X11 output names differ from the kernel's). kscreen takes the
+  identity from the M2 monitors by the DRM connector name KWin uses.
+- **Persistence, honestly.** kscreen `persists_itself = True` (KScreen saves every applied configuration; no temporary
+  mode, said in the recovery text). xrandr `persists_itself = False`: X11 keeps nothing, the plan / recovery text says the
+  layout lasts until logout; no autostart file is written. The `monitors.xml` backup is taken only for mutter.
+- **Hyprland dark mode (DSK-031).** `desktop/hyprland.py` `plan_dark` calls `theme.hyprland_dark_plan`: adw-gtk3 through the
+  mapping table, then gsettings `color-scheme` / `gtk-theme` only where they differ; previous values journaled, verify reads
+  back, rollback restores; nothing is touched inside a GNOME session (those keys belong to desktop.gnome). Qt stays an
+  instruction (hyprland.conf untouched, D8).
+- **KDE / XFCE.** The "monitor wiring after M6a" notes were replaced by "monitors = display.monitors (kscreen / xrandr)".
+- **Registry.** DSK-026, DSK-027, DSK-031, DSP-007, DSP-008: Partially Supported → Tested (UNIT); 224 rows, none dropped;
+  statuses: Deferred 1, Implemented 2, Partially Supported 6, Planned 75, Removed 7, Tested 133. `FEATURE_REGISTRY.md` rows
+  and status line updated to exactly what `render_registry` prints (the generator needs an interactive approval in this
+  session); `test_registry_markdown_is_generated_and_in_sync` is green. `COMPATIBILITY_MATRIX.md` header → M6.
+- **Files.** `display/__init__.py`, `display/kscreen.py`, `display/xrandr.py`, `display/select.py` (identity from the
+  back-end), `display/monitors.py` (problem text, verify message, mutter-only backup, DSP-007 / DSP-008 claimed),
+  `desktop/hyprland.py`, `desktop/theme.py` / `kde.py` / `xfce.py` (docstrings), `data/features.toml`; tests:
+  `test_display.py` (selection per session), `test_display_kscreen.py` / `test_display_xrandr.py` (stateful fakes: read /
+  apply / verify / fallback / twin EDIDs / rollback / dry run), `test_display_mutter.py`, `test_hyprland_desktop.py`
+  (dark plan steps, idempotent re-run, GNOME session untouched, rollback), `test_m6b_rows.py` (new statuses).
+- **Evidence.** `unit` `20261129-105017-b7ef-unit` ok and `lint` `20261129-105017-97e5-lint` ok (before the registry edit);
+  `unit` `20261129-105320-612e-unit` (features, m6a / m6b rows, display ×5, hyprland desktop, kde, xfce, theme) →
+  `204 passed`. Closing: `lint` `20261129-105411-0c5a-lint` → exit 0; every test file (45, golden included) in three runs:
+  `20261129-105414-6697-unit` → `511 passed`, `20261129-105416-e35c-unit` → `476 passed`, `20261129-105417-5db8-unit` →
+  `53 passed` (1040 passed, 0 failed).
+- **NOT TESTED.** No Plasma session, no X server, no Hyprland session, no real monitor: `kscreen-doctor`, `xrandr`,
+  `gsettings` only through FakeRunner (rule 3). KScreen persistence and X11 behaviour after logout are documented, not
+  observed. VM / NATIVE NOT TESTED.
+- **Deviations.** `display/select.py`, `display/monitors.py`, `desktop/theme.py` and `tests/unit/test_display_mutter.py` were
+  touched although not in the task's file list: the EDID identity must reach `select` (D13) and the monitors module had to
+  stop naming M6b as future work; changes are small and covered by the display tests.
