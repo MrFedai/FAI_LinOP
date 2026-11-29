@@ -30,16 +30,16 @@ and the owner's dotfiles and drops the bugs. Full list: [`../CHANGELOG.md`](../C
 
 ## Supported distributions and honest test labels
 
-Source: [`COMPATIBILITY_MATRIX.md`](COMPATIBILITY_MATRIX.md) (state at M11, GitHub Actions run 46255446750, commit 0f2dd73).
-Nothing here is upgraded. Newer run 46262262007 (commit 22d86ae): see the PROGRESS M11 addendum.
+Source: [`COMPATIBILITY_MATRIX.md`](COMPATIBILITY_MATRIX.md) (state at M11, GitHub Actions runs 46255446750 and 46262262007).
+Nothing here is upgraded. Run 46262262007 (commit 22d86ae, after the fixes): all 9 jobs success, incl. `verify_catalog` on every image.
 
 | Distribution | Support | What actually ran |
 |---|---|---|
 | Arch (rolling) | supported (owner's distro, D20) | UNIT TESTED; INTEGRATION TESTED (container) PASS: bootstrap, check, plan, real apply of the container module set, second apply = no change, rollback, reset dry run, catalog check |
-| Debian 13 | supported | same container stages PASS; catalog check FAILED in that run (names fixed afterwards, re-verification: see PROGRESS) |
-| Ubuntu 24.04 LTS | supported | same container stages PASS; catalog check FAILED in that run (fixed afterwards, see PROGRESS) |
-| Ubuntu 26.04 LTS | supported | same container stages PASS (CI job allowed to fail if the image is missing); catalog check as above |
-| Fedora (current) | supported | same container stages PASS; catalog check FAILED in that run (fixed afterwards, see PROGRESS) |
+| Debian 13 | supported | same container stages PASS; catalog check PASS in run 46262262007 (FAILED in 46255446750, names fixed in ed4c97e) |
+| Ubuntu 24.04 LTS | supported | same container stages PASS; catalog check PASS in run 46262262007 (FAILED in 46255446750, fixed) |
+| Ubuntu 26.04 LTS | supported | same container stages PASS (job was allowed to fail if the image is missing; it passed in run 46262262007); catalog check PASS there |
+| Fedora (current) | supported | same container stages PASS; catalog check PASS in run 46262262007 (FAILED in 46255446750, fixed) |
 | Derivatives | experimental (D31) | NOT TESTED |
 | Other Linux | compatibility report only | detection UNIT TESTED |
 | Windows / macOS | not supported | exits with "Linux only" |

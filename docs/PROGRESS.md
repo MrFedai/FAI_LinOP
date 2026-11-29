@@ -1556,9 +1556,9 @@ checks the 13 rows, their `UNIT TESTED (M10)` and NOT TESTED notes, SYS-033, tha
 | Files created or modified | see "Files" below |
 | Tests executed | devops `unit` job on every test file (four runs, golden included), devops `lint` job |
 | Test results | 1517 passed, 1 skipped (PyYAML not in the dev environment; the CI lint job parses the workflow), 0 failed; lint green |
-| CI run | 46255446750 (commit 0f2dd73): lint success; unit 3.11/3.12/3.13 failure (one host-dependent `--check` test, fixed in f991dc0); container arch SUCCESS (every stage); container debian-13 / ubuntu-24.04 / ubuntu-26.04 / fedora: bootstrap, check, plan, REAL apply, second apply = no change, rollback, reset dry run all green, `verify_catalog` FAILED (INTEGRATION TESTED, container). Mapping fixed in `fix(m11): katalog bulguları ve uyumluluk matrisi`; NOT yet re-verified by a CI run |
+| CI run | 46255446750 (commit 0f2dd73): lint success; unit 3.11/3.12/3.13 failure (one host-dependent `--check` test, fixed in f991dc0); container arch SUCCESS (every stage); container debian-13 / ubuntu-24.04 / ubuntu-26.04 / fedora: bootstrap, check, plan, REAL apply, second apply = no change, rollback, reset dry run all green, `verify_catalog` FAILED (INTEGRATION TESTED, container). Mapping fixed in `fix(m11): katalog bulguları ve uyumluluk matrisi`; re-verified by run 46262262007 (commit 22d86ae): every job success incl. `verify_catalog` on all five images (see the M11 addendum) |
 | Features carried forward | none |
-| Known issues | container jobs never ran yet (no push from the worktree); `ubuntu:26.04` image availability unknown |
+| Known issues | none open; the container jobs ran in runs 46255446750 and 46262262007 and `ubuntu:26.04` exists (its job passed) |
 | Next milestone | M12 — Stable release docs |
 
 ### What was done
@@ -1602,8 +1602,8 @@ checks the 13 rows, their `UNIT TESTED (M10)` and NOT TESTED notes, SYS-033, tha
   stages and per-distro podman / docker commands, and the owner's 14-step NATIVE checklist (D20: check, plan, staged run,
   monitor modes D13, dark theme + dotfile diff D8, shell, fonts, NVIDIA modeset, idempotency, runs + rollback, reset dry
   run, reboot + Windows side; where to record). `docs/COMPATIBILITY_MATRIX.md`: per-distro table rewritten with no empty
-  cell (UNIT TESTED where per-family unit tests prove it; `pending CI run (container <name>)` where the container job
-  exercises it; NOT TESTED (container: reason) for GPU, monitors, desktops, gaming, services, interrupted runs; N/A only for
+  cell (UNIT TESTED where per-family unit tests prove it; a placeholder where the container job
+  exercises it (all later replaced by the results of runs 46255446750 / 46262262007); NOT TESTED (container: reason) for GPU, monitors, desktops, gaming, services, interrupted runs; N/A only for
   BlackArch outside Arch); the desktop table's "—" cells now say N/A with the reason.
 
 ### Files
@@ -1636,11 +1636,11 @@ No product code under `fai_linop/` changed (no bug exposed at unit level); `conf
   - ubuntu-24.04 and ubuntu-26.04: `theharvester` → `unavailable`.
   - No name was guessed: where no replacement is verified the row says `unavailable`. Tests updated to match
     (`test_require_resolver.py`: Hyprland programs are Arch-only; `test_gaming_setup.py`: Lutris is a Flatpak on Debian).
-  - The fix is NOT re-verified: the next CI run must show `verify_catalog` green.
+  - Re-verified afterwards: run 46262262007 (commit 22d86ae) shows `verify_catalog` green on every image (see the M11 addendum).
 
 ### What is NOT tested
 
-- The fixed mapping against the real repositories (next CI run). GPU, monitors, desktops, gaming, services: NOT TESTED
+- (The fixed mapping was re-verified by run 46262262007, see the addendum.) GPU, monitors, desktops, gaming, services: NOT TESTED
   (a container cannot show them). The workflow YAML is parsed only in the CI lint job (no PyYAML in
   the dev environment; the unit test checks it as text and skips the structural check).
 - Containers will never show GPU, monitors, desktop sessions, gaming, firewall / sysctl / sshd / USBGuard, resume after a
@@ -1683,7 +1683,7 @@ TESTING.md NATIVE checklist.
 | Files created or modified | see "Files" below |
 | Tests executed | devops `lint`, devops `unit` on the docs-reading tests (see Evidence) |
 | Test results | see Evidence |
-| CI run | 46255446750 (commit 0f2dd73) as in M11; run 46262262007 (commit 22d86ae): see the M11 addendum below |
+| CI run | 46255446750 (commit 0f2dd73) as in M11; run 46262262007 (commit 22d86ae): lint, unit 3.11/3.12/3.13 and all five container jobs success (see the M11 addendum below) |
 | Features carried forward | none |
 | Known issues | none new; NATIVE items stay NOT TESTED (D20) |
 | Next milestone | release closing by the orchestrator / owner: version bump, tag (D33) |
@@ -1701,7 +1701,7 @@ TESTING.md NATIVE checklist.
 - **docs/ARCHITECTURE.md**: every named path checked with `ls`; drift fixed (`ui/checklist.py` lives in `apps/`, new files
   listed, error classes, dry-run writes the log file, package mapping now filled, scripts / CI / tests tree).
 - **Registry:** SYS-050, SYS-051 Implemented; SYS-047 Deferred (the ten `configs/scrn/` images show the ArCoN v2.5 wizard, not 4.0 —
-  rule 7); SYS-048 note now cites run 46255446750 instead of "pending". `docs/FEATURE_REGISTRY.md` matched by hand.
+  rule 7); SYS-048 note cited run 46255446750 instead of "pending" (later updated with run 46262262007, see the addendum). `docs/FEATURE_REGISTRY.md` matched by hand.
 - **Test:** `tests/unit/test_m11_rows.py` — SYS-048 must cite `run 46255446750` and keep NOT TESTED, no "pending".
 
 ### Files
@@ -1728,7 +1728,7 @@ Modified: `README.md`, `docs/ARCHITECTURE.md`, `docs/PROGRESS.md`, `docs/FEATURE
 
 - `docs/FEATURE_REGISTRY.md` was matched by hand (generator not runnable in this session): the orchestrator must run
   `python3 -m fai_linop.core.features` at the gate; `test_features.py` compares the two.
-- COMPATIBILITY_MATRIX still says the catalog fix is "NOT yet re-verified": it is updated only from a CI log (rule 3).
+- None from CI: COMPATIBILITY_MATRIX was updated afterwards from run 46262262007 (rule 3).
 
 ### Deviations from the rules
 
@@ -1740,7 +1740,13 @@ Modified: `README.md`, `docs/ARCHITECTURE.md`, `docs/PROGRESS.md`, `docs/FEATURE
 
 ### M11 addendum (CI run 46262262007, commit 22d86ae)
 
-Result not known to this session; the orchestrator records it here and updates `docs/COMPATIBILITY_MATRIX.md` from the run log.
+Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **success**, all 9 jobs success (INTEGRATION TESTED, container):
+
+- lint: success; unit 3.11, 3.12, 3.13: success (the `--check` test fixed in f991dc0 is green).
+- container arch, debian-13, ubuntu-24.04, ubuntu-26.04, fedora: success - bootstrap, check, plan, REAL apply, second apply = no change,
+  rollback, reset dry run **and** `verify_catalog` (names fixed in ed4c97e verified against the real repositories).
+- Still NOT TESTED (a container cannot show them): GPU / NVIDIA, monitors, desktops, gaming, security services, derivatives.
+- `docs/COMPATIBILITY_MATRIX.md`, `docs/FINAL_AUDIT.md`, `docs/RELEASE_NOTES.md` and the SYS-039 / SYS-048 notes were updated from this result.
 
 ### Questions for the owner
 

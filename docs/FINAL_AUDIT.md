@@ -7,7 +7,8 @@ Checklist of brief `docs/SPEC.md` "PHASE 12 — STABLE RELEASE" (line 1150): the
 CI evidence: GitHub Actions run **46255446750** (commit 0f2dd73): lint success; unit 3.11 / 3.12 / 3.13 failed on one
 host-dependent `--check` test (fixed in f991dc0); containers: every stage green on Arch, Debian 13, Ubuntu 24.04, Ubuntu 26.04,
 Fedora; `verify_catalog` green on Arch, red elsewhere (mapping fixed in ed4c97e). Run **46262262007** (commit 22d86ae, after the
-fixes): see "PROGRESS M11 addendum" in `docs/PROGRESS.md` — its result is not known to the M12 author and is not claimed here.
+fixes): conclusion success, all 9 jobs success (`gh run view 46262262007 --json conclusion,jobs`) - lint; unit 3.11 / 3.12 / 3.13;
+container arch, debian-13, ubuntu-24.04, ubuntu-26.04, fedora with every stage incl. `verify_catalog` (INTEGRATION TESTED, container).
 
 ## A. Before declaring stable
 
@@ -15,7 +16,7 @@ fixes): see "PROGRESS M11 addendum" in `docs/PROGRESS.md` — its result is not 
 |---|---|---|---|
 | 1 | All required features have registry entries | PASS | `fai_linop/data/features.toml`: 224 rows; `tests/unit/test_features.py` (validator, pinned M0 ids in `tests/data/feature_ids_m0.txt`, Markdown in sync), `tests/unit/test_m11_rows.py::test_every_arcon_and_v3_feature_is_still_referenced` (ArCoN F01–F33, v3.1.0 F01–F36 / F22b / N1–N5) |
 | 2 | All planned mandatory features are implemented | PARTIAL | Registry: Tested 204, Implemented 6, Partially Supported 5 (SYS-016, SYS-019, SYS-030, TRM-008, TRM-016, each with a reason in the row), Removed 7, Deferred 2 (DSK-005, SYS-047, each with reason + replacement), Planned 0. Implemented / Tested = UNIT TESTED; hardware / desktop behaviour NOT TESTED (item 3) |
-| 3 | No known critical bugs remain | PARTIAL | No open critical bug is recorded in `docs/PROGRESS.md` (M1–M11 "Known issues"). Catalog findings from run 46255446750 were fixed (ed4c97e) and are re-verified only by run 46262262007 (see addendum). GPU / NVIDIA, monitors, desktops, gaming: NOT TESTED outside the owner's machine (D20), so bugs there cannot be excluded |
+| 3 | No known critical bugs remain | PARTIAL | No open critical bug is recorded in `docs/PROGRESS.md` (M1–M11 "Known issues"). Catalog findings from run 46255446750 were fixed (ed4c97e) and were verified against the real repositories by run 46262262007 (`verify_catalog` green on all five images). The item stays PARTIAL only because of the native NOT TESTED areas below. GPU / NVIDIA, monitors, desktops, gaming: NOT TESTED outside the owner's machine (D20), so bugs there cannot be excluded |
 | 4 | Safety tests pass | PASS (unit / container level) | `tests/unit/test_package_safety.py`, `test_debloat.py` (protected set), `test_reset.py` (D19), `test_backup.py` (sha256, no overwrite of first copy), `test_dotfiles.py` + `tests/golden/` (D8 / D18), `test_runner.py` + `test_architecture.py` (subprocess only in `core/runner.py`, no shell strings), `test_m11_coverage.py` (no unit test imports `subprocess` or sets `LINOP_REAL_RUN`); container stages `rollback` and `reset` dry run, run 46255446750. Security services (firewall, sysctl, sshd, USBGuard): UNIT TESTED only |
 | 5 | Supported distributions are documented | PASS | README, `docs/INSTALL.md`, `docs/RELEASE_NOTES.md`, `docs/COMPATIBILITY_MATRIX.md` (targets D34j; labels copied from the matrix) |
 | 6 | Installation is documented | PASS | `docs/INSTALL.md`, README "Install"; `setup.sh` ran in all five containers (stage `bootstrap`, run 46255446750). `setup.sh` on a native machine: NOT TESTED |
@@ -34,7 +35,7 @@ fixes): see "PROGRESS M11 addendum" in `docs/PROGRESS.md` — its result is not 
 | 14 | Release notes | PASS | `docs/RELEASE_NOTES.md` (highlights, breaking changes, labelled distro table, limitations) |
 | 15 | Installation guide | PASS | `docs/INSTALL.md` (paths read from `fai_linop/core/state.py`, root refusal from `core/preflight.py`) |
 | 16 | Troubleshooting guide | PASS | `docs/TROUBLESHOOTING.md` (messages taken from `fai_linop/`; `grep` of the strings) plus `docs/MIGRATION.md` for the CLI change |
-| 17 | Compatibility matrix | PASS (content as labelled) | `docs/COMPATIBILITY_MATRIX.md`, checked by `tests/unit/test_m11_rows.py` (no empty cell, rule-3 labels only). Cells say what ran (container run 46255446750) and what is NOT TESTED; the run-46262262007 update is pending |
+| 17 | Compatibility matrix | PASS (content as labelled) | `docs/COMPATIBILITY_MATRIX.md`, checked by `tests/unit/test_m11_rows.py` (no empty cell, rule-3 labels only). Cells say what ran (container runs 46255446750 / 46262262007, catalog check PASS in the latter) and what is NOT TESTED |
 | 18 | Architecture documentation | PASS | `docs/ARCHITECTURE.md` (every path in the tree verified with `ls` in M12; drift fixed: `ui/checklist.py` → `apps/checklist.py`, added `detect/system.py`, `desktop/wallpaper.py`, `display/monitors.py`, `gaming/*`, `security/*`, `optimize/*`, `recovery/*`, `data/shortcuts.toml`, error classes) |
 
 ## C. Checks

@@ -35,6 +35,7 @@ def test_m11_rows_are_implemented_and_say_what_is_pending(rows):
     container = next(r for r in m11 if r["id"] == "SYS-048")
     # rule 3: the CI result is cited by run id, and what a container cannot show stays NOT TESTED
     assert "run 46255446750" in container["notes"] and "NOT TESTED" in container["notes"]
+    assert "run 46262262007" in container["notes"]  # the re-run after the catalog fix
     assert "pending" not in container["notes"]
 
 
