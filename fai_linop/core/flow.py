@@ -1,0 +1,253 @@
+"""Flows (ARCHITECTURE §4): staged (D30, `linop`), batch (`linop apply`) and dry run (`linop plan`).
+
+Staged, per module in execution order: one yes/no -> the module's own questions -> short summary ->
+one confirmation -> (first mutating module only: preflight + snapshot) -> apply -> verify -> journal ->
+answers saved to the profile -> next module. Nothing is asked for a module before the previous one finished.
+
+The flows never print or prompt directly: they talk to an ``Interaction`` (implemented by ``ui``), so
+``core`` imports nothing above it and tests drive the flows with scripted input.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from fai_linop.core.errors import ExitCode, LinopError, UserAbort
+from fai_linop.core.module import Check, Context, Module, ModuleResult, Plan, Question
+from fai_linop.core.preflight import Preflight
+from fai_linop.core.profile import MODULES
+from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED
+
+SNAPSHOT_PENDING = "filesystem snapshot support arrives in M10 (recovery/snapshot.py); per-file backups only"
+
+
+class Interaction(Protocol):
+    def confirm(self, prompt: str, default: bool) -> bool: ...
+
+    def ask(self, question: Question, default: Any) -> Any: ...
+
+    def show_plan(self, module: Module, plan: Plan, verbose: bool) -> None: ...
+
+    def show_plans(self, items: Sequence[tuple[Module, Plan]], verbose: bool) -> None: ...
+
+    def show_report(self, results: Sequence[ModuleResult], dry_run: bool) -> None: ...
+
+
+Snapshot = Callable[[Context], bool]  # returns True when a snapshot was taken
+
+
+@dataclass
+class FlowOutcome:
+    results: list[ModuleResult] = field(default_factory=list)
+    planned: list[tuple[Module, Plan]] = field(default_factory=list)
+
+    @property
+    def exit_code(self) -> ExitCode:
+        failed = [r for r in self.results if r.status in (FAILED, "partial")]
+        done = [r for r in self.results if r.status == COMPLETED]
+        if not failed:
+            return ExitCode.OK
+        return ExitCode.PARTIAL if done else ExitCode.FAILURE
+
+    @property
+    def needs_reboot(self) -> bool:
+        return any(r.needs_reboot for r in self.results)
+
+
+class _Base:
+    def __init__(
+        self,
+        ctx: Context,
+        ui: Interaction,
+        preflight: Preflight,
+        snapshot: Snapshot | None = None,
+    ) -> None:
+        self.ctx = ctx
+        self.ui = ui
+        self.preflight = preflight
+        self.snapshot = snapshot
+        self._prepared = False
+
+    # ------------------------------------------------------------ shared
+    def _prepare_once(self, plan: Plan) -> None:
+        """Preflight + snapshot once, right before the first module that really changes something (D30)."""
+        if self._prepared or self.ctx.dry_run or not plan.mutating:
+            return
+        self._prepared = True
+        journal = self.ctx.journal
+        journal.record("", "preflight", STARTED, phase="preflight")
+        try:
+            results = self.preflight.run(needs_network=plan.needs_network)
+        except LinopError:
+            journal.record("", "preflight", FAILED, phase="preflight",
+                           checks=[r.__dict__ for r in self.preflight.results])
+            raise
+        journal.record("", "preflight", COMPLETED, phase="preflight", checks=[r.__dict__ for r in results])
+        if self.snapshot is None:
+            self.ctx.log.warning(SNAPSHOT_PENDING)
+            journal.record("", "snapshot", SKIPPED, phase="snapshot", message=SNAPSHOT_PENDING)
+        else:
+            taken = self.snapshot(self.ctx)
+            journal.record("", "snapshot", COMPLETED if taken else SKIPPED, phase="snapshot")
+
+    def _apply(self, module: Module, plan: Plan) -> ModuleResult:
+        ctx = self.ctx
+        ctx.journal.record(module.id, MODULE, STARTED, phase="apply")
+        try:
+            result = module.apply(ctx, plan)
+        except LinopError as exc:
+            ctx.log.error(f"{module.title}: {exc}")
+            result = ModuleResult(module.id, status=FAILED, messages=[str(exc)])
+        if result.status != FAILED:
+            checks = module.verify(ctx, plan)
+            self._report_checks(module, checks, result)
+        ctx.journal.record(module.id, MODULE, result.status if result.status != "partial" else FAILED,
+                           phase="verify", done=result.done, failed=result.failed, messages=result.messages)
+        if result.status == COMPLETED:
+            ctx.log.success(f"{module.title}: done")
+        return result
+
+    def _report_checks(self, module: Module, checks: list[Check], result: ModuleResult) -> None:
+        for check in checks:
+            if check.ok:
+                self.ctx.log.debug(f"verify {module.id}: {check.name} ok {check.detail}")
+            else:
+                self.ctx.log.warning(f"{module.title}: verification failed: {check.name} {check.detail}")
+                result.messages.append(f"verify failed: {check.name}")
+                result.status = "partial" if result.status == COMPLETED else result.status
+        for check in checks:
+            self.ctx.journal.record(module.id, f"verify:{check.name}", COMPLETED if check.ok else FAILED,
+                                    phase="verify", message=check.detail)
+
+    def _finish(self, outcome: FlowOutcome) -> FlowOutcome:
+        ctx = self.ctx
+        status = COMPLETED if outcome.exit_code == ExitCode.OK else FAILED
+        ctx.journal.record("", RUN, status, phase="report")
+        self.ui.show_report(outcome.results, ctx.dry_run)
+        return outcome
+
+    def _offer_reboot(self, outcome: FlowOutcome, *, ask: bool) -> None:
+        """SYS-031: offer a reboot only when an applied action needs one."""
+        if not outcome.needs_reboot or self.ctx.dry_run:
+            return
+        if ask and self.ui.confirm("Some changes need a reboot. Reboot now?", False):
+            self.ctx.runner.run(["systemctl", "reboot"])
+        else:
+            self.ctx.log.warning("Some changes take effect after a reboot.")
+
+
+class StagedFlow(_Base):
+    """`linop` / menu: one module at a time (D30, SYS-015, SYS-016)."""
+
+    def run(self, modules: Sequence[Module]) -> FlowOutcome:
+        outcome = FlowOutcome()
+        self.ctx.journal.record("", RUN, STARTED, phase="start", flow="staged", modules=[m.id for m in modules])
+        for module in modules:
+            result = self._module(module)
+            if result is not None:
+                outcome.results.append(result)
+        self._finish(outcome)
+        self._offer_reboot(outcome, ask=True)
+        return outcome
+
+    def _module(self, module: Module) -> ModuleResult | None:
+        ctx, ui, profile = self.ctx, self.ui, self.ctx.profile
+        if not ui.confirm(f"Configure {module.title}?", profile.module_enabled(module.id)):
+            profile.set(MODULES, module.id, False)
+            profile.save(dry_run=ctx.dry_run)
+            ctx.journal.record(module.id, MODULE, SKIPPED, phase="ask", message="declined")
+            return None
+        profile.set(MODULES, module.id, True)
+        ctx.facts[module.id] = module.detect(ctx)
+
+        saved = profile.section(module.profile_section)
+        answers = {q.key: ui.ask(q, saved.get(q.key, q.default)) for q in module.questions(ctx)}
+        try:
+            result = self._plan_and_apply(module, answers)
+        finally:
+            # answers become the defaults of the next run, whatever happened (D30)
+            profile.update(module.profile_section, answers)
+            profile.save(dry_run=ctx.dry_run)
+        return result
+
+    def _plan_and_apply(self, module: Module, answers: dict[str, Any]) -> ModuleResult:
+        ctx = self.ctx
+        problems = module.validate(ctx, answers)
+        for p in problems:
+            (ctx.log.error if p.blocking else ctx.log.warning)(f"{module.title}: {p.message}")
+        if any(p.blocking for p in problems):
+            ctx.journal.record(module.id, MODULE, SKIPPED, phase="validate",
+                               message="; ".join(p.message for p in problems if p.blocking))
+            return ModuleResult(module.id, status=SKIPPED, messages=[p.message for p in problems])
+        try:
+            plan = module.plan(ctx, answers)
+        except LinopError as exc:
+            ctx.log.error(f"{module.title}: planning failed: {exc}")
+            ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=str(exc))
+            return ModuleResult(module.id, status=FAILED, messages=[str(exc)])
+        if plan.empty:
+            ctx.log.success(f"{module.title}: already as configured, nothing to do")
+            ctx.journal.record(module.id, MODULE, COMPLETED, phase="plan", message="nothing to do")
+            return ModuleResult(module.id)
+        self.ui.show_plan(module, plan, ctx.verbose)
+        if not self.ui.confirm(f"Apply {module.title}?", True):
+            ctx.journal.record(module.id, MODULE, SKIPPED, phase="confirm", message="not confirmed")
+            return ModuleResult(module.id, status=SKIPPED, messages=["not confirmed"])
+        self._prepare_once(plan)
+        return self._apply(module, plan)
+
+
+class BatchFlow(_Base):
+    """`linop apply` (saved profile, one confirmation or --yes) and `linop plan` (dry run, SYS-017/018)."""
+
+    def run(self, modules: Sequence[Module], *, yes: bool = False) -> FlowOutcome:
+        ctx = self.ctx
+        outcome = FlowOutcome()
+        enabled = [m for m in modules if ctx.profile.module_enabled(m.id)]
+        ctx.journal.record("", RUN, STARTED, phase="start", flow="batch", modules=[m.id for m in enabled])
+        for module in enabled:
+            planned = self._plan(module)
+            if isinstance(planned, ModuleResult):
+                outcome.results.append(planned)
+            elif not planned.empty:
+                outcome.planned.append((module, planned))
+            else:
+                outcome.results.append(ModuleResult(module.id))
+        self.ui.show_plans(outcome.planned, ctx.verbose)
+        if ctx.dry_run:
+            ctx.log.info("Dry run: nothing was changed.")
+            return self._finish(outcome)
+        if not outcome.planned:
+            ctx.log.info("Nothing to do.")
+            return self._finish(outcome)
+        if not yes and not self.ui.confirm(f"Apply {len(outcome.planned)} module(s)?", False):
+            ctx.journal.record("", RUN, SKIPPED, phase="confirm", message="not confirmed")
+            raise UserAbort("not confirmed; nothing was changed")
+        for module, plan in outcome.planned:
+            self._prepare_once(plan)
+            outcome.results.append(self._apply(module, plan))
+        self._finish(outcome)
+        self._offer_reboot(outcome, ask=not yes)
+        return outcome
+
+    def _plan(self, module: Module) -> Plan | ModuleResult:
+        ctx = self.ctx
+        ctx.facts[module.id] = module.detect(ctx)
+        answers = module.default_answers(ctx)
+        problems = module.validate(ctx, answers)
+        for p in problems:
+            (ctx.log.error if p.blocking else ctx.log.warning)(f"{module.title}: {p.message}")
+        if any(p.blocking for p in problems):
+            ctx.journal.record(module.id, MODULE, SKIPPED, phase="validate",
+                               message="; ".join(p.message for p in problems if p.blocking))
+            return ModuleResult(module.id, status=SKIPPED, messages=[p.message for p in problems])
+        try:
+            plan = module.plan(ctx, answers)
+        except LinopError as exc:  # a planning error is a failure (ARCHITECTURE §13)
+            ctx.log.error(f"{module.title}: planning failed: {exc}")
+            ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=str(exc))
+            return ModuleResult(module.id, status=FAILED, messages=[str(exc)])
+        ctx.journal.record(module.id, MODULE, "planned", phase="plan", actions=[a.id for a in plan.actions])
+        return plan

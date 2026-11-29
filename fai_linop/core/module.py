@@ -1,0 +1,185 @@
+"""Module lifecycle (SYS-024, ARCHITECTURE §3.2).
+
+Every feature module subclasses ``Module`` and goes through
+``detect -> validate -> questions -> plan -> apply -> verify`` with ``rollback`` and ``reversible``.
+The brief's ``BaseModule.execute`` is ``apply`` (alias kept).
+
+Rules: ``plan()`` never mutates; an empty plan means "nothing to do" (idempotency); ``apply()`` executes
+the plan's Actions through the runner / backup and journals each one; ``verify()`` failures are reported,
+never hidden; ``rollback()`` is honest about what it cannot undo (D6).
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, ClassVar
+
+from fai_linop.core.errors import PlanError
+from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
+
+if TYPE_CHECKING:
+    from fai_linop.core.backup import BackupStore
+    from fai_linop.core.journal import Journal
+    from fai_linop.core.log import RunLog
+    from fai_linop.core.profile import Profile
+    from fai_linop.core.runner import CommandRunner
+    from fai_linop.core.state import Paths
+
+Facts = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Problem:
+    """Why a module cannot (fully) run here. ``blocking=False`` is a warning shown in the summary."""
+
+    message: str
+    blocking: bool = True
+
+
+@dataclass(frozen=True)
+class Question:
+    """A module's own question (D30): asked only when the module's turn comes. Default comes from the profile."""
+
+    key: str
+    prompt: str
+    kind: str = "bool"  # bool | choice | text
+    default: Any = None
+    choices: tuple[str, ...] = ()
+
+
+@dataclass
+class Action:
+    """One plan item. ``description`` is the single summary line (D30); ``details`` show only with -v;
+    ``diff`` is always shown (D10). ``argv`` makes it a plain command the default ``apply`` can run."""
+
+    id: str
+    description: str
+    kind: str = "command"  # command | file | package | service | dconf | ...
+    reversible: bool = True
+    needs_reboot: bool = False
+    needs_network: bool = False
+    one_way: bool = False  # D16: excluded from rollback promises, warned about in the summary
+    mutating: bool = True
+    argv: tuple[str, ...] = ()
+    sudo: bool = False
+    details: list[str] = field(default_factory=list)
+    diff: str | None = None
+
+
+@dataclass
+class Plan:
+    module_id: str
+    actions: list[Action] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def empty(self) -> bool:
+        return not self.actions
+
+    @property
+    def mutating(self) -> bool:
+        return any(a.mutating for a in self.actions)
+
+    @property
+    def needs_network(self) -> bool:
+        return any(a.needs_network for a in self.actions)
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    ok: bool
+    detail: str = ""
+
+
+@dataclass
+class ModuleResult:
+    module_id: str
+    status: str = COMPLETED  # completed | failed | skipped | partial
+    done: list[str] = field(default_factory=list)  # action ids
+    failed: list[str] = field(default_factory=list)
+    messages: list[str] = field(default_factory=list)
+    needs_reboot: bool = False
+
+
+@dataclass
+class Context:
+    """What a module gets: the runner and everything the run owns (ARCHITECTURE §3.2)."""
+
+    runner: CommandRunner
+    profile: Profile
+    journal: Journal
+    log: RunLog
+    paths: Paths
+    backup: BackupStore
+    facts: Facts = field(default_factory=dict)
+    dry_run: bool = False
+    verbose: bool = False
+
+
+class Module(ABC):
+    id: ClassVar[str]  # e.g. "terminal.zsh"
+    title: ClassVar[str]
+    features: ClassVar[tuple[str, ...]] = ()  # registry ids it implements
+    reversible: ClassVar[bool] = True  # False for one-way modules (D16)
+    order: ClassVar[int] = 1000  # execution order in the staged flow
+    menu: ClassVar[str] = ""  # main-menu entry key it belongs to (ui/menu.py)
+
+    # ----------------------------------------------------------- lifecycle
+    def detect(self, ctx: Context) -> Facts:
+        """Read-only: what exists now."""
+        return {}
+
+    def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
+        """Can it run here? Never raises for "unsupported": returns a blocking Problem instead."""
+        return []
+
+    def questions(self, ctx: Context) -> list[Question]:
+        """The module's own questions; defaults should come from ``ctx.profile`` (D30)."""
+        return []
+
+    @abstractmethod
+    def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
+        """What would change. Must not mutate anything."""
+
+    def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
+        """Default: run every Action that carries an ``argv``; modules with other kinds override this."""
+        result = ModuleResult(self.id)
+        for action in plan.actions:
+            if not action.argv:
+                raise PlanError(f"{self.id}: action '{action.id}' has no argv and the module has no apply()")
+            ctx.journal.record(self.id, action.id, "started", kind=action.kind, phase="apply",
+                               reversible=action.reversible)
+            res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating)
+            status = COMPLETED if res.ok else FAILED
+            ctx.journal.record(self.id, action.id, status, kind=action.kind, phase="apply", rc=res.returncode,
+                               dry_run=res.dry_run or None)
+            (result.done if res.ok else result.failed).append(action.id)
+            if res.ok and action.needs_reboot:
+                result.needs_reboot = True
+        if result.failed:
+            result.status = FAILED if not result.done else "partial"
+        return result
+
+    def execute(self, ctx: Context, plan: Plan) -> ModuleResult:
+        """Alias of ``apply`` (the brief's BaseModule name)."""
+        return self.apply(ctx, plan)
+
+    def verify(self, ctx: Context, plan: Plan) -> list[Check]:
+        return []
+
+    def rollback(self, ctx: Context, entries: list[dict[str, Any]]) -> ModuleResult:
+        """Undo what this module recorded. Base modules record nothing undoable: say so, claim nothing."""
+        return ModuleResult(self.id, status=SKIPPED, messages=[f"{self.id}: nothing recorded that can be rolled back"])
+
+    # ------------------------------------------------------------ helpers
+    @property
+    def profile_section(self) -> str:
+        """Profile table where this module's answers are saved (SYS-016)."""
+        return self.id
+
+    def default_answers(self, ctx: Context) -> dict[str, Any]:
+        """Answers for unattended runs: the saved profile values, else each question's default."""
+        saved = ctx.profile.section(self.profile_section)
+        return {q.key: saved.get(q.key, q.default) for q in self.questions(ctx)}

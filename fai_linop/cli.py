@@ -1,0 +1,185 @@
+"""`linop` command line (D1, D21, D30, D34b/c): argparse + rich.
+
+    linop                 numbered main menu, staged flow (D30)
+    linop plan            dry run of the saved profile: what would change, nothing written (= --dry-run)
+    linop apply [--yes]   batch flow from the saved profile, one confirmation
+    linop check           read-only compatibility report (= --check)
+    linop --version
+
+Commands of later milestones (dotfiles, rollback, resume, reset) are added with them, not as stubs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import platform
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import TextIO
+
+from rich.console import Console
+
+from fai_linop import DISPLAY_NAME, __version__
+from fai_linop.core.backup import BackupStore
+from fai_linop.core.errors import ExitCode, LinopError
+from fai_linop.core.flow import BatchFlow, StagedFlow
+from fai_linop.core.journal import Journal
+from fai_linop.core.log import RunLog
+from fai_linop.core.module import Context, Module
+from fai_linop.core.preflight import Preflight, ensure_linux, refuse_root
+from fai_linop.core.profile import Profile
+from fai_linop.core.registry import Registry, default_registry
+from fai_linop.core.runner import CommandRunner, RealRunner
+from fai_linop.core.state import Paths, RunLock, new_run_id
+from fai_linop.ui.menu import ConsoleUI, run_menu
+from fai_linop.ui.report import Reporter
+
+MUTATING_COMMANDS = ("menu", "apply")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="linop",
+        description=f"{DISPLAY_NAME} — cross-distribution Linux configuration and installation framework.",
+    )
+    parser.add_argument("--version", action="version", version=f"{DISPLAY_NAME} {__version__}")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="show what would change and write nothing (same as `linop plan`)")
+    parser.add_argument("--check", action="store_true", help="read-only compatibility report (same as `linop check`)")
+    parser.add_argument("-v", "--verbose", action="store_true", help="details: package names, full tables")
+    parser.add_argument("--profile", type=Path, help="profile TOML (default: ~/.config/linop/profile.toml)")
+    sub = parser.add_subparsers(dest="command", metavar="command")
+    sub.add_parser("menu", help="numbered main menu, one module at a time (default)")
+    sub.add_parser("plan", help="dry run of the saved profile")
+    apply = sub.add_parser("apply", help="apply the saved profile (one confirmation)")
+    apply.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
+    sub.add_parser("check", help="read-only compatibility report")
+    return parser
+
+
+def resolve_command(args: argparse.Namespace) -> tuple[str, bool]:
+    """(command, dry_run). ``--check`` wins; ``--dry-run`` turns apply / no command into ``plan``."""
+    command = args.command or "menu"
+    if args.check or command == "check":
+        return "check", True
+    if command == "plan" or (args.dry_run and args.command in (None, "apply")):
+        return "plan", True
+    return command, bool(args.dry_run)
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    runner: CommandRunner | None = None,
+    registry: Registry | None = None,
+    console: Console | None = None,
+    stdin: TextIO | None = None,
+    env: Mapping[str, str] | None = None,
+    system: str | None = None,
+    euid: int | None = None,
+    preflight: Preflight | None = None,
+) -> int:
+    """Entry point of `linop` and `python3 main.py`. Keyword arguments are injection points for tests."""
+    console = console or Console(highlight=False)
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as exc:  # --help / --version / usage error
+        return int(exc.code or 0) if not isinstance(exc.code, str) else ExitCode.USAGE
+
+    try:
+        ensure_linux(system)  # D31
+        refuse_root(euid)  # D15
+    except LinopError as exc:
+        console.print(f"[bold red]{exc}[/]")
+        return int(exc.exit_code)
+
+    command, dry_run = resolve_command(args)
+    paths = Paths.from_env(env)
+    run_id = new_run_id()
+    log = RunLog(console, paths.log_file(run_id), verbose=args.verbose, run_id=run_id)
+    log.record("info", "start", argv=list(argv if argv is not None else sys.argv[1:]), command=command,
+               dry_run=dry_run, version=__version__)
+    if runner is None:
+        runner = RealRunner(dry_run=dry_run, log=log)
+    else:
+        runner.dry_run, runner.log = dry_run, log
+    registry = registry if registry is not None else default_registry()
+    journal = Journal(
+        paths.journal_file(run_id) if command in MUTATING_COMMANDS else None,
+        run_id=run_id, dry_run=dry_run, masker=log.masker,
+    )
+    try:
+        profile = Profile.load(args.profile or paths.default_profile)
+        problems = profile.validate()
+        if problems:
+            for p in problems:
+                log.error(f"profile {profile.path}: {p}")
+            return int(ExitCode.FAILURE)
+        ctx = Context(
+            runner=runner, profile=profile, journal=journal, log=log, paths=paths,
+            backup=BackupStore(paths.backup_dir(run_id), runner, dry_run=dry_run),
+            dry_run=dry_run, verbose=args.verbose,
+        )
+        ui = ConsoleUI(log, stream=stdin)
+        preflight = preflight or Preflight(runner, log)
+        if command == "check":
+            return run_check(ctx, registry)
+        if not len(registry):
+            log.warning("No modules are available in this build yet (core foundation only).")
+        if command == "plan":
+            outcome = BatchFlow(ctx, ui, preflight).run(registry.modules())
+            return int(outcome.exit_code)
+        if command == "apply":
+            with RunLock(paths.lock_file):
+                outcome = BatchFlow(ctx, ui, preflight).run(registry.modules(), yes=args.yes)
+            return int(outcome.exit_code)
+        # menu: staged flow, one module at a time (D30)
+        Reporter(log).header()
+        staged = StagedFlow(ctx, ui, preflight)
+
+        def run_modules(modules: list[Module]) -> int:
+            if dry_run:
+                return int(staged.run(modules).exit_code)
+            with RunLock(paths.lock_file):
+                return int(staged.run(modules).exit_code)
+
+        return run_menu(ui, registry, run_modules=run_modules, run_check=lambda: run_check(ctx, registry))
+    except LinopError as exc:
+        log.error(str(exc))
+        return int(exc.exit_code)
+    except (KeyboardInterrupt, EOFError):
+        log.warning("Aborted.")
+        return int(ExitCode.ABORTED)
+    finally:
+        journal.close()
+        log.close()
+
+
+def run_check(ctx: Context, registry: Registry) -> int:
+    """Read-only report. Distribution, desktop, hardware and monitor detection arrive in M2 (detect/)."""
+    log = ctx.log
+    Reporter(log).header()
+    log.info(f"System: {platform.system()} {platform.release()} ({platform.machine()})")
+    log.info(f"Python: {platform.python_version()}")
+    log.info(f"User: {os.environ.get('USER', '?')} (uid {os.getuid()})")
+    log.info(f"Profile: {ctx.profile.path} ({'found' if ctx.profile.exists else 'not created yet'})")
+    log.info(f"State: {ctx.paths.state_dir}")
+    log.info("Distribution / desktop / hardware detection: not available yet (M2).")
+    if not len(registry):
+        log.info("Modules: none registered in this build yet.")
+        return int(ExitCode.OK)
+    for module in registry.modules():
+        problems = module.validate(ctx, module.default_answers(ctx))
+        if any(p.blocking for p in problems):
+            log.warning(f"{module.title}: unsupported here — " + "; ".join(p.message for p in problems))
+        elif problems:
+            log.info(f"{module.title}: available with warnings — " + "; ".join(p.message for p in problems))
+        else:
+            log.success(f"{module.title}: available")
+    return int(ExitCode.OK)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,73 @@
+"""Explicit module and provider registry (SYS-024, ARCHITECTURE §3.3) — the brief's "module discovery".
+
+No import-time magic: ``default_registry()`` lists every module class with one line each. A module is
+added to ``MODULES`` in the milestone that implements it; until then the menu says "not available yet".
+Providers (package managers, desktops, display back-ends) declare ``supports(facts)``; the first provider
+that supports the facts is selected, none means "unsupported" (never a crash, D34j).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any, Protocol
+
+from fai_linop.core.module import Facts, Module
+
+
+class Provider(Protocol):
+    name: str
+
+    def supports(self, facts: Facts) -> bool: ...
+
+
+class Registry:
+    def __init__(self, modules: Iterable[type[Module]] = ()) -> None:
+        self._modules: dict[str, Module] = {}
+        self._providers: dict[str, list[Any]] = {}
+        for cls in modules:
+            self.register(cls)
+
+    # ---------------------------------------------------------- modules
+    def register(self, cls: type[Module]) -> Module:
+        module_id = getattr(cls, "id", "")
+        if not module_id or not getattr(cls, "title", ""):
+            raise ValueError(f"{cls.__name__} must define id and title")
+        if module_id in self._modules:
+            raise ValueError(f"module '{module_id}' registered twice")
+        instance = cls()
+        self._modules[module_id] = instance
+        return instance
+
+    def modules(self) -> list[Module]:
+        """All modules in execution order (``order``, then id)."""
+        return sorted(self._modules.values(), key=lambda m: (m.order, m.id))
+
+    def get(self, module_id: str) -> Module | None:
+        return self._modules.get(module_id)
+
+    def for_menu(self, key: str) -> list[Module]:
+        return [m for m in self.modules() if m.menu == key]
+
+    def __len__(self) -> int:
+        return len(self._modules)
+
+    # -------------------------------------------------------- providers
+    def register_provider(self, kind: str, provider: Any) -> None:
+        self._providers.setdefault(kind, []).append(provider)
+
+    def providers(self, kind: str) -> list[Any]:
+        return list(self._providers.get(kind, []))
+
+    def select_provider(self, kind: str, facts: Facts) -> Any | None:
+        for provider in self._providers.get(kind, []):
+            if provider.supports(facts):
+                return provider
+        return None
+
+
+# One line per module, added by the milestone that implements it (M2+). M1 ships the core only.
+MODULES: tuple[type[Module], ...] = ()
+
+
+def default_registry() -> Registry:
+    return Registry(MODULES)
