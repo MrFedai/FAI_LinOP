@@ -1545,3 +1545,119 @@ checks the 13 rows, their `UNIT TESTED (M10)` and NOT TESTED notes, SYS-033, tha
 ### Questions for the owner
 
 - None.
+
+## M11 — Integration + compatibility (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M11 = brief phase 11 (task #34, branch `task/34-m11-entegrasyon-uyumluluk-v4-0-0`) |
+| Features implemented | SYS-048 (container matrix), SYS-049 (compatibility matrix from actual results) Planned → Implemented |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job on every test file (four runs, golden included), devops `lint` job |
+| Test results | 1517 passed, 1 skipped (PyYAML not in the dev environment; the CI lint job parses the workflow), 0 failed; lint green |
+| CI run | pending — filled by orchestrator (the container results exist only after a push) |
+| Features carried forward | none |
+| Known issues | container jobs never ran yet (no push from the worktree); `ubuntu:26.04` image availability unknown |
+| Next milestone | M12 — Stable release docs |
+
+### What was done
+
+- **Container matrix (SYS-048)** — `.github/workflows/ci.yml` keeps `lint` (now also `compileall scripts/` and a YAML parse
+  of the workflow) and `unit`, and adds `containers` (needs `lint`): `archlinux:latest`, `debian:13`, `ubuntu:24.04`,
+  `ubuntu:26.04` (`continue-on-error` with a written reason: the image may not be published yet — a failure is reported,
+  never a pass), `fedora:latest`. Host-driven `docker run` so the runner disk can be freed first (linop preflight wants
+  10 GB). Root only prepares the container (python3 + sudo, user `arcontest` with password-less sudo, repo copy); every
+  stage runs as `arcontest` (D15) through `tests/integration/container_check.py`: `bootstrap` (`./setup.sh --version`: uv
+  from PyPI into a private venv, then `linop`) → `check` (`linop check -v`, must report the container) → `plan`
+  (`profiles/mrfedai.toml` and the container profile, dry run) → `apply` (REAL `linop apply --yes` of
+  `tests/integration/container.toml`; journal must show applied steps; Terminator config byte-identical to
+  `configs/terminator/config` (D8), `~/.zshrc` block, Oh-My-Zsh complete, login shell zsh) → `again` (same apply: "Nothing
+  to do", no applied step in its journal) → `rollback` (`linop rollback <first run> --yes`: watched files and login shell
+  equal the pre-apply baseline; package installs listed as NOT rolled back, D6) → `reset` (`linop --dry-run reset`, nothing
+  changed, D19) → `catalog` (`scripts/verify_catalog.py --report`, exit 1 on any MISSING name). Logs, journals and the
+  catalog report are uploaded as artifact `integration-<name>`.
+- **Container-safe module set** (`tests/integration/container.toml`, every module named explicitly on / off):
+  `apps.install` (group `base` — official packages on all four distros), `terminal.terminator` (package + D8 file),
+  `terminal.zsh` (package, pinned Oh-My-Zsh + plugin clones, `~/.zshrc` block, chsh), `fonts.manager` (fontconfig, font
+  packages, `50-linop-fallback.conf`, fc-cache). Reason: they change only official packages and files under the container
+  user's `$HOME` (+ that user's login shell), so idempotency and rollback can be checked exactly, and together they cover
+  every action kind the flow has (package, file, git clone, chsh, command). Left out (rule 3 / rule 4): `desktop.*` (no
+  session / D-Bus), `display.monitors` (no DRM / EDID), `gaming.*` (no GPU), `security.*` (systemd / kernel / firewall /
+  sshd), `optimize.*` and `debloat.*` (services, package removal), Flatpak (`flatpak_fallback = false`: needs the system
+  helper), third-party repositories. The owner profile still runs as a dry-run plan in every container.
+- **Helper safety** — `container_check.py` (stdlib only, test-only, no product logic) refuses with exit 2 unless
+  `LINOP_REAL_RUN=1` **and** a container marker (`/.dockerenv`, `/run/.containerenv`, `/run/systemd/container`,
+  `$container`) **and** a non-root user. Parameterless call runs all eight stages in order and prints
+  `=== [n/8] stage …`, every command's exit code and duration.
+- **Brief PHASE 11 list** — `tests/unit/test_m11_coverage.py` reads the 14 items from `docs/SPEC.md` itself and maps each to
+  ≥ 3 existing test functions (AST check, nothing imported); a new item in the brief fails the test until mapped. Also
+  asserts that no unit / golden test imports `subprocess` or sets `LINOP_REAL_RUN` (brief §10).
+- **Container contract, unit level** — `tests/unit/test_m11_container.py`: the profile validates against the registry and
+  the catalog; per family (arch / debian / fedora) every planned action is a safe kind, files and clones under `$HOME`, no
+  removal / upgrade / repository change, nothing executed while planning; after one apply (FakeRunner) the same plan is
+  empty for all four modules (what the `again` stage asserts for real); Terminator deployed byte-identical; helper guards,
+  journal reading, baseline compare; the workflow names every image and stage.
+- **Docs** — `docs/TESTING.md` (new): labels, unit commands (`uv run pytest`, `main.py --dry-run / --check`), the container
+  stages and per-distro podman / docker commands, and the owner's 14-step NATIVE checklist (D20: check, plan, staged run,
+  monitor modes D13, dark theme + dotfile diff D8, shell, fonts, NVIDIA modeset, idempotency, runs + rollback, reset dry
+  run, reboot + Windows side; where to record). `docs/COMPATIBILITY_MATRIX.md`: per-distro table rewritten with no empty
+  cell (UNIT TESTED where per-family unit tests prove it; `pending CI run (container <name>)` where the container job
+  exercises it; NOT TESTED (container: reason) for GPU, monitors, desktops, gaming, services, interrupted runs; N/A only for
+  BlackArch outside Arch); the desktop table's "—" cells now say N/A with the reason.
+
+### Files
+
+New: `tests/integration/container.toml`, `tests/integration/container_check.py`,
+`tests/unit/{test_m11_container,test_m11_coverage,test_m11_rows}.py`, `docs/TESTING.md`.
+Modified: `.github/workflows/ci.yml`, `fai_linop/data/features.toml` (SYS-048, SYS-049; notes of SYS-026, SYS-027),
+`docs/FEATURE_REGISTRY.md` (generator output, matched by hand — see Deviations), `docs/COMPATIBILITY_MATRIX.md`, this file.
+No product code under `fai_linop/` changed (no bug exposed at unit level); `configs/` untouched.
+
+### Evidence
+
+- `unit` `20261129-135541-3996-unit` (test_m11_container) → `4 failed, 16 passed`: six terminal module ids missing from the
+  container profile (kitty / alacritty / gnome_terminal / starship / fish / bash) and a missing tmp folder in the test; fixed.
+- `unit` `20261129-135640-7d51-unit` → 1 failed: the coverage test matched its own search string; fixed.
+- `unit` `20261129-135652-2c5d-unit` (test_m11_container, test_m11_coverage) → passed.
+- `unit` `20261129-140108-814d-unit` (m11 rows / container / coverage, features) → `1 failed, 59 passed, 1 skipped`: only the
+  registry Markdown sync (expected before regeneration); `20261129-140147-2f31-unit` after matching it → passed.
+- Closing: `lint` `20261129-140204-fd2e-lint` → exit 0; every test file in four runs: `20261129-140208-9920-unit` →
+  `562 passed`, `20261129-140210-35d0-unit` → `311 passed, 1 skipped`, `20261129-140213-bcd9-unit` → `339 passed`,
+  `20261129-140215-25a5-unit` → `305 passed` (1517 passed, 1 skipped, 0 failed).
+- CI run: pending — filled by orchestrator.
+
+### What is NOT tested
+
+- The container jobs themselves: NOT RUN from this worktree (no push). Every container cell says `pending CI run`; the
+  orchestrator fills the run number and the real outcome. The workflow YAML is parsed only in the CI lint job (no PyYAML in
+  the dev environment; the unit test checks it as text and skips the structural check).
+- Containers will never show GPU, monitors, desktop sessions, gaming, firewall / sysctl / sshd / USBGuard, resume after a
+  real interruption or snapshot tools (rule 3). VM and NATIVE: NOT TESTED; the NATIVE checklist is for the owner (D20).
+
+### Risks
+
+- First CI run may expose container-only issues the unit level cannot: pacman 7 sandbox in Docker (mitigated with
+  `DisableSandbox` in the container only), `chsh` on Fedora (mapped to `util-linux`), terminator's GUI dependency size,
+  the 10 GB preflight disk check on the runner (disk freed first), mapping names `verify_catalog.py` reports MISSING (a real
+  finding, the job turns red — never hidden).
+- `ubuntu:26.04` may be missing or pre-release: allowed to fail, reported as such.
+
+### Deviations from the rules
+
+- `docs/FEATURE_REGISTRY.md` was matched to the generator output by hand (running `python3 -m fai_linop.core.features`
+  directly needs an interactive approval in this session); `test_features.py::test_registry_markdown_is_generated_and_in_sync`
+  compares it with `render_registry()` and is green.
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 4, Partially Supported 5, Planned 3, Removed 7, Tested 204
+(M11: SYS-048, SYS-049 Planned → Implemented — Implemented, not Tested, until the CI run is read). Open rows: only the three
+M12 release rows. `tests/unit/test_m11_rows.py` checks the M11 rows (pending + NOT TESTED stated), ArCoN F01–F33 and every
+v3.1.0 FEATURE_MATRIX row (F01–F36, F22b, N1–N5) still referenced, only M12 rows open, reasons kept, the compatibility
+matrix (no empty cell, rule-3 labels only, correct CI job names, no hardware / desktop claim from containers) and the
+TESTING.md NATIVE checklist.
+
+### Questions for the owner
+
+- None.
