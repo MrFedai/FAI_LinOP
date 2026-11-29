@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from fai_linop.core import features as F
 
 M3_IDS = ("SYS-001", "SYS-008", *(f"SYS-0{n}" for n in range(34, 47)))
@@ -14,4 +16,6 @@ def test_m3_rows_are_done_or_reasoned():
     for fid, row in rows.items():
         assert row["status"] in DONE or (row["status"] == "Partially Supported" and row.get("reason")), fid
         assert "UNIT TESTED" in row.get("notes", ""), f"{fid}: notes must state the test level (rule 3)"
-        assert "INTEGRATION TESTED" not in row.get("notes", ""), f"{fid}: no container run happened in M3"
+        notes = row.get("notes", "")
+        # A container label is only allowed with the CI run that produced it (rule 3; first real run in M11).
+        assert "INTEGRATION TESTED" not in notes or re.search(r"run \d{8,}", notes), f"{fid}: container label without a CI run"
