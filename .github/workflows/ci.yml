@@ -1,6 +1,8 @@
 name: CI
 
-# Lint + unit tests (M1). The distro container matrix arrives in M11.
+# Lint + unit tests (M1) + distro container matrix (M11, docs/TESTING.md).
+# Containers validate packages, files, idempotency and rollback only — never GPU, monitors, a desktop session or
+# gaming (CLAUDE.md rule 3): those stay NOT TESTED here.
 
 on:
   push:
@@ -16,7 +18,9 @@ jobs:
       - run: sudo apt-get install -y shellcheck
       - run: bash -n setup.sh
       - run: shellcheck setup.sh
-      - run: python3 -m compileall -q main.py fai_linop tests
+      - run: python3 -m compileall -q main.py fai_linop tests scripts
+      - name: workflow YAML parses
+        run: python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml', encoding='utf-8'))"
 
   unit:
     runs-on: ubuntu-24.04
@@ -31,3 +35,107 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
       - run: uv run pytest -ra
+
+  # One throw-away container per supported target (D4, D34j). Inside it, as the normal user `arcontest` with
+  # password-less sudo (D15: linop refuses root): setup.sh bootstrap -> linop check -> plan (owner profile, dry run)
+  # -> REAL apply of tests/integration/container.toml -> second apply = no change -> rollback -> verify_catalog.
+  # The helper tests/integration/container_check.py refuses to run without LINOP_REAL_RUN=1 or outside a container.
+  containers:
+    name: container ${{ matrix.name }}
+    needs: [lint]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: ${{ matrix.allow_failure }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: arch
+            image: archlinux:latest
+            allow_failure: false
+            # DisableSandbox: pacman 7's download sandbox (landlock) is not always permitted inside Docker
+            prepare: >-
+              sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf &&
+              pacman -Syu --noconfirm --needed sudo python
+          - name: debian-13
+            image: debian:13
+            allow_failure: false
+            prepare: >-
+              apt-get update &&
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
+              sudo python3 python3-venv ca-certificates
+          - name: ubuntu-24.04
+            image: ubuntu:24.04
+            allow_failure: false
+            prepare: >-
+              apt-get update &&
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
+              sudo python3 python3-venv ca-certificates
+          - name: ubuntu-26.04
+            image: ubuntu:26.04
+            allow_failure: true
+            reason: >-
+              ubuntu:26.04 may not be published on Docker Hub yet, or ship a pre-release userland; a failure here
+              is reported in docs/COMPATIBILITY_MATRIX.md as NOT TESTED / failed, never as a pass
+            prepare: >-
+              apt-get update &&
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
+              sudo python3 python3-venv ca-certificates
+          - name: fedora
+            image: fedora:latest
+            allow_failure: false
+            prepare: dnf -y install sudo python3 shadow-utils
+    env:
+      IT_EXEC: >-
+        --user arcontest --workdir /home/arcontest/FAI_LinOP
+        --env HOME=/home/arcontest --env USER=arcontest --env LOGNAME=arcontest
+        --env LINOP_REAL_RUN=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: free runner disk (linop preflight wants 10 GB free)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: pull ${{ matrix.image }}
+        run: docker pull ${{ matrix.image }}
+      - name: start container
+        run: docker run -d --name linop -v "$GITHUB_WORKSPACE:/src:ro" ${{ matrix.image }} sleep infinity
+      - name: prepare (root, test-only) - python3 + sudo, user arcontest, repo copy
+        run: |
+          docker exec linop sh -c "${{ matrix.prepare }}"
+          docker exec linop sh -c 'useradd -m -s /bin/bash arcontest &&
+            printf "arcontest ALL=(ALL) NOPASSWD: ALL\n" > /etc/sudoers.d/arcontest &&
+            chmod 0440 /etc/sudoers.d/arcontest &&
+            cp -a /src /home/arcontest/FAI_LinOP &&
+            chown -R arcontest:arcontest /home/arcontest/FAI_LinOP'
+      - id: bootstrap
+        name: bootstrap - setup.sh installs uv, linop --version
+        run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py bootstrap
+      - name: linop check - detection report
+        run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py check
+      - name: linop plan - owner profile + container profile (dry run)
+        run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py plan
+      - id: apply
+        name: linop apply - REAL, container profile
+        run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py apply
+      - name: linop apply again - must change nothing (idempotency)
+        if: ${{ !cancelled() && steps.apply.outcome == 'success' }}
+        run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py again
+      - name: linop rollback - files and login shell back, packages stay (D6)
+        if: ${{ !cancelled() && steps.apply.outcome == 'success' }}
+        run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py rollback
+      - name: verify_catalog - package mapping against the real repositories
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py catalog
+      - name: collect logs
+        if: ${{ always() }}
+        run: |
+          mkdir -p it-out
+          docker cp linop:/home/arcontest/linop-it it-out/ || true
+          docker cp linop:/home/arcontest/.local/state/linop it-out/state || true
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: integration-${{ matrix.name }}
+          path: it-out/
+          if-no-files-found: warn

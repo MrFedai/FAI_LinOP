@@ -1,0 +1,68 @@
+# FAI_LinOP profile for the CI distro containers (M11, docs/TESTING.md). Test-only: never the owner's profile.
+#
+# Container-safe module set: everything here changes only packages from the official repositories and files in
+# the container user's $HOME (plus chsh for that user), so a real `linop apply` inside a throw-away container is
+# safe, a second apply must change nothing (idempotency) and `linop rollback` must restore every file.
+# Left out on purpose (rule 3 — containers do not validate them): desktop.* (no session / D-Bus), display.monitors
+# (no monitors / EDID), gaming.* (no GPU), security.* (firewall / sysctl / sshd need systemd + kernel),
+# optimize.* and debloat.* (system services, package removal), Flatpak (needs the system helper).
+
+[profile]
+name = "ci-container"
+description = "M11 container integration run: packages base + zsh + terminator + fonts"
+
+[modules]
+"apps.install" = true          # package groups below: base only (official repos on every distro)
+"terminal.terminator" = true   # package + configs/terminator/config, byte-identical (D8)
+"terminal.zsh" = true          # zsh + Oh-My-Zsh (pinned clones, ONE-WAY) + ~/.zshrc block + chsh
+"fonts.manager" = true         # fontconfig + font packages + 50-linop-fallback.conf (D34e, D35)
+"terminal.kitty" = false
+"terminal.alacritty" = false
+"terminal.gnome_terminal" = false
+"terminal.starship" = false
+"terminal.fish" = false
+"terminal.bash" = false
+"desktop.gnome" = false
+"desktop.hyprland" = false
+"desktop.kde" = false
+"desktop.xfce" = false
+"desktop.generic" = false
+"display.monitors" = false
+"gaming.drivers" = false
+"gaming.setup" = false
+"security.tools" = false
+"security.firewall" = false
+"security.hardening" = false
+"security.ssh" = false
+"security.hardened" = false
+"security.scan" = false
+"security.blackarch" = false
+"optimize.steps" = false
+"optimize.cleanup" = false
+"debloat.gnome" = false
+"debloat.review" = false
+
+[packages]
+groups = ["base"]
+extra = []
+flatpak_fallback = false       # no Flathub in a container (flatpak needs its system helper)
+aur_helper = "yay"             # not used: base, zsh, terminator and the fonts are official packages
+
+[terminal]
+emulator = "terminator"
+
+[shell]
+name = "zsh"
+set_default = true
+ohmyzsh = true
+zsh_theme = "agnoster"
+zsh_plugins = ["git", "zsh-autosuggestions", "zsh-syntax-highlighting"]
+
+[theme]
+mode = "dark"
+
+[desktop]
+primary = "none"
+
+[wallpaper]
+mode = "none"
