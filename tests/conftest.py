@@ -31,6 +31,16 @@ def isolated_home(tmp_path, monkeypatch):
     return home
 
 
+@pytest.fixture(autouse=True)
+def isolated_system_root(tmp_path, monkeypatch):
+    """`linop` detection reads an empty fake root by default, never this machine's /etc, /proc or /sys.
+    Tests that need a system build a tree under tmp_path (see tests/unit/sysroot.py)."""
+    root = tmp_path / "empty-root"
+    root.mkdir()
+    monkeypatch.setattr("fai_linop.cli.SYSTEM_ROOT", root)
+    return root
+
+
 @pytest.fixture
 def console():
     return Console(file=io.StringIO(), force_terminal=False, width=200, highlight=False)

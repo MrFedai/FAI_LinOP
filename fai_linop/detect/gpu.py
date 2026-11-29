@@ -1,0 +1,143 @@
+"""GPU detection (SYS-011) from ``/sys/bus/pci/devices`` (display class 0x03xx).
+
+Vendor from the PCI vendor id (NVIDIA 0x10de, AMD 0x1002, Intel 0x8086), the bound kernel driver from the
+``driver`` link, the marketing name from ``lspci -mm -nn -D`` when lspci is installed (optional).
+NVIDIA open kernel modules support Turing and newer: PCI device id >= 0x1E00 (threshold verified against
+v3.1.0 ``fai_linop/hardware/linux.py`` NVIDIA_OPEN_MIN_DEVICE; Volta / Pascal / Maxwell are below it).
+Whether the loaded NVIDIA module is the open or the proprietary one is read from /proc/driver/nvidia/version.
+The NVIDIA path is the owner's (D20): NATIVE tests run on the owner's machine, not here.
+"""
+
+from __future__ import annotations
+
+import os
+import shlex
+from dataclasses import dataclass
+from pathlib import Path
+
+from fai_linop.core.runner import CommandRunner
+from fai_linop.detect import ROOT, read_line, read_text, under
+
+VENDORS = {0x10DE: "nvidia", 0x1002: "amd", 0x1022: "amd", 0x8086: "intel",
+           0x1AF4: "virtual", 0x15AD: "virtual", 0x1234: "virtual", 0x80EE: "virtual", 0x1414: "virtual"}
+VENDOR_NAMES = {"nvidia": "NVIDIA", "amd": "AMD", "intel": "Intel", "virtual": "Virtual"}
+NVIDIA_OPEN_MIN_DEVICE = 0x1E00
+PROBE_TIMEOUT = 10.0
+
+
+@dataclass(frozen=True)
+class GPU:
+    slot: str  # PCI address, e.g. 0000:01:00.0
+    vendor_id: int
+    device_id: int
+    vendor: str  # nvidia | amd | intel | virtual | other
+    driver: str = ""  # bound kernel driver: nvidia | nouveau | amdgpu | i915 | xe | "" (none)
+    name: str = ""  # from lspci, "" when lspci is missing
+    boot_vga: bool = False
+
+    @property
+    def nvidia_open_capable(self) -> bool:
+        return self.vendor == "nvidia" and self.device_id >= NVIDIA_OPEN_MIN_DEVICE
+
+    @property
+    def pci_id(self) -> str:
+        return f"{self.vendor_id:04x}:{self.device_id:04x}"
+
+    @property
+    def label(self) -> str:
+        vendor = VENDOR_NAMES.get(self.vendor, "Unknown vendor")
+        name = self.name or f"[{self.pci_id}]"
+        text = name if name.lower().startswith(vendor.lower()) else f"{vendor} {name}"
+        return text + (f" ({self.driver})" if self.driver else " (no driver)")
+
+
+@dataclass(frozen=True)
+class GPUs:
+    devices: tuple[GPU, ...] = ()
+    nvidia_driver: str = ""  # version of the loaded NVIDIA module ("" when not loaded)
+    nvidia_module: str = ""  # open | proprietary | "" (not loaded)
+    problems: tuple[str, ...] = ()
+
+    @property
+    def vendors(self) -> tuple[str, ...]:
+        return tuple(sorted({g.vendor for g in self.devices}))
+
+    @property
+    def hybrid(self) -> bool:
+        return len({g.vendor for g in self.devices if g.vendor in ("nvidia", "amd", "intel")}) > 1
+
+
+def _hex(text: str) -> int | None:
+    try:
+        return int(text, 16)
+    except ValueError:
+        return None
+
+
+def _driver(dev: Path) -> str:
+    try:
+        return os.path.basename(os.readlink(dev / "driver"))
+    except OSError:
+        return ""
+
+
+def lspci_names(runner: CommandRunner) -> dict[str, str]:
+    """slot -> "Vendor Device" from ``lspci -mm -nn -D``; empty when lspci is missing or fails."""
+    if runner.which("lspci") is None:
+        return {}
+    result = runner.run(["lspci", "-mm", "-nn", "-D"], mutating=False, timeout=PROBE_TIMEOUT)
+    if not result.ok:
+        return {}
+    names: dict[str, str] = {}
+    for line in result.stdout.splitlines():
+        try:
+            fields = shlex.split(line)
+        except ValueError:
+            continue
+        if len(fields) >= 4:
+            vendor, device = (_strip_id(f) for f in fields[2:4])
+            names[fields[0]] = f"{vendor} {device}".strip()
+    return names
+
+
+def _strip_id(field: str) -> str:
+    """'NVIDIA Corporation [10de]' -> 'NVIDIA Corporation'."""
+    head, sep, tail = field.rpartition(" [")
+    return head if sep and tail.endswith("]") else field
+
+
+def _nvidia_module(root: Path) -> tuple[str, str]:
+    text = read_text(under(root, "/proc/driver/nvidia/version")) or ""
+    version = read_line(under(root, "/sys/module/nvidia/version"))
+    if not text and not version:
+        return "", ""
+    kind = "open" if "Open Kernel Module" in text else "proprietary" if text else ""
+    if not version:
+        for token in text.split():
+            if token.count(".") >= 1 and token.replace(".", "").isdigit():
+                version = token
+                break
+    return version, kind
+
+
+def detect_gpus(runner: CommandRunner, root: Path = ROOT) -> GPUs:
+    base = under(root, "/sys/bus/pci/devices")
+    problems: list[str] = []
+    try:
+        entries = sorted(base.iterdir())
+    except OSError:
+        return GPUs(problems=("/sys/bus/pci/devices not readable: no GPU information",))
+    names = lspci_names(runner) if entries else {}
+    devices: list[GPU] = []
+    for dev in entries:
+        if not read_line(dev / "class").lower().startswith("0x03"):
+            continue
+        vendor_id, device_id = _hex(read_line(dev / "vendor")), _hex(read_line(dev / "device"))
+        if vendor_id is None or device_id is None:
+            problems.append(f"{dev.name}: vendor / device id not readable")
+            continue
+        devices.append(GPU(slot=dev.name, vendor_id=vendor_id, device_id=device_id,
+                           vendor=VENDORS.get(vendor_id, "other"), driver=_driver(dev), name=names.get(dev.name, ""),
+                           boot_vga=read_line(dev / "boot_vga") == "1"))
+    version, kind = _nvidia_module(root)
+    return GPUs(devices=tuple(devices), nvidia_driver=version, nvidia_module=kind, problems=tuple(problems))

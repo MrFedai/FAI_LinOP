@@ -33,10 +33,12 @@ from fai_linop.core.profile import Profile
 from fai_linop.core.registry import Registry, default_registry
 from fai_linop.core.runner import CommandRunner, RealRunner
 from fai_linop.core.state import Paths, RunLock, new_run_id
+from fai_linop.detect.system import SystemInfo, detect_system
 from fai_linop.ui.menu import ConsoleUI, run_menu
 from fai_linop.ui.report import Reporter
 
 MUTATING_COMMANDS = ("menu", "apply")
+SYSTEM_ROOT = Path("/")  # detection reads /etc, /proc, /sys under this root (unit tests point it at tmp_path)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -80,6 +82,8 @@ def main(
     system: str | None = None,
     euid: int | None = None,
     preflight: Preflight | None = None,
+    root: Path | None = None,
+    machine: str | None = None,
 ) -> int:
     """Entry point of `linop` and `python3 main.py`. Keyword arguments are injection points for tests."""
     console = console or Console(highlight=False)
@@ -117,15 +121,20 @@ def main(
             for p in problems:
                 log.error(f"profile {profile.path}: {p}")
             return int(ExitCode.FAILURE)
+        # read-only detection (M2): header, `check`, and facts for the modules' validate()
+        info = detect_system(runner, root=root if root is not None else SYSTEM_ROOT,
+                             env=env if env is not None else os.environ, machine=machine)
         ctx = Context(
             runner=runner, profile=profile, journal=journal, log=log, paths=paths,
             backup=BackupStore(paths.backup_dir(run_id), runner, dry_run=dry_run),
-            dry_run=dry_run, verbose=args.verbose,
+            facts={"system": info}, dry_run=dry_run, verbose=args.verbose,
         )
         ui = ConsoleUI(log, stream=stdin)
         preflight = preflight or Preflight(runner, log)
         if command == "check":
             return run_check(ctx, registry)
+        if info.virtualisation.live and command != "menu":  # the menu header warns itself
+            log.warning("Live system detected: every change is lost at the next reboot.")  # SYS-005
         if not len(registry):
             log.warning("No modules are available in this build yet (core foundation only).")
         if command == "plan":
@@ -135,8 +144,10 @@ def main(
             with RunLock(paths.lock_file):
                 outcome = BatchFlow(ctx, ui, preflight).run(registry.modules(), yes=args.yes)
             return int(outcome.exit_code)
-        # menu: staged flow, one module at a time (D30)
-        Reporter(log).header()
+        # menu: system header (SYS-014), then the staged flow, one module at a time (D30)
+        reporter = Reporter(log)
+        reporter.header()
+        reporter.system_header(info)
         staged = StagedFlow(ctx, ui, preflight)
 
         def run_modules(modules: list[Module]) -> int:
@@ -158,15 +169,20 @@ def main(
 
 
 def run_check(ctx: Context, registry: Registry) -> int:
-    """Read-only report. Distribution, desktop, hardware and monitor detection arrive in M2 (detect/)."""
+    """Read-only compatibility report (SYS-019, brief §8): detection, support level, module availability.
+
+    Prints a report on every Linux system, unknown ones included (D34j); exit code 0 unless detection is
+    impossible, which it never is (each detector degrades to "unknown").
+    """
     log = ctx.log
-    Reporter(log).header()
-    log.info(f"System: {platform.system()} {platform.release()} ({platform.machine()})")
-    log.info(f"Python: {platform.python_version()}")
-    log.info(f"User: {os.environ.get('USER', '?')} (uid {os.getuid()})")
+    reporter = Reporter(log)
+    reporter.header()
+    info: SystemInfo = ctx.facts["system"]
+    reporter.compatibility(info, ctx.verbose)
+    log.debug(f"Python: {platform.python_version()}")
+    log.debug(f"User: {os.environ.get('USER', '?')} (uid {os.getuid()})")
     log.info(f"Profile: {ctx.profile.path} ({'found' if ctx.profile.exists else 'not created yet'})")
-    log.info(f"State: {ctx.paths.state_dir}")
-    log.info("Distribution / desktop / hardware detection: not available yet (M2).")
+    log.debug(f"State: {ctx.paths.state_dir}")
     if not len(registry):
         log.info("Modules: none registered in this build yet.")
         return int(ExitCode.OK)

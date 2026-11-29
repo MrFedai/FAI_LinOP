@@ -1,0 +1,6 @@
+this is not an os-release file
+ID="arch
+NAME
+=no-key
+ID LIKE=arch
+ÿþ garbage line

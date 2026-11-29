@@ -14,8 +14,68 @@ from rich.table import Table
 from fai_linop import DISPLAY_NAME, __version__
 from fai_linop.core.log import RunLog
 from fai_linop.core.module import Module, ModuleResult, Plan
+from fai_linop.detect.system import SystemInfo
 
 STATUS_STYLE = {"completed": "green", "skipped": "yellow", "failed": "bold red", "partial": "yellow"}
+SUPPORT_STYLE = {"supported": "green", "experimental": "yellow", "unknown": "bold red"}
+
+
+def system_facts(info: SystemInfo) -> list[tuple[str, str, str]]:
+    """(label, value, status) rows of the brief §8 header; status "" when there is nothing to judge."""
+    d, pm, s, gpus = info.distribution, info.package_manager, info.session, info.gpus
+    if pm.consistent:
+        pm_value, pm_status = pm.name, "ok"
+    elif pm.expected:
+        pm_value, pm_status = ", ".join(pm.present) or "none found", f"{pm.expected} missing"
+    else:
+        pm_value, pm_status = ", ".join(pm.present) or "none found", "no provider for this distribution"
+    session = s.session_type if not s.remote or s.session_type == "ssh" else f"{s.session_type} over SSH"
+    gpu_value = "; ".join(g.label for g in gpus.devices) or "none detected"
+    nvidia = [g for g in gpus.devices if g.vendor == "nvidia"]
+    gpu_status = ""
+    if nvidia:
+        gpu_status = "NVIDIA open modules ok" if all(g.nvidia_open_capable for g in nvidia) else \
+            "NVIDIA older than Turing: open modules unsupported"
+    connected = list(info.monitors)
+    mon_value = "; ".join(m.label for m in connected) or "none detected"
+    mon_status = f"{len(connected)} connected" if connected else ""
+    return [
+        ("Operating System", d.display_name, f"{d.tier}: {d.reason}"),
+        ("Version", d.version or "unknown", ""),
+        ("Desktop", s.desktop_name, s.desktop_support if s.desktop else ""),
+        ("Session", session, ""),
+        ("Package Manager", pm_value, pm_status),
+        ("GPU", gpu_value, gpu_status),
+        ("Monitors", mon_value, mon_status),
+    ]
+
+
+def system_details(info: SystemInfo) -> list[tuple[str, str]]:
+    """Extra rows for -v."""
+    d, h, s, v = info.distribution, info.hardware, info.session, info.virtualisation
+    rows = [
+        ("ID / ID_LIKE", f"{d.id or '-'} / {' '.join(d.id_like) or '-'}"),
+        ("Family", d.family or "unknown"),
+        ("os-release", d.source or "not found"),
+        ("Architecture", h.architecture or "unknown"),
+        ("Kernel", h.kernel or "unknown"),
+        ("CPU", f"{h.cpu_model or 'unknown'}" + (f" ({h.cpu_threads} threads)" if h.cpu_threads else "")),
+        ("Memory", h.memory_text),
+        ("Storage (/)", h.storage_text),
+        ("Display server", s.display_server or "none"),
+        ("D-Bus session", "yes" if s.dbus else "no"),
+        ("Virtualisation", v.summary),
+    ]
+    rows += [("  evidence", e) for e in v.evidence]
+    if info.gpus.nvidia_driver:
+        rows.append(("NVIDIA driver", f"{info.gpus.nvidia_driver} ({info.gpus.nvidia_module or 'unknown'} module)"))
+    for g in info.gpus.devices:
+        rows.append((f"  GPU {g.slot}", f"{g.pci_id}" + (" boot VGA" if g.boot_vga else "")))
+    for m in info.monitors:
+        modes = ", ".join(mode.text for mode in m.edid.modes[:8]) if m.edid else ", ".join(m.kernel_modes[:8])
+        rows.append((f"  Monitor {m.connector}", f"{m.identity_text}; modes: {modes or 'none'}"))
+        rows += [(f"  Monitor {m.connector}", f"problem: {p}") for p in m.problems]
+    return rows
 
 
 class Reporter:
@@ -26,6 +86,47 @@ class Reporter:
     def header(self) -> None:
         self.log.record("info", f"{DISPLAY_NAME} {__version__}")
         self.console.print(f"[bold cyan]{DISPLAY_NAME}[/] [dim]{__version__}[/]")
+
+    def system_header(self, info: SystemInfo) -> None:
+        """Brief §8 header above the menu (SYS-014): one line per fact, short (D30)."""
+        self.log.record("info", "system", **{label: value for label, value, _ in system_facts(info)},
+                        support=info.support)
+        for label, value, _ in system_facts(info):
+            self.console.print(f"{label}: {escape(value)}", highlight=False)
+        if info.support != "supported":
+            self.log.warning(f"Support level: {info.support} — {info.distribution.reason}")
+        if info.virtualisation.live:
+            self.log.warning("Live system detected: every change is lost at the next reboot.")
+
+    def compatibility(self, info: SystemInfo, verbose: bool) -> None:
+        """`linop check` (SYS-019): the §8 facts with a status column; -v adds hardware and evidence rows."""
+        table = Table(title="Compatibility")
+        table.add_column("Item")
+        table.add_column("Detected")
+        table.add_column("Status")
+        for label, value, status in system_facts(info):
+            table.add_row(label, escape(value), escape(status))
+            self.log.record("info", "check", item=label, value=value, status=status)
+        details = system_details(info)
+        for label, value in details:
+            self.log.record("debug", "check detail", item=label, value=value)
+        if verbose:
+            for label, value in details:
+                table.add_row(f"[dim]{escape(label)}[/]", escape(value), "")
+        self.console.print(table)
+        style = SUPPORT_STYLE.get(info.support, "")
+        self.console.print(f"Support level: [{style}]{info.support}[/]", highlight=False)
+        self.log.record("info", "support", level=info.support, reason=info.distribution.reason)
+        if info.support == "unknown":
+            self.log.warning("Unknown distribution: modules that install packages are unavailable here; "
+                             "read-only checks still work.")
+        if info.virtualisation.live:
+            self.log.warning("Live system detected: every change is lost at the next reboot.")
+        if info.virtualisation.container or info.virtualisation.vm:
+            self.log.info(f"Running in a {info.virtualisation.summary}: hardware, GPU, monitor and desktop "
+                          "results do not describe a physical machine.")
+        for problem in info.problems:
+            self.log.warning(problem)
 
     def show_plan(self, module: Module, plan: Plan, verbose: bool) -> None:
         self.log.info(f"{module.title}: {len(plan.actions)} change(s)")

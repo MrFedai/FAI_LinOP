@@ -37,8 +37,8 @@ def test_check_is_read_only_and_logs_to_tmp(console, paths):
     runner = FakeRunner()
     assert main(["--check"], console=console, runner=runner, system="Linux", euid=1000) == 0
     text = output(console)
-    assert "FAI_LinOP" in text and "not available yet (M2)" in text
-    assert runner.calls == []
+    assert "FAI_LinOP" in text and "Compatibility" in text and "Support level: unknown" in text
+    assert runner.calls == []  # no tool on PATH (FakeRunner): detection falls back to files, runs nothing
     files = log_files(paths)
     assert len(files) == 1 and str(files[0]).startswith(str(paths.state_dir))
     assert read_log(files[0])[0]["command"] == "check"
@@ -106,7 +106,8 @@ def test_menu_entries_without_modules_say_not_available(console, paths):
     assert "1. Personal Configuration" in text and "10. Compatibility Check" in text and "0. Exit" in text
     assert "Terminal & Shell: not available yet" in text
     assert "Full staged run: not available yet" in text
-    assert "not available yet (M2)" in text  # the check entry ran
+    assert "Operating System: unknown Linux" in text  # system header above the menu (SYS-014)
+    assert "Compatibility" in text  # the check entry ran
     assert "✓" not in text  # no fake success
 
 
