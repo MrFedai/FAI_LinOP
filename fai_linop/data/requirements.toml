@@ -1,0 +1,426 @@
+# Configuration dependencies of the owner's dotfiles (D35, CFG-007…CFG-011, DSK-002). Reader: fai_linop/require/resolver.py.
+# Source: docs/SOURCE_AUDIT.md §9 (the inventory's §3 "configuration dependencies"); every row of that table is here.
+#
+# One [[requirement]] per thing a dotfile needs:
+#   id           unique, stable (tests and reports refer to it)
+#   dotfile      repo path (configs/…) or "generated:<file>" for files FAI_LinOP generates later (M5)
+#   ref          where the dotfile asks for it (file:line)
+#   desktop      gnome | hyprland | none — which desktop the dotfile belongs to (reports filter by the profile)
+#   kind         font | gtk-theme | icon-theme | extension | app | path
+#   name         what the dotfile names (font family, theme, extension uuid, program, path)
+#   package      logical id of data/packages.toml (M3); the per-distro name comes from there, never from here
+#   command      app only: the program looked up on PATH to see whether it is already present
+#   provided_by  satisfied by the base system / the desktop itself on every target distro (no package to install)
+#   flatpak      true = a Flathub install is a sensible way to satisfy it (D22: apps only, never fonts / themes)
+#   only         distros where it can be satisfied as the dotfile references it; elsewhere -> unsupported + `elsewhere`
+#   fallback     fonts: "sans" | "monospace" = the profile's [fonts] order through FAI_LinOP's fontconfig file (D34e);
+#                others: what happens instead (one line). No fallback -> "unsupported" report.
+#   note         shown with the resolution
+#
+# Resolution order per distro (ARCHITECTURE §7): native package -> Flatpak (where it makes sense) -> fallback ->
+# "unsupported" report. No external downloads for appearance dependencies in v4.0 (owner 2026-11-29, D35).
+# A package id that is not in data/packages.toml must be listed in [meta.unmapped] with the reason; the resolver
+# reports it on every distro (missing mapping = reported, never guessed — SYS-040).
+
+[meta]
+schema = 1
+source = "docs/SOURCE_AUDIT.md §9"
+
+[meta.unmapped]
+adwaita-fonts = "Adwaita Sans / Mono are not in data/packages.toml yet (names not verified per distro)"
+font-iosevka-nerd = "Iosevka Nerd Font is not in data/packages.toml (ArCoN never installed it, audit N-10)"
+wireplumber = "wireplumber (wpctl) is not in data/packages.toml yet (audit §10 catalog gap)"
+playerctl = "playerctl is not in data/packages.toml yet (audit §10 catalog gap)"
+
+# ======================================================================= configs/gno.conf (GNOME)
+
+[[requirement]]
+id = "gno.font.adwaita-sans"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:23 font-name='Adwaita Sans 11'"
+desktop = "gnome"
+kind = "font"
+name = "Adwaita Sans"
+package = "adwaita-fonts"
+fallback = "sans"
+
+[[requirement]]
+id = "gno.font.adwaita-mono"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:26 monospace-font-name='Adwaita Mono 11'"
+desktop = "gnome"
+kind = "font"
+name = "Adwaita Mono"
+package = "adwaita-fonts"
+fallback = "monospace"
+
+[[requirement]]
+id = "gno.gtk-theme.adw-gtk3-dark"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:24 gtk-theme='adw-gtk3-dark'"
+desktop = "gnome"
+kind = "gtk-theme"
+name = "adw-gtk3-dark"
+package = "adw-gtk-theme"
+fallback = "Adwaita: libadwaita / GTK4 apps stay dark through color-scheme='prefer-dark', GTK3 apps use the default theme"
+
+[[requirement]]
+id = "gno.icon-theme.adwaita"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:25 icon-theme='Adwaita'"
+desktop = "gnome"
+kind = "icon-theme"
+name = "Adwaita"
+provided_by = "the GNOME desktop (Adwaita is GNOME's own icon theme)"
+
+[[requirement]]
+id = "gno.cursor.default"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:18 cursor-theme='default'"
+desktop = "gnome"
+kind = "icon-theme"
+name = "default"
+provided_by = "the GNOME desktop ('default' is the distribution's default cursor theme)"
+
+[[requirement]]
+id = "gno.extension.clipboard-indicator"
+dotfile = "configs/gno.conf"
+ref = "setup.sh:518-528 (v2.5 installed it; gno.conf never enabled it)"
+desktop = "gnome"
+kind = "extension"
+name = "clipboard-indicator@tudmotu.com"
+package = "gnome-shell-extension-clipboard-indicator"
+note = "enabling it is the GNOME module's question (M6a, CFG-032)"
+
+[[requirement]]
+id = "gno.app.wl-clipboard"
+dotfile = "configs/gno.conf"
+ref = "setup.sh:518 (clipboard-indicator on Wayland)"
+desktop = "gnome"
+kind = "app"
+name = "wl-clipboard"
+package = "wl-clipboard"
+command = "wl-copy"
+
+[[requirement]]
+id = "gno.app.nautilus"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:99 favorite-apps org.gnome.Nautilus.desktop"
+desktop = "gnome"
+kind = "app"
+name = "nautilus"
+package = "nautilus"
+command = "nautilus"
+
+[[requirement]]
+id = "gno.app.terminator"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:93-95 custom0 <Alt>Return; gno.conf:99 favourite"
+desktop = "gnome"
+kind = "app"
+name = "terminator"
+package = "terminator"
+command = "terminator"
+
+[[requirement]]
+id = "gno.app.google-chrome"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:99 favorite-apps google-chrome.desktop"
+desktop = "gnome"
+kind = "app"
+name = "google-chrome"
+package = "google-chrome"
+command = "google-chrome-stable"
+flatpak = true
+note = "the Flatpak's desktop id is com.google.Chrome.desktop, so the favourite google-chrome.desktop stays empty there (gno.conf is not edited, D8)"
+
+[[requirement]]
+id = "gno.app.power-profiles-daemon"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:100 last-selected-power-profile='performance'"
+desktop = "gnome"
+kind = "app"
+name = "power-profiles-daemon"
+package = "power-profiles-daemon"
+command = "powerprofilesctl"
+
+[[requirement]]
+id = "gno.path.wallpaper"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:3-6, 42-43 picture-uri / picture-options"
+desktop = "gnome"
+kind = "path"
+name = "wallpaper image"
+fallback = "solid black: picture-uri='' and picture-options='none' (D18 default, profile wallpaper.mode = 'none')"
+note = "an image is used only with wallpaper.mode = 'file'; the private repo (D25) is optional"
+
+# ======================================================================= configs/terminator/config
+
+[[requirement]]
+id = "terminator.font.adwaita-mono"
+dotfile = "configs/terminator/config"
+ref = "terminator/config:20 font = Adwaita Mono 10"
+desktop = "none"
+kind = "font"
+name = "Adwaita Mono"
+package = "adwaita-fonts"
+fallback = "monospace"
+
+[[requirement]]
+id = "terminator.app.terminator"
+dotfile = "configs/terminator/config"
+ref = "the config belongs to Terminator"
+desktop = "none"
+kind = "app"
+name = "terminator"
+package = "terminator"
+command = "terminator"
+
+# ======================================================================= configs/hypr/hyprland.conf (Hyprland)
+
+[[requirement]]
+id = "hyprland.app.terminator"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:31 $terminal = terminator"
+desktop = "hyprland"
+kind = "app"
+name = "terminator"
+package = "terminator"
+command = "terminator"
+
+[[requirement]]
+id = "hyprland.app.nautilus"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:32 $fileManager = nautilus"
+desktop = "hyprland"
+kind = "app"
+name = "nautilus"
+package = "nautilus"
+command = "nautilus"
+
+[[requirement]]
+id = "hyprland.app.wofi"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:33 $menu = wofi --show drun"
+desktop = "hyprland"
+kind = "app"
+name = "wofi"
+package = "wofi"
+command = "wofi"
+
+[[requirement]]
+id = "hyprland.app.google-chrome"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:34 $web = google-chrome-stable"
+desktop = "hyprland"
+kind = "app"
+name = "google-chrome-stable"
+package = "google-chrome"
+command = "google-chrome-stable"
+flatpak = true
+note = "the Flatpak starts with `flatpak run com.google.Chrome`, not google-chrome-stable: the $web bind needs that (hyprland.conf is not edited, D8)"
+
+[[requirement]]
+id = "hyprland.app.nm-applet"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:44 exec-once = nm-applet &"
+desktop = "hyprland"
+kind = "app"
+name = "nm-applet"
+package = "network-manager-applet"
+command = "nm-applet"
+
+[[requirement]]
+id = "hyprland.path.polkit-agent"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:46 exec-once = /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
+desktop = "hyprland"
+kind = "path"
+name = "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
+package = "polkit-gnome"
+only = ["arch"]
+elsewhere = "this distribution installs the polkit agent under another path; hyprland.conf:46 stays byte-identical (D8), so that autostart line fails here"
+
+[[requirement]]
+id = "hyprland.app.wpctl"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:288-291 wpctl set-volume / set-mute"
+desktop = "hyprland"
+kind = "app"
+name = "wpctl"
+package = "wireplumber"
+command = "wpctl"
+
+[[requirement]]
+id = "hyprland.app.brightnessctl"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:292-293 brightnessctl"
+desktop = "hyprland"
+kind = "app"
+name = "brightnessctl"
+package = "brightnessctl"
+command = "brightnessctl"
+
+[[requirement]]
+id = "hyprland.app.playerctl"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:296-299 playerctl"
+desktop = "hyprland"
+kind = "app"
+name = "playerctl"
+package = "playerctl"
+command = "playerctl"
+
+[[requirement]]
+id = "hyprland.app.hyprlock"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:243 bind = $mainMod, L, exec, hyprlock"
+desktop = "hyprland"
+kind = "app"
+name = "hyprlock"
+package = "hyprlock"
+command = "hyprlock"
+
+[[requirement]]
+id = "hyprland.path.ax-shell"
+dotfile = "configs/hypr/hyprland.conf"
+ref = "hyprland.conf:319 source = ~/.config/Ax-Shell/config/hypr/ax-shell.conf"
+desktop = "hyprland"
+kind = "path"
+name = "~/.config/Ax-Shell/config/hypr/ax-shell.conf"
+note = "Ax-Shell's installer is deferred to v3.1 (D24) and line 319 stays byte-identical (owner, M6a): Hyprland reports the missing file"
+
+# ======================================================================= configs/hypr/hyprlock.conf
+
+[[requirement]]
+id = "hyprlock.app.hyprlock"
+dotfile = "configs/hypr/hyprlock.conf"
+ref = "the config belongs to hyprlock"
+desktop = "hyprland"
+kind = "app"
+name = "hyprlock"
+package = "hyprlock"
+command = "hyprlock"
+
+[[requirement]]
+id = "hyprlock.path.ax-shell-colors"
+dotfile = "configs/hypr/hyprlock.conf"
+ref = "hyprlock.conf:1 source = ~/.config/Ax-Shell/config/hypr/colors.conf"
+desktop = "hyprland"
+kind = "path"
+name = "~/.config/Ax-Shell/config/hypr/colors.conf"
+fallback = "~/.config/hypr/linop-colors.conf replaces the source line when Ax-Shell is absent (D18 #3)"
+
+[[requirement]]
+id = "hyprlock.font.iosevka-nerd"
+dotfile = "configs/hypr/hyprlock.conf"
+ref = "hyprlock.conf:36, 53, 68 font_family = Iosevka Nerd Font (+ Bold, Bold Italic)"
+desktop = "hyprland"
+kind = "font"
+name = "Iosevka Nerd Font"
+package = "font-iosevka-nerd"
+fallback = "monospace"
+note = "styles used: Regular, Bold, Bold Italic"
+
+[[requirement]]
+id = "hyprlock.path.current-wall"
+dotfile = "configs/hypr/hyprlock.conf"
+ref = "hyprlock.conf:6 path = ~/.current.wall"
+desktop = "hyprland"
+kind = "path"
+name = "~/.current.wall"
+fallback = "no background image: hyprlock shows its background colour"
+
+[[requirement]]
+id = "hyprlock.path.face-icon"
+dotfile = "configs/hypr/hyprlock.conf"
+ref = "hyprlock.conf:79 path = .face.icon"
+desktop = "hyprland"
+kind = "path"
+name = ".face.icon"
+fallback = "no avatar image: the avatar widget stays empty"
+
+# ======================================================================= configs/hypr/hypridle.conf
+
+[[requirement]]
+id = "hypridle.app.hypridle"
+dotfile = "configs/hypr/hypridle.conf"
+ref = "the config belongs to hypridle"
+desktop = "hyprland"
+kind = "app"
+name = "hypridle"
+package = "hypridle"
+command = "hypridle"
+
+[[requirement]]
+id = "hypridle.app.hyprlock"
+dotfile = "configs/hypr/hypridle.conf"
+ref = "hypridle.conf:2 lock_cmd = pidof hyprlock || hyprlock"
+desktop = "hyprland"
+kind = "app"
+name = "hyprlock"
+package = "hyprlock"
+command = "hyprlock"
+
+[[requirement]]
+id = "hypridle.app.brightnessctl"
+dotfile = "configs/hypr/hypridle.conf"
+ref = "hypridle.conf:9-10 brightnessctl -s / -r"
+desktop = "hyprland"
+kind = "app"
+name = "brightnessctl"
+package = "brightnessctl"
+command = "brightnessctl"
+
+[[requirement]]
+id = "hypridle.app.hyprctl"
+dotfile = "configs/hypr/hypridle.conf"
+ref = "hypridle.conf:4, 20-21 hyprctl dispatch dpms"
+desktop = "hyprland"
+kind = "app"
+name = "hyprctl"
+package = "hyprland"
+command = "hyprctl"
+
+[[requirement]]
+id = "hypridle.app.loginctl"
+dotfile = "configs/hypr/hypridle.conf"
+ref = "hypridle.conf:3, 15 loginctl lock-session"
+desktop = "hyprland"
+kind = "app"
+name = "loginctl"
+command = "loginctl"
+provided_by = "systemd (base system of every target distribution)"
+
+[[requirement]]
+id = "hypridle.app.systemctl"
+dotfile = "configs/hypr/hypridle.conf"
+ref = "hypridle.conf:26 systemctl suspend"
+desktop = "hyprland"
+kind = "app"
+name = "systemctl"
+command = "systemctl"
+provided_by = "systemd (base system of every target distribution)"
+
+# ======================================================================= generated by FAI_LinOP (M5)
+
+[[requirement]]
+id = "kitty.font.jetbrains-nerd"
+dotfile = "generated:kitty.conf"
+ref = "kitty.conf generated by terminal/kitty.py (M5)"
+desktop = "none"
+kind = "font"
+name = "JetBrainsMono Nerd Font"
+package = "font-jetbrains-nerd"
+fallback = "monospace"
+
+[[requirement]]
+id = "zsh.font.nerd-glyphs"
+dotfile = "generated:zsh theme (agnoster / powerlevel10k)"
+ref = "Oh-My-Zsh themes agnoster / powerlevel10k (M5)"
+desktop = "none"
+kind = "font"
+name = "JetBrainsMono Nerd Font"
+package = "font-jetbrains-nerd"
+fallback = "monospace"
+note = "Powerline / Nerd glyphs missing from the fallback font show as boxes"
