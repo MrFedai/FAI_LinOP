@@ -20,6 +20,8 @@ from fai_linop.desktop.kde import KdeModule
 from fai_linop.desktop.xfce import XfceModule
 from fai_linop.display.monitors import MonitorsModule
 from fai_linop.fonts.manager import FontsModule
+from fai_linop.gaming.drivers import DriversModule
+from fai_linop.gaming.gaming import SetupModule
 from fai_linop.security.blackarch import BlackArchModule
 from fai_linop.security.firewall import FirewallModule
 from fai_linop.security.hardened import HardenedModule
@@ -113,6 +115,8 @@ MODULES: tuple[type[Module], ...] = (
     SshModule,  # M8a security.ssh
     HardenedModule,  # M8a security.hardened
     ScanModule,  # M8a security.scan
+    DriversModule,  # M8b gaming.drivers
+    SetupModule,  # M8b gaming.setup
 )
 
 

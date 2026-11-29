@@ -28,7 +28,7 @@ def test_apps_toml_is_valid(catalog):
 def test_the_briefs_twelve_categories_each_with_apps(catalog):
     assert list(catalog.categories.values()) == CATEGORIES
     assert all(catalog.in_category(key) for key in catalog.categories)
-    assert len(catalog.apps) == 73
+    assert len(catalog.apps) == 75  # M8b added GameMode and MangoHud (gaming.setup items)
 
 
 def test_every_app_resolves_on_all_four_distros_or_is_unavailable_with_a_reason(catalog):
@@ -60,7 +60,8 @@ def test_presets_are_exactly_the_d28_groups(catalog):
 
 
 def test_optional_apps_are_outside_every_preset(catalog):
-    assert [a.id for a in catalog.apps.values() if a.optional] == ["cmake", "steam", "lutris", "heroic", "wine"]
+    assert [a.id for a in catalog.apps.values() if a.optional] == ["cmake", "steam", "lutris", "heroic", "wine",
+                                                                       "gamemode", "mangohud"]
     assert all(not a.groups for a in catalog.apps.values() if a.optional)
     assert all(a.locked for a in catalog.apps.values() if BASE in a.groups)
 

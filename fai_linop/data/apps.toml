@@ -293,6 +293,18 @@ category = "gaming"
 packages = ["wine"]
 optional = true
 
+[app.gamemode]
+name = "GameMode"
+category = "gaming"
+packages = ["gamemode", "lib32-gamemode"]
+optional = true
+
+[app.mangohud]
+name = "MangoHud"
+category = "gaming"
+packages = ["mangohud", "lib32-mangohud"]
+optional = true
+
 # ======================================================================= Media and Editing
 
 [app.vlc]

@@ -921,6 +921,73 @@ debian = { unavailable = "see nvidia-open" }
 ubuntu = { unavailable = "see nvidia-open" }
 fedora = { unavailable = "see nvidia-open" }
 
+[pkg.nvidia-legacy-dkms]
+groups = ["gpu"]
+description = "NVIDIA 580xx legacy driver (Maxwell, Pascal, Volta; DKMS)"
+optional = true
+arch = { aur = "nvidia-580xx-dkms", note = "Arch's own NVIDIA packages are open-module only (Turing and newer); older GPUs use the AUR legacy branch. NOT VERIFIED (M11)" }
+debian = { unavailable = "Debian: nvidia-driver (non-free) covers Maxwell and newer" }
+ubuntu = { unavailable = "Ubuntu: ubuntu-drivers picks the legacy branch itself" }
+fedora = { unavailable = "Fedora: akmod-nvidia (RPM Fusion nonfree) covers Maxwell and newer" }
+
+[pkg.nvidia-legacy-utils]
+groups = ["gpu"]
+description = "NVIDIA 580xx legacy userspace"
+optional = true
+arch = { aur = "nvidia-580xx-utils", note = "NOT VERIFIED (M11)" }
+debian = { unavailable = "see nvidia-legacy-dkms" }
+ubuntu = { unavailable = "see nvidia-legacy-dkms" }
+fedora = { unavailable = "see nvidia-legacy-dkms" }
+
+[pkg.lib32-nvidia-legacy-utils]
+groups = ["gpu"]
+description = "NVIDIA 580xx legacy userspace 32-bit"
+optional = true
+arch = { aur = "lib32-nvidia-580xx-utils", note = "needs [multilib] too. NOT VERIFIED (M11)" }
+debian = { unavailable = "Arch multilib split package" }
+ubuntu = { unavailable = "Arch multilib split package" }
+fedora = { unavailable = "Arch multilib split package" }
+
+[pkg.nvidia-driver]
+groups = ["gpu"]
+description = "NVIDIA driver metapackage (Debian non-free, DKMS)"
+arch = { unavailable = "Arch: nvidia-open / nvidia-open-dkms" }
+debian = { repo = "nvidia-driver", requires = "debian-non-free", note = "needs the contrib, non-free and non-free-firmware components" }
+ubuntu = { unavailable = "Ubuntu installs NVIDIA drivers with ubuntu-drivers" }
+fedora = { unavailable = "Fedora: akmod-nvidia (RPM Fusion nonfree)" }
+
+[pkg.firmware-misc-nonfree]
+groups = ["gpu"]
+description = "Non-free firmware (NVIDIA GSP and others)"
+arch = { unavailable = "Arch ships the firmware in linux-firmware" }
+debian = { repo = "firmware-misc-nonfree", requires = "debian-non-free" }
+ubuntu = { unavailable = "Ubuntu ships the firmware in linux-firmware" }
+fedora = { unavailable = "Fedora ships the firmware in linux-firmware" }
+
+[pkg.linux-headers-amd64]
+groups = ["gpu"]
+description = "Kernel headers for DKMS modules (Debian amd64 kernels)"
+arch = { unavailable = "Arch: the headers package of the running kernel (linux-headers, linux-lts-headers …)" }
+debian = { repo = "linux-headers-amd64", note = "amd64 kernels; other architectures use their own headers package" }
+ubuntu = { unavailable = "ubuntu-drivers pulls what the driver needs" }
+fedora = { unavailable = "akmods pulls kernel-devel itself" }
+
+[pkg.akmod-nvidia]
+groups = ["gpu"]
+description = "NVIDIA kernel module built by akmods (RPM Fusion nonfree)"
+arch = { unavailable = "Arch: nvidia-open / nvidia-open-dkms" }
+debian = { unavailable = "Debian: nvidia-driver (non-free)" }
+ubuntu = { unavailable = "Ubuntu installs NVIDIA drivers with ubuntu-drivers" }
+fedora = { repo = "akmod-nvidia", requires = "rpmfusion-nonfree" }
+
+[pkg.xorg-x11-drv-nvidia-cuda]
+groups = ["gpu"]
+description = "nvidia-smi, CUDA / NVENC libraries (RPM Fusion nonfree)"
+arch = { unavailable = "Arch: part of nvidia-utils" }
+debian = { unavailable = "Debian: part of the nvidia-driver dependencies" }
+ubuntu = { unavailable = "Ubuntu: part of the nvidia-driver-* package" }
+fedora = { repo = "xorg-x11-drv-nvidia-cuda", requires = "rpmfusion-nonfree" }
+
 [pkg.ubuntu-drivers-common]
 groups = ["gpu"]
 description = "ubuntu-drivers (NVIDIA driver installer)"
