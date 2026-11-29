@@ -139,7 +139,7 @@ PLANNED_MODULES = (
     "apps.install",
     "desktop.gnome", "desktop.hyprland", "desktop.kde", "desktop.xfce",
     "display.monitors",
-    "terminal.terminator", "terminal.kitty", "terminal.alacritty",
+    "terminal.terminator", "terminal.kitty", "terminal.alacritty", "terminal.gnome_terminal",
     "terminal.zsh", "terminal.fish", "terminal.bash", "terminal.starship",
     "fonts.manager",
     "security.tools", "security.scan", "security.firewall", "security.hardening", "security.ssh",
@@ -149,7 +149,14 @@ PLANNED_MODULES = (
     "debloat.gnome",
 )
 
-GNOME_PICTURE_OPTIONS = ("none", "wallpaper", "centered", "scaled", "stretched", "zoom", "spanned")
+# M5 choices (terminal/*.py ask with these same tuples)
+KITTY_THEMES = ("none", "dracula", "nord", "gruvbox_dark", "tokyo_night", "cyberpunk")
+ALACRITTY_THEMES = ("none", "dracula", "nord", "gruvbox_dark", "tokyo_night", "omni")
+ZSH_THEMES = ("agnoster", "robbyrussell", "bira", "powerlevel10k")
+ZSH_PLUGINS = ("git", "zsh-autosuggestions", "zsh-syntax-highlighting")  # v2.5 set (TRM-013)
+STARSHIP_PRESETS = ("none", "pastel", "tokyo-night", "pure-preset", "gruvbox-rainbow")
+
+GNOME_PICTURE_OPTIONS =("none", "wallpaper", "centered", "scaled", "stretched", "zoom", "spanned")
 DEFAULT_WALLPAPER_REPO = "https://github.com/MrFedai/wallp"  # D25 (owner decision 2026-11-27)
 _PNP = re.compile(r"^[A-Z]{3}$")
 
@@ -213,14 +220,19 @@ SCHEMA: dict[str, dict[str, Field]] = {
     },
     "terminal": {
         "emulator": _choice(("terminator", "kitty", "alacritty", "gnome-terminal", "none"), "terminator"),
+        # M5 (TRM-008 / TRM-009): themes come only from a pinned commit (data/requirements.toml [source])
+        "kitty_theme": _choice(KITTY_THEMES, "none"),
+        "alacritty_theme": _choice(ALACRITTY_THEMES, "none"),
     },
     "shell": {
         "name": _choice(("zsh", "fish", "bash"), "bash"),
         "set_default": Field("bool", True, doc="make it the login shell (chsh)"),
         "ohmyzsh": Field("bool", False, doc="Oh-My-Zsh by pinned git clone, never curl | sh (D24)"),
-        "zsh_theme": Field("str", "agnoster"),
-        "zsh_plugins": Field("list", []),
-        "starship": Field("bool", False),
+        "zsh_theme": _choice(ZSH_THEMES, "agnoster"),
+        "zsh_plugins": Field("list", list(ZSH_PLUGINS), doc="Oh-My-Zsh plugins; one whose command is missing is skipped"),
+        "starship": Field("bool", False, doc="start Starship from ~/.bashrc / config.fish"),
+        "starship_preset": _choice(STARSHIP_PRESETS, "none"),
+        "starship_copr": Field("bool", False, doc="Fedora only: allow the third-party COPR atim/starship"),
     },
     "theme": {
         "mode": _choice(("dark", "light"), "dark", "dark mode; GNOME / Hyprland keep their native files (D8)"),

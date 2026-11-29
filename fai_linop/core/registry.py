@@ -12,6 +12,15 @@ from collections.abc import Iterable
 from typing import Any, Protocol
 
 from fai_linop.core.module import Facts, Module
+from fai_linop.fonts.manager import FontsModule
+from fai_linop.terminal import GnomeTerminalModule
+from fai_linop.terminal.alacritty import AlacrittyModule
+from fai_linop.terminal.bash import BashModule
+from fai_linop.terminal.fish import FishModule
+from fai_linop.terminal.kitty import KittyModule
+from fai_linop.terminal.starship import StarshipModule
+from fai_linop.terminal.terminator import TerminatorModule
+from fai_linop.terminal.zsh import ZshModule
 
 
 class Provider(Protocol):
@@ -66,7 +75,17 @@ class Registry:
 
 
 # One line per module, added by the milestone that implements it (M2+). M1 ships the core only.
-MODULES: tuple[type[Module], ...] = ()
+MODULES: tuple[type[Module], ...] = (
+    FontsModule,  # M5 fonts.manager
+    TerminatorModule,  # M5 terminal.terminator
+    KittyModule,  # M5 terminal.kitty
+    AlacrittyModule,  # M5 terminal.alacritty
+    GnomeTerminalModule,  # M5 terminal.gnome_terminal
+    StarshipModule,  # M5 terminal.starship
+    ZshModule,  # M5 terminal.zsh
+    FishModule,  # M5 terminal.fish
+    BashModule,  # M5 terminal.bash
+)
 
 
 def default_registry() -> Registry:

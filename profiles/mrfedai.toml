@@ -41,7 +41,7 @@ name = "zsh"
 set_default = true
 ohmyzsh = true
 zsh_theme = "agnoster"
-zsh_plugins = []
+zsh_plugins = ["git", "zsh-autosuggestions", "zsh-syntax-highlighting"]   # the v2.5 set (TRM-013)
 
 [theme]
 mode = "dark"                  # gno.conf keeps color-scheme='prefer-dark', gtk-theme='adw-gtk3-dark' (D8)

@@ -24,10 +24,12 @@ class MenuEntry:
     key: str  # modules declare `menu = key`
     title: str
     milestone: str  # when its modules arrive (shown with "not available yet")
+    includes: tuple[str, ...] = ()  # further menu keys whose modules this entry also walks (in execution order)
 
 
 MENU: tuple[MenuEntry, ...] = (
-    MenuEntry("1", "personal", "Personal Configuration", "M4"),
+    # the owner's personal configuration (D26): fonts + Terminator, then the terminal / shell choices (M5)
+    MenuEntry("1", "personal", "Personal Configuration", "M4", includes=("terminal",)),
     MenuEntry("2", "apps", "Applications", "M7"),
     MenuEntry("3", "terminal", "Terminal & Shell", "M5"),
     MenuEntry("4", "desktop", "Desktop Customization", "M6a"),
@@ -97,10 +99,16 @@ class ConsoleUI:
         self.reporter.show_report(results, dry_run)
 
 
+def entry_modules(entry: MenuEntry, registry: Registry) -> list[Module]:
+    """The modules a menu entry runs: its own key plus ``includes``, in execution order, each once."""
+    keys = (entry.key, *entry.includes)
+    return [m for m in registry.modules() if m.menu in keys]
+
+
 def render_menu(ui: ConsoleUI, registry: Registry) -> None:
     ui.console.print()
     for entry in MENU:
-        available = bool(registry.for_menu(entry.key)) or entry.key == "check"
+        available = bool(entry_modules(entry, registry)) or entry.key == "check"
         suffix = "" if available else f"  [dim](not available yet — {entry.milestone})[/]"
         ui.console.print(f"{entry.number:>3}. {entry.title}{suffix}")
     full = "" if len(registry) else "  [dim](not available yet)[/]"
@@ -130,7 +138,7 @@ def run_menu(
             if entry.key == "check":
                 code = run_check()
                 continue
-            modules, title = registry.for_menu(entry.key), entry.title
+            modules, title = entry_modules(entry, registry), entry.title
         if not modules:
             ui.log.warning(f"{title}: not available yet (no module is registered for it in this build).")
             continue

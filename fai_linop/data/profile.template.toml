@@ -20,7 +20,8 @@ description = ""
 # On / off per module: the default answer of "Configure <module>?" in the staged flow (D30) and what
 # `linop apply` runs. A module that is not listed is off. Module ids of the v4.0 plan:
 #   apps.install · desktop.gnome · desktop.hyprland · desktop.kde · desktop.xfce · display.monitors ·
-#   terminal.terminator · terminal.kitty · terminal.alacritty · terminal.zsh · terminal.fish · terminal.bash ·
+#   terminal.terminator · terminal.kitty · terminal.alacritty · terminal.gnome_terminal · terminal.zsh ·
+#   terminal.fish · terminal.bash ·
 #   terminal.starship · fonts.manager · security.tools · security.scan · security.firewall ·
 #   security.hardening · security.ssh · security.hardened · security.blackarch · gaming.setup · gaming.drivers ·
 #   optimize.steps · optimize.cleanup · debloat.gnome
@@ -41,14 +42,18 @@ editor = ""
 
 [terminal]
 emulator = "terminator"   # terminator | kitty | alacritty | gnome-terminal | none
+kitty_theme = "none"      # none | dracula | nord | gruvbox_dark | tokyo_night | cyberpunk — pinned source only
+alacritty_theme = "none"  # none | dracula | nord | gruvbox_dark | tokyo_night | omni — pinned commit, imported
 
 [shell]
-name = "bash"             # zsh | fish | bash
-set_default = true        # make it the login shell (chsh)
-ohmyzsh = false           # Oh-My-Zsh, pinned git clone — never curl | sh (D24)
-zsh_theme = "agnoster"
-zsh_plugins = []
-starship = false
+name = "bash"             # zsh | fish | bash — the login shell
+set_default = true        # make it the login shell (chsh, only when it is not already)
+ohmyzsh = false           # Oh-My-Zsh, pinned git clone — never curl | sh (D24); ONE-WAY (D16)
+zsh_theme = "agnoster"    # agnoster | robbyrussell | bira | powerlevel10k (pinned clone)
+zsh_plugins = ["git", "zsh-autosuggestions", "zsh-syntax-highlighting"]   # a plugin whose command is missing is skipped
+starship = false          # start Starship from ~/.bashrc / config.fish (guarded: only when installed)
+starship_preset = "none"  # none | pastel | tokyo-night | pure-preset | gruvbox-rainbow (~/.config/starship.toml)
+starship_copr = false     # Fedora only: allow the third-party COPR atim/starship (never enabled by itself)
 
 [theme]
 mode = "dark"             # dark | light — GNOME / Hyprland keep their native dotfiles (D8); KDE / XFCE generated
