@@ -342,9 +342,9 @@ def test_parse_numbers():
 
 def test_staged_flow_saves_the_answers_to_the_profile(make_ctx, tmp_path):
     module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "essentials"]))
-    ui = ConsoleUI(ctx.log, stream=io.StringIO("y\n" + PICK + "n\n"))  # configure? → checklist → apply? no
-    outcome = StagedFlow(ctx, ui, Preflight(runner, ctx.log)).run([module])
-    assert outcome.results[0].status == "skipped" and not runner.executed_mutating
+    # configure? → checklist → summary → apply (FakeRunner); no second "Apply?" for package installs (D37)
+    ui = ConsoleUI(ctx.log, stream=io.StringIO("y\n" + PICK))
+    StagedFlow(ctx, ui, Preflight(runner, ctx.log)).run([module])
     data = tomllib.loads(ctx.profile.path.read_text(encoding="utf-8"))
     assert data["packages"]["groups"] == ["base", "power"] and data["packages"]["extra"] == SINGLES
     assert data["apps.install"]["approved_repos"] == ["aur"] and data["modules"]["apps.install"] is True

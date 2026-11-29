@@ -17,7 +17,7 @@ from fai_linop.core.module import Context, Question
 from fai_linop.core.profile import ALACRITTY_THEME_HINTS, ALACRITTY_THEMES
 from fai_linop.dotfiles.diff import SAME, FileChange, read_bytes
 from fai_linop.require.resolver import home_of
-from fai_linop.terminal import StepPlan, TerminalModule, file_action, has_files, load_sources, plan_clone
+from fai_linop.terminal import StepPlan, EmulatorModule, file_action, has_files, load_sources, plan_clone
 from fai_linop.terminal.kitty import THEMES_DIR
 
 THEMES = ALACRITTY_THEMES
@@ -44,9 +44,11 @@ def with_import(text: str, theme_file: str, owned_dir: str) -> str:
     return tomlkit.dumps(doc)
 
 
-class AlacrittyModule(TerminalModule):
+class AlacrittyModule(EmulatorModule):
     id = "terminal.alacritty"
     title = "Alacritty"
+    choice_hint = "fastest, minimal, themes"
+    emulator = "alacritty"
     features = ("TRM-007", "TRM-009")
     order = 320
     packages = ("alacritty",)

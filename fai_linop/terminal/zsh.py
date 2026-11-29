@@ -19,7 +19,7 @@ from fai_linop.dotfiles.diff import SAME, read_bytes
 from fai_linop.require.resolver import home_of
 from fai_linop.terminal import (
     StepPlan,
-    TerminalModule,
+    ShellModule,
     block_change,
     file_action,
     find_block,
@@ -60,9 +60,11 @@ def outside_block(text: str) -> str:
     return text if span is None else text[:span[0]] + text[span[1]:]
 
 
-class ZshModule(TerminalModule):
+class ZshModule(ShellModule):
     id = "terminal.zsh"
     title = "Zsh + Oh-My-Zsh"
+    choice_label = "Zsh"
+    choice_hint = "themes: agnoster, powerlevel10k, ..."
     features = ("TRM-011", "TRM-012", "TRM-013", "TRM-014", "TRM-015", "TRM-016")
     reversible = False  # Oh-My-Zsh / plugin checkouts are ONE-WAY (D16); ~/.zshrc and chsh are rolled back
     order = 410

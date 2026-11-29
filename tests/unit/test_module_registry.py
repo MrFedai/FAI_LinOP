@@ -35,7 +35,8 @@ def test_registry_lists_the_m5_modules_explicitly():
     ids = [m.id for m in default_registry().modules()]
     assert len(MODULES) == len(ids)
     m5 = ["fonts.manager", "terminal.terminator", "terminal.kitty", "terminal.alacritty",
-          "terminal.gnome_terminal", "terminal.starship", "terminal.zsh", "terminal.fish", "terminal.bash"]
+          "terminal.gnome_terminal", "terminal.zsh", "terminal.fish", "terminal.bash",
+          "terminal.starship"]  # Starship after the shell pick (D37)
     m6a = ["desktop.gnome", "desktop.hyprland", "display.monitors"]
     assert [i for i in ids if i in m5] == m5  # later milestones add their own lines (M6b: tests/unit/test_m6b_rows.py)
     assert [i for i in ids if i in m6a] == m6a and ids.index("display.monitors") > ids.index("desktop.hyprland")

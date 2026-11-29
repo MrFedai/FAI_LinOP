@@ -129,7 +129,9 @@ class Reporter:
             self.log.warning(problem)
 
     def show_plan(self, module: Module, plan: Plan, verbose: bool) -> None:
-        self.log.info(f"{module.title}: {len(plan.actions)} change(s)")
+        self.log.record("info", f"{module.title}: {len(plan.actions)} change(s)")
+        self.console.print(f"[*] {self.log.masker.mask(module.title)}: {len(plan.actions)} change(s)",
+                           style="bold green", markup=False, highlight=False)
         for action in plan.actions:
             marks = []
             if action.one_way:

@@ -43,14 +43,21 @@ def _sha(data: bytes) -> str:
 class StarshipModule(TerminalModule):
     id = "terminal.starship"
     title = "Starship prompt"
+    summary = "colourful prompt for Fish / Bash, pick a preset"
     features = ("TRM-019",)
-    order = 400
+    order = 435  # after the shell pick: asked only when Fish or Bash was chosen
     packages = ("starship",)
     command = "starship"
 
     @property
     def profile_section(self) -> str:
         return "shell"
+
+    def skip_reason(self, ctx: Context) -> str:
+        picked = ctx.facts.get("choice:shell")
+        if picked is None or picked in ("terminal.fish", "terminal.bash"):
+            return ""
+        return "for Fish / Bash only (Zsh uses its own theme)" if picked else "no shell chosen"
 
     def questions(self, ctx: Context) -> list[Question]:
         p = ctx.profile

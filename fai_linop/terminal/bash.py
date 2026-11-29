@@ -13,7 +13,7 @@ from typing import Any
 from fai_linop.core.module import Context, Question
 from fai_linop.dotfiles.diff import SAME
 from fai_linop.require.resolver import home_of
-from fai_linop.terminal import StepPlan, TerminalModule, block_change, file_action, login_questions, plan_chsh
+from fai_linop.terminal import StepPlan, ShellModule, block_change, file_action, login_questions, plan_chsh
 
 OWNER = "terminal.bash"
 STARSHIP_INIT = ["if command -v starship >/dev/null 2>&1; then", '    eval "$(starship init bash)"', "fi"]
@@ -30,9 +30,11 @@ def starship_note(ctx: Context) -> str:
     return ""
 
 
-class BashModule(TerminalModule):
+class BashModule(ShellModule):
     id = "terminal.bash"
     title = "Bash + Starship"
+    choice_label = "Bash"
+    choice_hint = "Starship presets"
     features = ("TRM-018",)
     order = 430
     command = "bash"

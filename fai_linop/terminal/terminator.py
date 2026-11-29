@@ -17,14 +17,16 @@ from fai_linop.dotfiles import deploy
 from fai_linop.dotfiles.diff import SAME, read_bytes
 from fai_linop.fonts.manager import FontInspector, package_manager
 from fai_linop.require.resolver import Resolver, RequirementTable, home_of
-from fai_linop.terminal import StepPlan, TerminalModule, file_action
+from fai_linop.terminal import StepPlan, EmulatorModule, file_action
 
 DOTFILE = deploy.get("terminator")
 
 
-class TerminatorModule(TerminalModule):
+class TerminatorModule(EmulatorModule):
     id = "terminal.terminator"
     title = "Terminator"
+    choice_hint = "advanced tiling, your saved config"
+    emulator = "terminator"
     features = ("TRM-001", "TRM-002", "TRM-003", "TRM-004", "TRM-005", "TRM-006", "TRM-007")
     order = 300
     menu = "personal"  # part of the owner's personal configuration (D26)

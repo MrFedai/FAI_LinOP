@@ -12,16 +12,18 @@ from typing import Any
 from fai_linop.core.module import Context, Question
 from fai_linop.dotfiles.diff import SAME
 from fai_linop.require.resolver import home_of
-from fai_linop.terminal import StepPlan, TerminalModule, block_change, file_action, login_questions, plan_chsh
+from fai_linop.terminal import StepPlan, ShellModule, block_change, file_action, login_questions, plan_chsh
 from fai_linop.terminal.bash import starship_note, starship_question
 
 OWNER = "terminal.fish"
 STARSHIP_INIT = ["if type -q starship", "    starship init fish | source", "end"]
 
 
-class FishModule(TerminalModule):
+class FishModule(ShellModule):
     id = "terminal.fish"
     title = "Fish + Starship"
+    choice_label = "Fish"
+    choice_hint = "suggestions built in, Starship presets"
     features = ("TRM-017",)
     order = 420
     packages = ("fish",)

@@ -17,7 +17,7 @@ from fai_linop.dotfiles.diff import SAME, FileChange, read_bytes
 from fai_linop.require.resolver import home_of
 from fai_linop.terminal import (
     StepPlan,
-    TerminalModule,
+    EmulatorModule,
     block_change,
     file_action,
     has_files,
@@ -32,9 +32,11 @@ OWNER = "terminal.kitty"
 THEMES_DIR = ".local/share/linop/themes"  # FAI_LinOP's own checkouts (relative to $HOME)
 
 
-class KittyModule(TerminalModule):
+class KittyModule(EmulatorModule):
     id = "terminal.kitty"
     title = "Kitty"
+    choice_hint = "GPU accelerated, themes"
+    emulator = "kitty"
     features = ("TRM-007", "TRM-008")
     order = 310
     packages = ("kitty",)

@@ -131,6 +131,15 @@ class Module(ABC):
     ask: ClassVar[str] = ""  # verb phrase; empty = "Configure <title>"
     summary: ClassVar[str] = ""  # what it does, shown in brackets after the question
     default_on: ClassVar[bool] = False  # default answer when the profile does not list the module
+    # one numbered pick for a group of alternatives instead of a yes/no each (v2.5 "Which terminal emulator?"):
+    choice_group: ClassVar[str] = ""  # e.g. "terminal"; members share the group's prompt
+    choice_prompt: ClassVar[str] = ""  # the pick's question (taken from the group's first module)
+    choice_label: ClassVar[str] = ""  # option text, e.g. "Terminator"; empty = title
+    choice_hint: ClassVar[str] = ""  # shown in brackets, e.g. "Advanced Tiling"
+
+    def chosen_answers(self) -> dict[str, Any]:
+        """Answers implied by picking this module in its group (e.g. ``{"name": "zsh"}``), saved with the others."""
+        return {}
 
     def ask_prompt(self, ctx: Context | None = None) -> str:
         """The yes/no question; a module may word ``summary`` for the detected system by overriding this."""

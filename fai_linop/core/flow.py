@@ -169,10 +169,15 @@ class _Base:
             self.ctx.log.warning("Some changes take effect after a reboot.")
 
 
+SKIP_CHOICE = "Skip"
+
+
 class StagedFlow(_Base):
     """`linop` / menu: one module at a time (D30, SYS-015, SYS-016)."""
 
     def run(self, modules: Sequence[Module]) -> FlowOutcome:
+        self._modules = list(modules)
+        self._picked: dict[str, str] = {}  # choice group -> chosen module id ("" = skipped)
         outcome = FlowOutcome()
         self._start("staged", modules)
         for module in modules:
@@ -193,16 +198,22 @@ class StagedFlow(_Base):
             ctx.log.info(f"{module.title}: skipped — {reason}")
             ctx.journal.record(module.id, MODULE, SKIPPED, phase="ask", message=reason)
             return None
-        if not ui.confirm(module.ask_prompt(ctx), profile.module_enabled(module.id, module.default_on)):
+        if module.choice_group:
+            chosen = self._pick(module)
+        else:
+            chosen = ui.confirm(module.ask_prompt(ctx), profile.module_enabled(module.id, module.default_on))
+        if not chosen:
             profile.set(MODULES, module.id, False)
             profile.save(dry_run=ctx.dry_run)
-            ctx.journal.record(module.id, MODULE, SKIPPED, phase="ask", message="declined")
+            ctx.journal.record(module.id, MODULE, SKIPPED, phase="ask",
+                               message="not chosen" if module.choice_group else "declined")
             return None
         profile.set(MODULES, module.id, True)
         ctx.facts[module.id] = module.detect(ctx)
 
         saved = profile.section(module.profile_section)
-        answers = {q.key: ui.ask(q, saved.get(q.key, q.default)) for q in module.questions(ctx)}
+        answers = dict(module.chosen_answers()) if module.choice_group else {}
+        answers.update({q.key: ui.ask(q, saved.get(q.key, q.default)) for q in module.questions(ctx)})
         try:
             result = self._plan_and_apply(module, answers)
         finally:
@@ -210,6 +221,26 @@ class StagedFlow(_Base):
             profile.update(module.profile_section, answers)
             profile.save(dry_run=ctx.dry_run)
         return result
+
+    def _pick(self, module: Module) -> bool:
+        """One numbered question for a choice group, asked at its first module; True for the chosen module."""
+        group = module.choice_group
+        if group not in self._picked:
+            ctx = self.ctx
+            members = [m for m in self._modules if m.choice_group == group and not m.skip_reason(ctx)]
+            labels = [m.choice_label or m.title for m in members]
+            # default: the member the profile enables, else the one its saved values name (shell.name = "zsh")
+            enabled = [m for m in members if ctx.profile.module_enabled(m.id)] or [
+                m for m in members if m.chosen_answers() and all(
+                    ctx.profile.section(m.profile_section).get(k) == v for k, v in m.chosen_answers().items())]
+            default = (enabled[0].choice_label or enabled[0].title) if enabled else SKIP_CHOICE
+            question = Question(f"choice:{group}", module.choice_prompt or f"Choose {group}", kind="choice",
+                                choices=(*labels, SKIP_CHOICE),
+                                hints={label: m.choice_hint for label, m in zip(labels, members) if m.choice_hint})
+            answer = self.ui.ask(question, default)
+            self._picked[group] = next((m.id for label, m in zip(labels, members) if label == answer), "")
+            self.ctx.facts[f"choice:{group}"] = self._picked[group]  # e.g. Starship asks only after Fish / Bash
+        return self._picked[group] == module.id
 
     def _plan_and_apply(self, module: Module, answers: dict[str, Any]) -> ModuleResult:
         ctx = self.ctx
@@ -231,7 +262,10 @@ class StagedFlow(_Base):
             ctx.journal.record(module.id, MODULE, COMPLETED, phase="plan", message="nothing to do")
             return ModuleResult(module.id)
         self.ui.show_plan(module, plan, ctx.verbose)
-        if not self.ui.confirm(f"Apply {module.title}?", True):
+        # the module's yes/no already approved it; ask again only before a file overwrite (diff shown, D10) or a
+        # ONE-WAY step (D16) — owner 2026-11-29: a second "Apply?" with nothing new to judge is noise
+        risky = any(a.diff or a.one_way for a in plan.actions)
+        if risky and not self.ui.confirm(f"Apply {module.title} (files above are overwritten, backup first)?", True):
             ctx.journal.record(module.id, MODULE, SKIPPED, phase="confirm", message="not confirmed")
             return ModuleResult(module.id, status=SKIPPED, messages=["not confirmed"])
         self._prepare_once(plan)

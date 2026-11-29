@@ -154,3 +154,51 @@ def test_partial_failure_exit_code(make_ctx):
     assert outcome.exit_code == 3  # partial: some failed, others done
     state = RunState.from_entries(read_journal(ctx.journal.path))
     assert "demo.echo" in state.failed
+
+
+def _group_modules():
+    from fai_linop.core.module import Action, Plan
+
+    class A(DemoModule):
+        id, title, order = "demo.a", "Alpha", 10
+        choice_group, choice_prompt, choice_hint = "demo", "Which demo?", "the first"
+
+        def questions(self, ctx):
+            return []
+
+        def plan(self, ctx, answers):
+            return Plan(self.id, [Action("a", "say a", argv=("echo", "a"))])
+
+    class B(A):
+        id, title, order, choice_hint = "demo.b", "Beta", 20, "the second"
+
+        def plan(self, ctx, answers):
+            return Plan(self.id, [Action("b", "say b", argv=("echo", "b"))])
+
+    return A(), B()
+
+
+def test_choice_group_is_one_numbered_question_and_no_second_confirmation(make_ctx, console):
+    """D37: alternatives (terminal emulators, shells) are one numbered pick; no "Apply?" without a diff / ONE-WAY."""
+    ctx = make_ctx()
+    a, b = _group_modules()
+    outcome = StagedFlow(ctx, ui_for(ctx, "2\n"), ok_preflight(ctx)).run([a, b])
+    assert [r.module_id for r in outcome.results] == ["demo.b"]
+    assert [c.argv for c in ctx.runner.executed_mutating] == [("echo", "b")]
+    text = output(console)
+    assert ">> Which demo?" in text and " 1) Alpha  (the first)" in text and " 3) Skip" in text
+    assert "Configure" not in text and "Apply" not in text
+    assert ctx.profile.module_enabled("demo.b") and not ctx.profile.module_enabled("demo.a")
+    assert ctx.facts["choice:demo"] == "demo.b"
+
+
+def test_choice_group_skip_runs_none(make_ctx, console):
+    ctx = make_ctx()
+    outcome = StagedFlow(ctx, ui_for(ctx, "3\n"), ok_preflight(ctx)).run(list(_group_modules()))
+    assert outcome.results == [] and ctx.facts["choice:demo"] == ""
+
+
+def test_second_confirmation_only_before_a_file_overwrite(make_ctx, console):
+    ctx = make_ctx()
+    StagedFlow(ctx, ui_for(ctx, "y\nhi\nn\n"), ok_preflight(ctx)).run([DemoModule()])  # its plan carries a diff
+    assert "files above are overwritten" in output(console) and not ctx.runner.executed_mutating

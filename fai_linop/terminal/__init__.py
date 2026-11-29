@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from getpass import getuser
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from fai_linop.core.errors import PlanError
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
@@ -314,6 +314,21 @@ class TerminalModule(Module):
     menu = "terminal"
     packages: tuple[str, ...] = ()  # logical ids of data/packages.toml
     command: str = ""  # proves the program is installed (verify)
+    emulator: ClassVar[str] = ""  # profile terminal.emulator value of an emulator module (choice group "terminal")
+
+    def chosen_answers(self) -> dict[str, Any]:
+        if self.choice_group == "terminal":
+            return {"emulator": self.emulator}
+        if self.choice_group == "shell":
+            return {"name": self.command}
+        return {}
+
+    def default_answers(self, ctx: Context) -> dict[str, Any]:
+        answers = super().default_answers(ctx)
+        if self.choice_group == "shell":  # batch: the profile names the login shell
+            answers.setdefault("name", ctx.profile.setting("shell", "name"))
+        return answers
+
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         return unsupported_family(ctx)
@@ -379,22 +394,36 @@ class TerminalModule(Module):
         return result
 
 
+class EmulatorModule(TerminalModule):
+    """A terminal emulator: one numbered pick among them (v2.5 "Which terminal emulator do you want?")."""
+
+    choice_group = "terminal"
+    choice_prompt = "Which terminal emulator do you want to install / use?"
+
+
+class ShellModule(TerminalModule):
+    """A login shell: one numbered pick among them (v2.5 "Select a shell to configure")."""
+
+    choice_group = "shell"
+    choice_prompt = "Which shell do you want to configure?"
+
+
 def login_questions(ctx: Context, shell: str) -> list[Question]:
-    """The login-shell questions every shell module asks (saved in ``[shell]``)."""
+    """The login-shell question of a shell module (saved in ``[shell]``); the shell itself is the group pick."""
     return [
-        Question("name", "Login shell", kind="choice", default=ctx.profile.setting("shell", "name"), choices=SHELLS,
-                 hints=SHELL_HINTS),
-        Question("set_default", "Change the login shell with chsh when it is not already the one chosen above?",
+        Question("set_default", f"Make {shell} your login shell (chsh; new terminals open with it)?",
                  default=ctx.profile.setting("shell", "set_default")),
     ]
 
 
 # ===================================================================== GNOME Terminal (TRM-010)
-class GnomeTerminalModule(TerminalModule):
+class GnomeTerminalModule(EmulatorModule):
     """GNOME Terminal as a plain package, no configuration (v2.5 option). It needs no running GNOME (D12)."""
 
     id = "terminal.gnome_terminal"
     title = "GNOME Terminal"
+    choice_hint = "GNOME's own, no extra settings"
+    emulator = "gnome-terminal"
     features = ("TRM-010",)
     order = 330
     packages = ("gnome-terminal",)

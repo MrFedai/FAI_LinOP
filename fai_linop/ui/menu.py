@@ -46,6 +46,15 @@ FULL_RUN_ALIAS = "f"  # the letter of earlier builds still works
 EXIT = "0"
 
 
+# v2.5 colours: questions bold yellow ">> …", section titles cyan "=== … ===", progress "[*]" green (report.py)
+QUESTION = "bold yellow"
+SECTION = "bold cyan"
+
+
+def question_text(prompt: str) -> str:
+    return f"[{QUESTION}]>> {escape(prompt)}[/]"
+
+
 class _Answers:
     """Wraps an input stream so that end of input raises EOFError like ``input()`` (rich would re-ask forever)."""
 
@@ -70,7 +79,7 @@ class ConsoleUI:
 
     # prompts --------------------------------------------------------------
     def confirm(self, prompt: str, default: bool) -> bool:
-        answer = Confirm.ask(prompt, default=default, console=self.console, stream=self.stream)
+        answer = Confirm.ask(question_text(prompt), default=default, console=self.console, stream=self.stream)
         self.log.record("info", f"{prompt} -> {'yes' if answer else 'no'}")
         return answer
 
@@ -86,7 +95,8 @@ class ConsoleUI:
             answer = self.pick(question.prompt, question.choices, default, question.hints)
         else:
             default_s = None if default is None else str(default)
-            answer = Prompt.ask(question.prompt, default=default_s, console=self.console, stream=self.stream)
+            answer = Prompt.ask(question_text(question.prompt), default=default_s, console=self.console,
+                                stream=self.stream)
         self.log.record("info", f"{question.prompt} -> {answer}", key=question.key)
         return answer
 
@@ -96,7 +106,7 @@ class ConsoleUI:
         The answer is the number; the option's name is accepted too. Enter keeps the default."""
         options = list(options)
         hints = hints or {}
-        self.console.print(f"[bold]{escape(prompt)}[/]")
+        self.console.print(question_text(prompt))
         for number, option in enumerate(options, 1):
             hint = f"  [dim]({escape(hints[option])})[/]" if hints.get(option) else ""
             self.console.print(f"  {number:>2}) [bold]{escape(option)}[/]{hint}")
