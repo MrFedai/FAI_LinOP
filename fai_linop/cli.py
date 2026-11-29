@@ -1,7 +1,8 @@
 """`linop` command line (D1, D21, D30, D34b/c): argparse + rich.
 
-    linop                 numbered main menu, staged flow (D30)
-    linop plan            dry run of the saved profile: what would change, nothing written (= --dry-run)
+    linop [--dry-run]     staged run: every module in order, one at a time, no menu first (D30, v2.5 flow)
+    linop menu            numbered main menu: pick one section
+    linop plan            dry run of the saved profile: what would change, nothing written
     linop apply [--yes]   batch flow from the saved profile, one confirmation
     linop check           read-only compatibility report (= --check), incl. the D35 dependency preview
     linop dotfiles deploy|diff|capture [NAME ...]   dotfile manager (D10, D11); --dry-run writes nothing
@@ -62,7 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"{DISPLAY_NAME} {__version__}")
     parser.add_argument("--dry-run", action="store_true",
-                        help="show what would change and write nothing (same as `linop plan`)")
+                        help="walk the modules and show what would change, write nothing (`linop plan` = saved profile)")
     parser.add_argument("--check", action="store_true", help="read-only compatibility report (same as `linop check`)")
     parser.add_argument("-v", "--verbose", action="store_true", help="details: package names, full tables")
     parser.add_argument("--profile", type=Path, help="profile TOML (default: ~/.config/linop/profile.toml)")
@@ -71,7 +72,9 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS,
                         help="details: package names, full tables")
     sub = parser.add_subparsers(dest="command", metavar="command")
-    sub.add_parser("menu", parents=[common], help="numbered main menu, one module at a time (default)")
+    sub.add_parser("install", parents=[common],
+                   help="staged run: every module in order, one at a time, no menu first (default, v2.5 flow)")
+    sub.add_parser("menu", parents=[common], help="numbered main menu: pick one section")
     sub.add_parser("plan", parents=[common], help="dry run of the saved profile")
     apply = sub.add_parser("apply", parents=[common], help="apply the saved profile (one confirmation)")
     apply.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
@@ -100,11 +103,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def resolve_command(args: argparse.Namespace) -> tuple[str, bool]:
-    """(command, dry_run). ``--check`` wins; ``--dry-run`` turns apply / no command into ``plan``."""
-    command = args.command or "menu"
+    """(command, dry_run). ``--check`` wins; no command = the staged run (``install``, owner 2026-11-29: start at
+    the first module, no menu first); ``--dry-run`` keeps the staged run and turns ``apply`` into ``plan``."""
+    command = args.command or "install"
     if args.check or command == "check":
         return "check", True
-    if command == "plan" or (args.dry_run and args.command in (None, "apply")):
+    if command == "plan" or (args.dry_run and args.command == "apply"):
         return "plan", True
     return command, bool(args.dry_run)
 
@@ -183,7 +187,7 @@ def main(
         if command == "reset":
             interactive = stdin is not None or sys.stdin.isatty()
             return recovery.run_reset(ctx, ui, confirm=args.confirm, interactive=interactive)
-        if info.virtualisation.live and command != "menu":  # the menu header warns itself
+        if info.virtualisation.live and command not in ("menu", "install"):  # the system header warns itself
             log.warning("Live system detected: every change is lost at the next reboot.")  # SYS-005
         if not len(registry):
             log.warning("No modules are available in this build yet (core foundation only).")
@@ -213,6 +217,8 @@ def main(
             with RunLock(paths.lock_file):
                 return int(staged.run(modules).exit_code)
 
+        if command == "install":
+            return run_modules(registry.modules())
         return run_menu(ui, registry, run_modules=run_modules, run_check=lambda: run_check(ctx, registry),
                         run_recovery=lambda: recovery.run_recovery_menu(ctx, registry, ui, preflight))
     except LinopError as exc:

@@ -19,7 +19,7 @@ description = ""
 
 # On / off per module: the default answer of "Configure <module>?" in the staged flow (D30) and what
 # `linop apply` runs. A module that is not listed is off. Module ids of the v4.0 plan:
-#   apps.install · desktop.gnome · desktop.hyprland · desktop.kde · desktop.xfce · display.monitors ·
+#   system.base · apps.install · desktop.gnome · desktop.hyprland · desktop.kde · desktop.xfce · display.monitors ·
 #   terminal.terminator · terminal.kitty · terminal.alacritty · terminal.gnome_terminal · terminal.zsh ·
 #   terminal.fish · terminal.bash ·
 #   terminal.starship · fonts.manager · security.tools · security.scan · security.firewall ·

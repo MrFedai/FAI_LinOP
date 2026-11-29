@@ -135,7 +135,8 @@ facts; none → "unsupported" in the compatibility report (never a crash, D34j).
 ```text
 linop
  ├─ refuse root (D15) · Linux only (D31) · load profile · detect (read-only) · show system header (SYS-014)
- ├─ main menu (numbered, brief §8): pick a section (then Enter = next section, n = back) or 11 "full run"
+ ├─ `linop` (D37): straight into the loop below from the first module; `linop menu` (numbered, brief §8):
+ │   pick a section (then Enter = next section, n = back) or 11 "full run"
  └─ for module in execution order:
       1. "Configure <module>?"  (one yes/no; default from profile)
       2. module.questions()      (only now — nothing is asked for a module before the previous one finished)

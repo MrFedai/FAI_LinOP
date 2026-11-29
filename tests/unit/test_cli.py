@@ -49,7 +49,7 @@ def test_check_is_read_only_and_logs_to_tmp(console, paths):
 
 def test_dry_run_without_modules_is_honest(console, paths):
     runner = FakeRunner()
-    assert main(["--dry-run"], console=console, runner=runner, registry=Registry(), system="Linux", euid=1000) == 0
+    assert main(["plan"], console=console, runner=runner, registry=Registry(), system="Linux", euid=1000) == 0
     text = output(console)
     assert "No modules are available in this build yet" in text and "nothing was changed" in text
     assert runner.executed_mutating == []
@@ -101,7 +101,7 @@ def test_non_linux_exits_linux_only(console, monkeypatch):
 
 
 def test_menu_entries_without_modules_say_not_available(console, paths):
-    code = main([], console=console, runner=FakeRunner(), registry=Registry(), stdin=io.StringIO("3\nf\n10\n0\n"),
+    code = main(["menu"], console=console, runner=FakeRunner(), registry=Registry(), stdin=io.StringIO("3\nf\n10\n0\n"),
                 system="Linux", euid=1000)
     assert code == 0
     text = output(console)
@@ -116,11 +116,31 @@ def test_menu_entries_without_modules_say_not_available(console, paths):
 def test_menu_runs_staged_flow_for_registered_module(console, paths):
     runner = FakeRunner()
     # 3 -> Terminal & Shell (Demo): configure? y, word, apply? y, reboot? n, then exit
-    code = main([], console=console, runner=runner, registry=Registry([DemoModule]),
+    code = main(["menu"], console=console, runner=runner, registry=Registry([DemoModule]),
                 stdin=io.StringIO("3\ny\nhi\ny\nn\n0\n"), system="Linux", euid=1000,
                 preflight=_ok_preflight(runner, console))
     assert code == 0
     assert runner.executed_mutating[0].argv == ("echo", "hi")
+
+
+def test_linop_starts_at_the_first_module_without_a_menu(console, paths):
+    """Owner 2026-11-29: `linop` asks no "where to start" question, it begins with the first module (v2.5)."""
+    runner = FakeRunner()
+    code = main([], console=console, runner=runner, registry=Registry([DemoModule]),
+                stdin=io.StringIO("y\nhi\ny\nn\n"), system="Linux", euid=1000,
+                preflight=_ok_preflight(runner, console))
+    assert code == 0
+    text = output(console)
+    assert "1. Personal Configuration" not in text and "Configure Demo?" in text
+    assert runner.executed_mutating[0].argv == ("echo", "hi")
+
+
+def test_dry_run_walks_the_modules_and_changes_nothing(console, paths):
+    runner = FakeRunner()
+    code = main(["--dry-run"], console=console, runner=runner, registry=Registry([DemoModule]),
+                stdin=io.StringIO("y\nhi\ny\n"), system="Linux", euid=1000)
+    assert code == 0
+    assert "Configure Demo?" in output(console) and runner.executed_mutating == []
 
 
 def test_end_of_input_is_an_abort(console):
@@ -151,7 +171,7 @@ def test_main_py_check(monkeypatch, capsys, paths):
 def test_main_py_dry_run_writes_nothing_but_the_log(monkeypatch, capsys, paths):
     monkeypatch.setattr("fai_linop.core.preflight.os.geteuid", lambda: 1000)
     monkeypatch.setattr("fai_linop.core.preflight.platform.system", lambda: "Linux")
-    assert _run_main_py(monkeypatch, "--dry-run") == 0
+    assert _run_main_py(monkeypatch, "plan") == 0
     assert "nothing was changed" in capsys.readouterr().out
     assert not paths.runs_dir.exists() and not paths.config_dir.exists()
     assert [p.parent.name for p in log_files(paths)] == ["logs"]

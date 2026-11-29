@@ -7,6 +7,7 @@ name = "mrfedai"
 description = "Owner: Arch Linux + NVIDIA, GNOME, Terminator, Zsh + Oh-My-Zsh"
 
 [modules]
+"system.base" = true           # first step: full upgrade + git / build tools (Arch: mirrors)
 "apps.install" = true          # package groups below
 "desktop.gnome" = true         # dark theme, keybindings, app folders from configs/gno.conf (D8)
 "desktop.hyprland" = false     # optional desktop (D12), selectable in the menu

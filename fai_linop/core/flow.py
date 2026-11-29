@@ -193,7 +193,7 @@ class StagedFlow(_Base):
             ctx.log.info(f"{module.title}: skipped — {reason}")
             ctx.journal.record(module.id, MODULE, SKIPPED, phase="ask", message=reason)
             return None
-        if not ui.confirm(f"Configure {module.title}?", profile.module_enabled(module.id)):
+        if not ui.confirm(module.ask_prompt(ctx), profile.module_enabled(module.id, module.default_on)):
             profile.set(MODULES, module.id, False)
             profile.save(dry_run=ctx.dry_run)
             ctx.journal.record(module.id, MODULE, SKIPPED, phase="ask", message="declined")

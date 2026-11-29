@@ -127,6 +127,15 @@ class Module(ABC):
     reversible: ClassVar[bool] = True  # False for one-way modules (D16)
     order: ClassVar[int] = 1000  # execution order in the staged flow
     menu: ClassVar[str] = ""  # main-menu entry key it belongs to (ui/menu.py)
+    # the module's one yes/no question (D30), v2.5 style ">> Update Base System (Mirrors/Keyrings)?":
+    ask: ClassVar[str] = ""  # verb phrase; empty = "Configure <title>"
+    summary: ClassVar[str] = ""  # what it does, shown in brackets after the question
+    default_on: ClassVar[bool] = False  # default answer when the profile does not list the module
+
+    def ask_prompt(self, ctx: Context | None = None) -> str:
+        """The yes/no question; a module may word ``summary`` for the detected system by overriding this."""
+        text = self.ask or f"Configure {self.title}"
+        return f"{text} ({self.summary})?" if self.summary else f"{text}?"
 
     # ----------------------------------------------------------- lifecycle
     def skip_reason(self, ctx: Context) -> str:

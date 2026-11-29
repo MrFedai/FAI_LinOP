@@ -28,7 +28,8 @@ Details: [`docs/INSTALL.md`](docs/INSTALL.md).
 
 | Command | What it does |
 |---|---|
-| `linop` / `linop menu` | numbered main menu (11 = full run), one module at a time: yes/no → its questions → short summary → one confirmation → apply (D30); when a section finishes, Enter continues with the next one (v2.5 flow); choices are numbered, one per line with an example in brackets |
+| `linop` | staged run from the first module (Base system), no menu first (D37); `--dry-run` walks it without changes |
+| `linop menu` | numbered main menu (11 = full run), one module at a time: yes/no → its questions → short summary → one confirmation → apply (D30); when a section finishes, Enter continues with the next one (v2.5 flow); choices are numbered, one per line with an example in brackets |
 | `linop plan` (or `linop --dry-run`) | dry run of the saved profile; nothing is written |
 | `linop apply [-y]` | apply the saved profile, one confirmation (`-y` / `--yes` skips it) |
 | `linop check` (or `linop --check`) | read-only compatibility report |

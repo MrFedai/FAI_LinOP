@@ -94,6 +94,9 @@ class BlackArchModule(SecurityModule):
                      "empty = do not enable)", kind="text", default=""),
         ]
 
+    def skip_reason(self, ctx: Context) -> str:
+        return "" if family(ctx) == "arch" else "Arch only (pacman repository)"
+
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         if family(ctx) != "arch":
             return [Problem("BlackArch is Arch only (pacman repository)")]

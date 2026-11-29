@@ -136,6 +136,7 @@ APP_GROUPS = ("base", "essentials", "media", "cyber", "remote", "privacy", "powe
 # Module ids of the v4.0 plan (ARCHITECTURE §2 tree). A module's code arrives with its milestone; the ids of
 # registered modules are always accepted too (``known_modules``), so a typo is reported, a real module never.
 PLANNED_MODULES = (
+    "system.base",
     "apps.install",
     "desktop.gnome", "desktop.hyprland", "desktop.kde", "desktop.xfce",
     "display.monitors",

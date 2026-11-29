@@ -123,7 +123,7 @@ def test_detector_crash_becomes_a_problem_line(console, tmp_path, monkeypatch):
 
 def test_menu_shows_system_header(console, tmp_path):
     sr = SysRoot(tmp_path / "root").os_release("ubuntu-24.04")
-    code = main([], console=console, runner=FakeRunner(programs={"apt-get": "/usr/bin/apt-get"}),
+    code = main(["menu"], console=console, runner=FakeRunner(programs={"apt-get": "/usr/bin/apt-get"}),
                 stdin=io.StringIO("0\n"), system="Linux", euid=1000, root=sr.path,
                 env={"XDG_CURRENT_DESKTOP": "ubuntu:GNOME", "XDG_SESSION_TYPE": "x11", "DISPLAY": ":0"})
     assert code == 0
