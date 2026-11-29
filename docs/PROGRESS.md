@@ -633,11 +633,132 @@ updated). `tests/unit/test_features.py` checks the 23 rows, their `UNIT TESTED (
 - Kitty themes: a verified kitty-themes commit + theme file names for `SOURCES['kitty-themes']` (or keep Kitty without themes).
 - Optional: verified package names for Adwaita Sans / Mono and Iosevka Nerd Font (Arch first) to turn their fallback into native.
 
+## M6a — Desktop: GNOME + Hyprland + monitors (2026-11-29)
+
 ## M6b — Desktop: KDE + XFCE + portable shortcuts (2026-11-29)
 
 | Field (brief §13) | Value |
 |---|---|
 | Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M6a = brief phase 6, part 1/2 (task #26, branch `task/26-m6a-masaustu-gnome-hyprland-moni`) |
+| Features implemented | 49 M6a registry rows: 47 Tested (UNIT) — CFG-014, CFG-015, CFG-017 … CFG-032, DSK-001, DSK-003, DSK-004, DSK-006 … DSK-024, DSP-002 … DSP-006, DSP-009, DSP-010; DSK-005 stays Deferred (D24), DSK-025 stays Removed (D25). Carried rows closed: CFG-016 (M5, GNOME half), DSK-002 (M4, install), DSP-001 (M2, active mode) → Tested |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job with all 37 test files (two runs: 18 + 19 files), devops `lint` job |
+| Test results | 890 passed (458 + 432), 0 failed; lint green |
+| Features carried forward | `linop rollback` command (M10) calls the modules' `rollback()`; portable shortcut model, KDE / XFCE, GTK / Qt dark theme for Hyprland, kscreen / xrandr back-ends → M6b; final run report lines for installed dependencies (SYS-030) still module results only |
+| Known issues | dconf CLI (Debian / Ubuntu `dconf-cli`), `wireplumber`, `playerctl`, `adwaita-fonts`, `font-iosevka-nerd`, `dolphin` have no mapping (reported, never guessed) |
+| Next milestone | M6b — Desktop: KDE + XFCE + portable shortcuts (parallel branch); then M7 |
+
+### What was done
+
+- **GNOME** (`desktop/gnome.py`, `desktop.gnome`, DSK-001, CFG-014 … CFG-032, DSK-002): `configs/gno.conf` is rendered with the
+  D18 substitutions only (`dotfiles.deploy.render_dotfile`: USER_PLACEHOLDER + wallpaper keys from the profile, default solid
+  black; the D18 check refuses anything else) and loaded with `dconf load /` through stdin (v2.5's `/tmp/gno_final.conf` is
+  gone). Before it: `dconf dump /` into the run's backup folder (no backup → nothing loaded) and the previous value of every
+  gno.conf key journaled; then the v2.5 scoped reset of `/org/gnome/desktop/app-folders/` (CFG-031). The plan line counts the
+  keys that change and its diff lists them (whitespace inside GVariant lists ignored, so a re-run plans nothing); verify reads
+  every key back; rollback restores exactly the touched keys (reset where they were at their default) and the previous app
+  folders. Needs the user's D-Bus session (blocked otherwise); on another running desktop it warns "next GNOME login".
+- **Dark mode / fonts** come from gno.conf itself (CFG-015, CFG-016 GNOME half); adw-gtk-theme and wl-clipboard are installed
+  where the D35 resolver says native and not present; every gno.conf dependency gets its resolver line in the plan, including
+  the `favorite-apps` Flatpak desktop-id report for Chrome (`com.google.Chrome.desktop`; gno.conf not edited, D8).
+- **Clipboard extension** (CFG-032, owner Q2): one question (default yes); Arch installs it from the AUR (that answer is the AUR
+  approval; PKGBUILD review listed), then `gnome-extensions enable`; when GNOME Shell does not know a freshly installed extension
+  yet, the uuid is added to `org.gnome.shell enabled-extensions` (starts at the next login). Previous list journaled, restored
+  by rollback. Unpackaged elsewhere → reported, not turned on.
+- **Wallpaper repository** (`desktop/wallpaper.py`, DSK-024, D25): only for `wallpaper.mode = "file"` with a missing image in
+  `~/Pictures/wallp`: `git clone --depth 1` (or `pull --ff-only`) of `wallpaper.repo` with the user's own credentials,
+  `GIT_TERMINAL_PROMPT=0`; no access → clear failure, background stays black; a foreign folder is left untouched.
+- **Hyprland** (`desktop/hyprland.py`, `desktop.hyprland`, DSK-003 … DSK-023, DSP-010): packages from the mapping table
+  (official repositories; dolphin reported, no mapping), configs/hypr through the dotfile manager with D18 #2 (monitor block)
+  and #3 (hyprlock → linop-colors.conf without Ax-Shell) only. Owner Q1: hyprland.conf:319 (Ax-Shell source), :46 (Arch polkit
+  path) and :49 (`workspace=2, monitor:HDMI-A-2`) stay byte-identical; the plan says what each does on this machine (Ax-Shell
+  present? agent path present? HDMI-A-2 connected?). Polkit path and `$web` are D35 requirements (unsupported outside Arch /
+  Flatpak note). Blocked where Hyprland is not packaged (Debian, Ubuntu) unless it is already on PATH.
+- **Monitors** (`display/`, `display.monitors`, DSP-002 … DSP-006, DSP-009): back-end contract + explicit list in
+  `display/__init__.py` (M6b adds kscreen / xrandr with one line each). Modes come from the compositor (Mutter GetCurrentState,
+  `hyprctl monitors all -j`); the EDID gives the identity only (the M2 parser misses DisplayID modes). `select.py`: maximum
+  mode, resolution first (or refresh first, profile `display.tie_break`, asked by the module), identity matching, profile
+  layout, first-run identity recording into `[[display.monitors]]` (no connector, no mode), identity-less / mismatching /
+  duplicate monitors left as they are, nearest supported scale, exactly one primary. `apply_with_fallback`: trial → read back →
+  next mode where not active (refused configuration: heaviest output first) → keep only when verified. GNOME: `busctl --user`
+  through the CommandRunner, ApplyMonitorsConfig method 1 (temporary) until verified, then method 2 (persistent; Mutter writes
+  monitors.xml, backed up first). Hyprland: `hyprctl keyword monitor` live, then the verified `desc:` rules into the D18 #2 block
+  of the live hyprland.conf (only when it carries the markers). The plan shows recovery instructions. Rollback re-applies the
+  journaled previous layout (or restores monitors.xml when Mutter is unreachable).
+- `linop plan` lists the three modules (dry run, zero mutating commands) — `tests/unit/test_m6a_rows.py`.
+
+### Design decisions (within ARCHITECTURE)
+
+- Mutter is driven with `busctl --user` (systemd's client, JSON output for GetCurrentState) instead of a D-Bus library: every
+  call stays inside the CommandRunner, so unit tests cannot reach a live bus (the earlier jeepney TimeoutError) and dry run is
+  exact. busctl options end with `--`, so negative positions are never read as options.
+- The "confirm" between temporary and persistent is the automatic read-back of every output; modules have no mid-apply prompt
+  (D30: mid-run prompts only when unavoidable). Recovery instructions are in the plan; nothing that did not verify is kept.
+- Without a running Hyprland the block uses Hyprland's own `highres` / `highrr` keywords (maximum chosen by the compositor,
+  nothing hard-coded); once display.monitors has written verified modes, desktop.hyprland keeps the block as it is.
+- The module class lives in `display/monitors.py` and the wallpaper step in `desktop/wallpaper.py` (helpers under the M6a
+  folders); `desktop/theme.py` stays M6b's (DSK-031). DSK-024's target module was updated accordingly.
+- Desktop modules probe system paths under a class attribute `root` (default `/`), so tests never read this machine's
+  `/usr/share`.
+
+### Files
+
+New: `fai_linop/desktop/{__init__,base,gnome,hyprland,wallpaper}.py`, `fai_linop/display/{__init__,select,mutter,hyprland,
+monitors}.py`, `tests/unit/{test_display,test_display_mutter,test_display_hyprland,test_gnome,test_hyprland_desktop,
+test_m6a_rows}.py`. Modified: `fai_linop/core/registry.py` (three MODULES lines), `fai_linop/data/features.toml` (M6a rows +
+CFG-016 / DSK-002 / DSP-001), `docs/FEATURE_REGISTRY.md` (regenerated), `docs/COMPATIBILITY_MATRIX.md` (four unit rows), this
+file; `tests/unit/test_module_registry.py` (M6a modules in the registry list), `tests/unit/test_terminal.py` (its "every M5
+module" list filtered to the personal / terminal menus). `configs/`, `core/profile.py`, `data/requirements.toml`,
+`data/packages.toml` and M6b's files untouched.
+
+### Evidence
+
+- `unit` job `20261129-102251-c167-unit` (test_display.py) → `32 passed`; `20261129-102404-7b82-unit`
+  (test_display_mutter.py) → `15 passed`; `20261129-102440-09b5-unit` (test_display_hyprland.py) → `3 failed, 6 passed` (the
+  D18 check compared against a file that still had its block; fixed with `without_block`), `20261129-102520-f057-unit` →
+  `9 passed`; `20261129-102703-d5e5-unit` (test_gnome.py) → `16 passed`; `20261129-102743-a5d6-unit`
+  (test_hyprland_desktop.py) → `1 failed, 8 passed` (verify honestly failed: the fake had no `hyprctl` after the install).
+- `20261129-102848-8e5c-unit` → `48 failed, 14 passed` before the registry update (expected); `20261129-103253-6f2f-unit`
+  (15 files) → `1 failed, 430 passed` (case of "Owner Q1" in the test); `20261129-103313-05ea-unit` → green.
+- `FEATURE_REGISTRY.md` regenerated with `fai_linop.core.features.main([])` as a temporary test through the `unit` job
+  (`20261129-103214-a582-unit`, not committed); `test_registry_markdown_is_generated_and_in_sync` green.
+- Full suite: `unit` jobs `20261129-103447-5d53-unit` (18 files incl. golden) → `458 passed`, `20261129-103450-4a72-unit`
+  (19 files) → `432 passed`; `lint` green (closing run id in the task summary). M1–M5 tests included and green.
+
+### What is NOT tested
+
+- Everything ran against `tmp_path`, FakeRunner and stateful fakes of dconf / gsettings / gnome-extensions / Mutter (`busctl`)
+  / `hyprctl`: no GNOME or Hyprland session, no real D-Bus, no real monitor, no package manager, no git clone. INTEGRATION, VM
+  and NATIVE are NOT TESTED; every per-distro and desktop cell stays NOT TESTED.
+- Whether `busctl --json=short` prints GetCurrentState in exactly the shape parsed here on the owner's systemd version, and how
+  Mutter on NVIDIA reports a mode the cable cannot carry (the fallback assumes it is not reported as current).
+- `hyprctl` fields (`description`, `availableModes`) follow current Hyprland documentation; not run against a real Hyprland.
+
+### Risks
+
+- If Mutter reports a mode as current while the screen stays dark, the configuration is kept: recovery = text console +
+  monitors.xml backup / rollback (shown in the plan).
+- A monitor the profile does not know whose chosen mode changes its size is placed right of the others (simple rule); the owner
+  can edit the layout in the profile afterwards.
+- `gnome-extensions enable` differs between GNOME versions; the enabled-extensions fallback covers the "not loaded yet" case.
+
+### Deviations from the rules
+
+- None of D1–D36. `core/registry.py`, `features.toml`, the matrix and this file were touched only for M6a lines (shared files).
+- Commit `docs(m6a): …` says "46 Tested" in its title; the correct count is 47 Tested + 1 Deferred + 1 Removed (this report).
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 2, Partially Supported 6, Planned 83, Removed 7, Tested 125
+(M6a: 47 rows Planned → Tested; CFG-016, DSK-002, DSP-001 Partially Supported → Tested). `tests/unit/test_m6a_rows.py` checks
+the 49 rows, their `UNIT TESTED (M6a)` notes, the NOT TESTED label wherever a row needs a VM / native run, the owner decisions
+Q1 / Q2 and that registered modules claim every implemented row.
+
+### Questions for the owner
+
+- None blocking. Optional: verified mappings for the dconf CLI on Debian / Ubuntu (`dconf-cli`) and for wpctl / playerctl.
+
 | Phase completed | M6b = brief phase 6 part 2/2 (task #27, branch `task/27-m6b-masaustu-kde-xfce-tasinabili`; M6a runs in parallel) |
 | Features implemented | the 8 M6b registry rows: 3 Tested (UNIT) — DSK-028, DSK-029, DSK-030; 5 Partially Supported with reason — DSK-026 / DSK-027 (monitor wiring after M6a, no live session), DSK-031 (Hyprland half wired by M6a), DSP-007 / DSP-008 (back-ends wired after M6a) |
 | Files created or modified | see "Files" below |
