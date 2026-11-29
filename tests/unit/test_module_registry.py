@@ -29,8 +29,12 @@ def test_module_without_id_is_rejected():
         Registry([Nameless])
 
 
-def test_m1_ships_no_modules_and_no_placeholders():
-    assert MODULES == () and len(default_registry()) == 0
+def test_registry_lists_the_m5_modules_explicitly():
+    """M1 shipped the core only; M5 registers the font, terminal and shell modules (one line each)."""
+    ids = [m.id for m in default_registry().modules()]
+    assert len(MODULES) == len(ids) == 9
+    assert ids == ["fonts.manager", "terminal.terminator", "terminal.kitty", "terminal.alacritty",
+                   "terminal.gnome_terminal", "terminal.starship", "terminal.zsh", "terminal.fish", "terminal.bash"]
 
 
 def test_provider_selection_first_supporting_wins():

@@ -47,7 +47,7 @@ def test_check_is_read_only_and_logs_to_tmp(console, paths):
 
 def test_dry_run_without_modules_is_honest(console, paths):
     runner = FakeRunner()
-    assert main(["--dry-run"], console=console, runner=runner, system="Linux", euid=1000) == 0
+    assert main(["--dry-run"], console=console, runner=runner, registry=Registry(), system="Linux", euid=1000) == 0
     text = output(console)
     assert "No modules are available in this build yet" in text and "nothing was changed" in text
     assert runner.executed_mutating == []
@@ -99,8 +99,8 @@ def test_non_linux_exits_linux_only(console, monkeypatch):
 
 
 def test_menu_entries_without_modules_say_not_available(console, paths):
-    code = main([], console=console, runner=FakeRunner(), stdin=io.StringIO("3\nf\n10\n0\n"), system="Linux",
-                euid=1000)
+    code = main([], console=console, runner=FakeRunner(), registry=Registry(), stdin=io.StringIO("3\nf\n10\n0\n"),
+                system="Linux", euid=1000)
     assert code == 0
     text = output(console)
     assert "1. Personal Configuration" in text and "10. Compatibility Check" in text and "0. Exit" in text

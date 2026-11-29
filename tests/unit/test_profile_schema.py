@@ -68,7 +68,7 @@ anything = "module answers are free-form (SYS-016)"
 
 # ------------------------------------------------------------------ errors: path + expected
 @pytest.mark.parametrize("text, expected", [
-    ('[terminal]\nemulatr = "kitty"\n', "terminal.emulatr: unknown key (expected one of: emulator)"),
+    ('[terminal]\nemulatr = "kitty"\n', "terminal.emulatr: unknown key (expected one of: emulator, kitty_theme, alacritty_theme)"),
     ('[colors]\nx = 1\n', "colors: unknown section"),
     ('[modules]\n"terminal.zhs" = true\n', "modules.terminal.zhs: unknown module id"),
     ('[display]\ntie_break = 3\n', "display.tie_break: expected a string, got integer 3"),
