@@ -635,8 +635,6 @@ updated). `tests/unit/test_features.py` checks the 23 rows, their `UNIT TESTED (
 
 ## M6a — Desktop: GNOME + Hyprland + monitors (2026-11-29)
 
-## M6b — Desktop: KDE + XFCE + portable shortcuts (2026-11-29)
-
 | Field (brief §13) | Value |
 |---|---|
 | Version | 4.0.0.dev0 (no tag — D33) |
@@ -759,6 +757,11 @@ Q1 / Q2 and that registered modules claim every implemented row.
 
 - None blocking. Optional: verified mappings for the dconf CLI on Debian / Ubuntu (`dconf-cli`) and for wpctl / playerctl.
 
+## M6b — Desktop: KDE + XFCE + portable shortcuts (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
 | Phase completed | M6b = brief phase 6 part 2/2 (task #27, branch `task/27-m6b-masaustu-kde-xfce-tasinabili`; M6a runs in parallel) |
 | Features implemented | the 8 M6b registry rows: 3 Tested (UNIT) — DSK-028, DSK-029, DSK-030; 5 Partially Supported with reason — DSK-026 / DSK-027 (monitor wiring after M6a, no live session), DSK-031 (Hyprland half wired by M6a), DSP-007 / DSP-008 (back-ends wired after M6a) |
 | Files created or modified | see "Files" below |
