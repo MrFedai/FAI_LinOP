@@ -1,6 +1,8 @@
 # Compatibility matrix — FAI_LinOP v4.0.0
 
-**State at M0 (2026-11-29): nothing is implemented, so nothing is tested. Every cell is NOT TESTED.**
+**State at M1 (2026-11-29): the core foundation is UNIT TESTED (FakeRunner, `tmp_path`; see "Unit tests" below). Unit tests
+are distribution-independent and change nothing on the machine, so every per-distribution cell is still NOT TESTED until the
+M11 container runs.**
 Cells change only with evidence from a run (command + output in `docs/PROGRESS.md`), labelled with the highest level actually
 run (rule 3): UNIT TESTED · INTEGRATION TESTED (container) · VM TESTED · NATIVE TESTED · NOT TESTED. "Unsupported" or "N/A" is
 written only when a registry row says so with a reason. Containers never validate hardware, GPU, monitors, gaming or desktop
@@ -40,6 +42,24 @@ Targets (D34j): Arch (rolling) · Debian 13 · Ubuntu 24.04 LTS · Ubuntu 26.04 
 
 BlackArch, pacman keyring repair, reflector and multilib are Arch-only by design (rows say `arch-specific`); their non-Arch cells
 will read "N/A (arch-specific)" once the module exists and its `validate()` reports it — not before.
+
+## Unit tests (distribution-independent)
+
+Run with the devops `unit` job (`uv run pytest`, all files under `tests/`) on the development machine; the commands and results
+are in `docs/PROGRESS.md`. These labels say nothing about a particular distribution.
+
+| Area | Registry rows | Level | Evidence |
+|---|---|---|---|
+| CommandRunner / FakeRunner, subprocess confinement | SYS-020 | UNIT TESTED (M1) | tests/unit/test_runner.py, test_architecture.py |
+| Module lifecycle + explicit registry | SYS-024 | UNIT TESTED (M1) | tests/unit/test_module_registry.py |
+| Staged / batch / dry-run flows, reboot prompt | SYS-015, SYS-016 (mechanism), SYS-017, SYS-018, SYS-031 | UNIT TESTED (M1) | tests/unit/test_flow.py, test_cli.py |
+| Profile load / save | SYS-023 | UNIT TESTED (M1) | tests/unit/test_profile.py |
+| Journal + run state, per-file backup | REC-010, REC-011 | UNIT TESTED (M1) | tests/unit/test_journal_state.py, test_backup.py |
+| Log, coloured output, progress, final summary | SYS-022, SYS-028, SYS-029, SYS-030 (partial) | UNIT TESTED (M1) | tests/unit/test_log.py, test_ui.py |
+| Preflight (disk, network, sudo, speed), root refusal, Linux only | SYS-002, SYS-003, SYS-004, SYS-021, SYS-032, SYS-033 (partial) | UNIT TESTED (M1) | tests/unit/test_preflight.py, test_cli.py |
+| CLI + menu shell, `main.py` | SYS-013, SYS-026 (main.py / entry point only) | UNIT TESTED (M1) | tests/unit/test_cli.py |
+| Feature registry generator + no-drop check | SYS-025 | UNIT TESTED (M1) | tests/unit/test_features.py |
+| `setup.sh` run, CI on GitHub | SYS-026, SYS-027 | NOT TESTED (syntax / content checks only) | lint job (`bash -n`), tests/unit/test_architecture.py |
 
 ## Desktop and hardware (VM / native only)
 
