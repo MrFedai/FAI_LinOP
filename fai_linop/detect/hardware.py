@@ -55,10 +55,10 @@ def _cpu(cpuinfo: str) -> tuple[str, str, int]:
             model = value
         elif key == "vendor_id" and not vendor:
             vendor = CPU_VENDORS.get(value, value.lower())
-        elif key in ("CPU implementer", "Hardware", "Model") and not vendor:
+        elif key == "CPU implementer" and not vendor:
             vendor = "arm"
-            if key in ("Hardware", "Model") and not model:
-                model = value
+        elif key in ("Hardware", "Model") and not model:  # ARM boards name the SoC / board here
+            model = value
     return model, vendor, threads
 
 

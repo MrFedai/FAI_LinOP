@@ -52,12 +52,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--check", action="store_true", help="read-only compatibility report (same as `linop check`)")
     parser.add_argument("-v", "--verbose", action="store_true", help="details: package names, full tables")
     parser.add_argument("--profile", type=Path, help="profile TOML (default: ~/.config/linop/profile.toml)")
+    # `-v` also after the command (`linop check -v`); SUPPRESS keeps a global `-v` when it is not repeated
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS,
+                        help="details: package names, full tables")
     sub = parser.add_subparsers(dest="command", metavar="command")
-    sub.add_parser("menu", help="numbered main menu, one module at a time (default)")
-    sub.add_parser("plan", help="dry run of the saved profile")
-    apply = sub.add_parser("apply", help="apply the saved profile (one confirmation)")
+    sub.add_parser("menu", parents=[common], help="numbered main menu, one module at a time (default)")
+    sub.add_parser("plan", parents=[common], help="dry run of the saved profile")
+    apply = sub.add_parser("apply", parents=[common], help="apply the saved profile (one confirmation)")
     apply.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
-    sub.add_parser("check", help="read-only compatibility report")
+    sub.add_parser("check", parents=[common], help="read-only compatibility report")
     return parser
 
 

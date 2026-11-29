@@ -116,7 +116,7 @@ class Reporter:
         self.console.print(table)
         style = SUPPORT_STYLE.get(info.support, "")
         self.console.print(f"Support level: [{style}]{info.support}[/]", highlight=False)
-        self.log.record("info", "support", level=info.support, reason=info.distribution.reason)
+        self.log.record("info", "support", support=info.support, reason=info.distribution.reason)
         if info.support == "unknown":
             self.log.warning("Unknown distribution: modules that install packages are unavailable here; "
                              "read-only checks still work.")
