@@ -231,3 +231,41 @@ def test_probe_marks_present_items_read_only(tmp_path):
     assert res["gno.app.nautilus"].present is False
     assert summary(res.values())["present"] == 9  # terminator is required by gno.conf, its config and hyprland.conf
     assert runner.executed_mutating == [] and len([c for c in runner.calls if c.argv[0] == "fc-list"]) == 1
+
+
+# ------------------------------------------------------------------ `linop check` preview (SYS-019)
+def _check(console, tmp_path, fixture, profile_text=""):
+    from fai_linop.cli import main
+    from fai_linop.core.state import Paths
+    from sysroot import SysRoot
+
+    sr = SysRoot(tmp_path / "root").os_release(fixture)
+    if profile_text:
+        paths = Paths.from_env()
+        paths.config_dir.mkdir(parents=True, exist_ok=True)
+        paths.default_profile.write_text(profile_text, encoding="utf-8")
+    runner = FakeRunner()
+    code = main(["check"], console=console, runner=runner, system="Linux", euid=1000, root=sr.path, env={})
+    return code, console.file.getvalue(), runner
+
+
+def test_check_previews_the_owner_dependencies_on_debian(console, tmp_path):
+    owner = (REPO / "profiles" / "mrfedai.toml").read_text(encoding="utf-8")
+    code, text, runner = _check(console, tmp_path, "debian-13", owner)
+    assert code == 0 and "Configuration dependencies (D35, debian mapping):" in text
+    assert "gno.conf · font Adwaita Sans: fallback — fontconfig sans: Noto Sans → DejaVu Sans" in text
+    assert "!   gno.conf · extension clipboard-indicator@tudmotu.com: unsupported" in text  # a warning, never silent
+    assert "gno.conf · app google-chrome: Flatpak — Flatpak com.google.Chrome" in text
+    assert "hyprland.conf" not in text  # D26: Hyprland is off in the owner profile
+    assert "gno.conf · app nautilus" not in text  # native lines only with -v (D30)
+    assert runner.executed_mutating == []
+
+
+def test_check_preview_on_arch_and_unknown_linux(console, tmp_path):
+    code, text, _ = _check(console, tmp_path, "arch")
+    assert code == 0 and "Configuration dependencies (D35, arch mapping):" in text
+    assert "terminator/config · font Adwaita Mono: fallback" in text
+    console.file.truncate(0)
+    console.file.seek(0)
+    code, text, _ = _check(console, tmp_path / "x", "unknown-opensuse")
+    assert code == 0 and "Configuration dependencies (D35): skipped" in text

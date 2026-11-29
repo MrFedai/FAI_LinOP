@@ -72,6 +72,22 @@ def test_m2_rows_are_done_or_reasoned_partial(rows):
             assert "UNIT TESTED (M2)" in row.get("notes", ""), row["id"]
 
 
+M4_IDS = ("CFG-001 CFG-002 CFG-003 CFG-004 CFG-005 CFG-006 CFG-007 CFG-008 CFG-009 CFG-010 CFG-011 CFG-012 "
+          "CFG-013 DSK-002").split()
+
+
+def test_m4_rows_are_done_or_reasoned_partial(rows):
+    m4 = F.milestone_rows(rows, "M4")
+    assert sorted(r["id"] for r in m4) == sorted(M4_IDS)
+    for row in m4:
+        text = row.get("notes", "") + row.get("reason", "")
+        assert "UNIT TESTED (M4)" in text, row["id"]
+        if row["status"] == "Partially Supported":
+            assert row.get("reason"), row["id"]
+        else:
+            assert row["status"] in DONE, f"{row['id']} is {row['status']}"
+
+
 def test_registry_markdown_is_generated_and_in_sync(rows):
     current = F.REGISTRY_MD.read_text(encoding="utf-8")
     assert current == F.render_registry(rows), "run: python3 -m fai_linop.core.features"
