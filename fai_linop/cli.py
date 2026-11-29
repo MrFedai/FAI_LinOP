@@ -5,9 +5,11 @@
     linop apply [--yes]   batch flow from the saved profile, one confirmation
     linop check           read-only compatibility report (= --check), incl. the D35 dependency preview
     linop dotfiles deploy|diff|capture [NAME ...]   dotfile manager (D10, D11); --dry-run writes nothing
+    linop runs            journaled runs: id, date, modules, status (M10)
+    linop rollback [RUN]  undo a run from its journal + verified backups (D6); packages are never claimed undone
+    linop resume [RUN]    continue an interrupted run from its journal (`linop apply` does it by itself)
+    linop reset [--confirm CLEAN]   Smart Factory Reset (D19): explicit plan, backup first, typed confirmation
     linop --version
-
-Commands of later milestones (rollback, resume, reset) are added with them, not as stubs.
 """
 
 from __future__ import annotations
@@ -39,13 +41,16 @@ from fai_linop.detect.system import SystemInfo, detect_system
 from fai_linop.dotfiles import capture as dot_capture
 from fai_linop.dotfiles import deploy as dot_deploy
 from fai_linop.package.mapping import Catalog
+from fai_linop.recovery import commands as recovery
+from fai_linop.recovery.reset import WORD as RESET_WORD
+from fai_linop.recovery.snapshot import take_snapshot
 from fai_linop.require.resolver import FONT_CHAINS, Resolver, SystemProbe, dotfiles_for_profile, home_of, summary
 from fai_linop.security.dashboard import show_dashboard, show_summary
 from fai_linop.security.tools import load_categories
 from fai_linop.ui.menu import ConsoleUI, run_menu
 from fai_linop.ui.report import Reporter
 
-MUTATING_COMMANDS = ("menu", "apply", "dotfiles")
+MUTATING_COMMANDS = ("menu", "apply", "dotfiles", "rollback", "resume", "reset")
 REPO_ROOT = dot_deploy.REPO_ROOT  # configs/ live here (D11); unit tests point capture at a tmp_path copy
 SYSTEM_ROOT = Path("/")  # detection reads /etc, /proc, /sys under this root (unit tests point it at tmp_path)
 
@@ -83,6 +88,14 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("names", nargs="*", metavar="NAME", help=names_help)
         if action != "diff":
             p.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
+    sub.add_parser("runs", parents=[common], help="list journaled runs: id, date, modules, status")
+    for name, text in (("rollback", "undo a run (default: the newest that changed something) from its journal"),
+                       ("resume", "continue an interrupted run (default: the newest, when it was interrupted)")):
+        p = sub.add_parser(name, parents=[common], help=text)
+        p.add_argument("run_id", nargs="?", metavar="RUN", help="run id (see `linop runs`)")
+        p.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
+    reset = sub.add_parser("reset", parents=[common], help="Smart Factory Reset (D19): backup first, typed confirmation")
+    reset.add_argument("--confirm", metavar="WORD", help=f"the typed confirmation without a terminal: {RESET_WORD}")
     return parser
 
 
@@ -161,6 +174,15 @@ def main(
             return run_check(ctx, registry)
         if command == "dotfiles":
             return run_dotfiles(ctx, args, ui)
+        if command == "runs":
+            return recovery.show_runs(ctx)
+        if command == "rollback":
+            return recovery.run_rollback(ctx, registry, ui, args.run_id, yes=args.yes)
+        if command == "resume":
+            return recovery.run_resume(ctx, registry, ui, preflight, args.run_id, yes=args.yes)
+        if command == "reset":
+            interactive = stdin is not None or sys.stdin.isatty()
+            return recovery.run_reset(ctx, ui, confirm=args.confirm, interactive=interactive)
         if info.virtualisation.live and command != "menu":  # the menu header warns itself
             log.warning("Live system detected: every change is lost at the next reboot.")  # SYS-005
         if not len(registry):
@@ -169,14 +191,21 @@ def main(
             outcome = BatchFlow(ctx, ui, preflight).run(registry.modules())
             return int(outcome.exit_code)
         if command == "apply":
+            point = recovery.interrupted_point(ctx)  # REC-009: a re-run continues an interrupted run
+            if point is not None:
+                log.warning(f"Resuming: {point.describe()}")
             with RunLock(paths.lock_file):
-                outcome = BatchFlow(ctx, ui, preflight).run(registry.modules(), yes=args.yes)
+                outcome = BatchFlow(ctx, ui, preflight, snapshot=take_snapshot, resume=point).run(
+                    registry.modules(), yes=args.yes)
             return int(outcome.exit_code)
         # menu: system header (SYS-014), then the staged flow, one module at a time (D30)
         reporter = Reporter(log)
         reporter.header()
         reporter.system_header(info)
-        staged = StagedFlow(ctx, ui, preflight)
+        point = recovery.interrupted_point(ctx)
+        if point is not None:
+            log.warning(f"{point.describe()} — `linop resume` (or menu 9) continues it.")
+        staged = StagedFlow(ctx, ui, preflight, snapshot=take_snapshot)
 
         def run_modules(modules: list[Module]) -> int:
             if dry_run:
@@ -184,7 +213,8 @@ def main(
             with RunLock(paths.lock_file):
                 return int(staged.run(modules).exit_code)
 
-        return run_menu(ui, registry, run_modules=run_modules, run_check=lambda: run_check(ctx, registry))
+        return run_menu(ui, registry, run_modules=run_modules, run_check=lambda: run_check(ctx, registry),
+                        run_recovery=lambda: recovery.run_recovery_menu(ctx, registry, ui, preflight))
     except LinopError as exc:
         log.error(str(exc))
         return int(exc.exit_code)

@@ -7,7 +7,8 @@ login shell and the GNOME settings back. Restricted by D19 and rule 2:
 * every path to delete and every package to remove is listed by name in the plan — config paths come only from
   ``CONFIG_PATHS`` (the v2.5 package → folder table); a package without an entry keeps its files: no
   ``~/.config/<pkg>`` guessing;
-* ``PROTECTED_PACKAGES`` is enforced for packages AND configs: a protected package is never removed, its config
+* the protected set (``debloat/protected.py`` ``protected_set`` + ``RESET_KEEP``, each kept name with its reason
+  from ``ProtectedSet.why``) is enforced for packages AND configs: a protected package is never removed, its config
   never deleted, a removal whose dependency impact would take a protected package is dropped, and protected
   orphans stay;
 * a verified backup comes first: every file under the paths to delete (sha256, mode, owner — core/backup.py),
@@ -38,6 +39,7 @@ from fai_linop.core.backup import BackupRecord
 from fai_linop.core.errors import BackupError, LinopError
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
+from fai_linop.debloat.protected import ProtectedSet, broad_command, protected_set
 from fai_linop.desktop.gnome import DUMP, GNO_DOTFILE, parse_keyfile
 from fai_linop.dotfiles.deploy import REPO_ROOT
 from fai_linop.fonts.manager import package_manager
@@ -52,27 +54,14 @@ DCONF_DUMP_FILE = "dconf-dump.ini"
 PACKAGES_FILE = "removed-packages.json"
 LINKS_FILE = "symlinks.json"
 
-# Never removed, their configs never deleted (v2.5 list, setup.sh:185-198, plus the same tools under their
-# Debian / Fedora names and what keeps this machine bootable and FAI_LinOP itself running).
-PROTECTED_PACKAGES = frozenset({
-    # system core
-    "base", "base-devel", "linux", "linux-lts", "linux-zen", "linux-firmware", "linux-image-amd64", "kernel",
-    "sudo", "pacman", "yay", "paru", "apt", "dpkg", "dnf", "rpm", "systemd", "systemd-libs", "glibc", "libc6",
-    "coreutils", "grub", "grub2", "efibootmgr", "shim", "mkinitcpio", "dracut", "python", "python3",
-    # network
-    "networkmanager", "network-manager", "NetworkManager", "network-manager-applet", "network-manager-gnome",
-    "wpa_supplicant", "wpasupplicant", "wget", "curl", "git", "openssh", "openssh-client", "openssh-server",
-    "openssh-clients",
-    # recovery and editors
-    "vim", "nano", "neovim", "bluez", "bluez-utils", "timeshift", "snapper", "btrfs-progs",
-    # terminals (GUI access)
-    "kitty", "alacritty", "terminator", "gnome-terminal", "konsole", "xfce4-terminal",
-    # shells
-    "bash", "zsh", "fish",
-    # display stack the owner's machine needs (D20: NVIDIA)
-    "nvidia", "nvidia-dkms", "nvidia-open", "nvidia-open-dkms", "nvidia-utils", "gnome-shell", "gdm", "sddm",
-    "mutter",
-})
+# Never removed, their configs never deleted: the machine's protected set (debloat/protected.py — static per-family
+# table, the D19 / v2.5 list setup.sh:185-198, running kernel, active desktop, display manager, login shell,
+# current terminal) plus what a reset in particular must keep: the way back and FAI_LinOP itself.
+RESET_KEEP: dict[str, tuple[str, ...]] = {
+    "recovery tool (the way back)": ("timeshift", "snapper", "btrfs-progs"),
+    "FAI_LinOP runtime": ("python", "python3", "git", "uv"),
+    "display driver (D20: NVIDIA)": ("nvidia", "nvidia-dkms", "nvidia-open", "nvidia-open-dkms", "nvidia-utils"),
+}
 
 # Package (catalog id or ArCoN v2.5 name) -> config paths relative to $HOME (v2.5 setup.sh:200-235, explicit only).
 CONFIG_PATHS: dict[str, tuple[str, ...]] = {
@@ -122,8 +111,18 @@ class ResetPlan(Plan):
 
 
 # ===================================================================== pure helpers
-def protected(*names: str) -> bool:
-    return any(n in PROTECTED_PACKAGES for n in names if n)
+def reset_protected(ctx: Context) -> ProtectedSet:
+    """The machine's protected set plus ``RESET_KEEP`` (a copy: the run's cached set stays as debloat built it)."""
+    base = protected_set(ctx)
+    pset = ProtectedSet(names=dict(base.names), prefixes=base.prefixes, detected=list(base.detected))
+    for reason, names in RESET_KEEP.items():
+        pset.add(names, reason)
+    return pset
+
+
+def why_protected(pset: ProtectedSet, *names: str) -> str | None:
+    """The reason the first protected name of ``names`` is kept, or None when none is protected."""
+    return next((reason for reason in (pset.why(n) for n in names if n) if reason), None)
 
 
 def config_paths_for(pid: str, v25: str = "") -> tuple[str, ...]:
@@ -195,11 +194,13 @@ class ResetModule(Module):
         home = self.home or home_of()
         plan = ResetPlan(self.id, home=str(home))
         targets = self._targets(ctx)
-        self._plan_configs(plan, home, targets)
+        pset = reset_protected(ctx)
+        plan.notes += [f"detected: {line}" for line in pset.detected]
+        self._plan_configs(plan, home, targets, pset)
         if answers.get("remove_packages"):
-            self._plan_packages(ctx, plan, targets)
+            self._plan_packages(ctx, plan, targets, pset)
         if answers.get("orphans"):
-            self._plan_orphans(ctx, plan)
+            self._plan_orphans(ctx, plan, pset)
         if answers.get("shell_gnome"):
             self._plan_shell(ctx, plan, home)
         self._actions(ctx, plan)
@@ -315,15 +316,17 @@ class ResetModule(Module):
             out.append((pid, pkg.v25 if pkg is not None else pid))
         return out
 
-    def _plan_configs(self, plan: ResetPlan, home: Path, targets: Iterable[tuple[str, str]]) -> None:
+    def _plan_configs(self, plan: ResetPlan, home: Path, targets: Iterable[tuple[str, str]],
+                      pset: ProtectedSet) -> None:
         for pid, v25 in targets:
             for rel in config_paths_for(pid, v25):
                 path = home / rel
                 if not (path.exists() or path.is_symlink()):
                     continue
                 owners = [p for p, v in CONFIG_PATHS.items() if rel in v]
-                if protected(pid, v25, *owners):  # D19: the protected list covers configs too
-                    entry = f"{path} ({pid}): protected package — config kept"
+                reason = why_protected(pset, pid, v25, *owners)
+                if reason:  # D19: the protected list covers configs too
+                    entry = f"{path} ({pid}): protected ({reason}) — config kept"
                     if entry not in plan.kept_configs:
                         plan.kept_configs.append(entry)
                 elif not _within(path, home):
@@ -331,7 +334,8 @@ class ResetModule(Module):
                 elif str(path) not in plan.configs:
                     plan.configs.append(str(path))
 
-    def _plan_packages(self, ctx: Context, plan: ResetPlan, targets: list[tuple[str, str]]) -> None:
+    def _plan_packages(self, ctx: Context, plan: ResetPlan, targets: list[tuple[str, str]],
+                       pset: ProtectedSet) -> None:
         try:
             pm = package_manager(ctx)
         except LinopError as exc:
@@ -340,8 +344,9 @@ class ResetModule(Module):
         native: list[str] = []
         flat: list[str] = []
         for (pid, v25), res in zip(targets, pm.resolve([t[0] for t in targets]), strict=True):
-            if protected(pid, v25, res.name):
-                plan.protected.append(pid)
+            reason = why_protected(pset, pid, v25, res.name)
+            if reason:
+                plan.protected.append(f"{pid} ({reason})")
             elif res.method in ("repo", "aur", "ppa", "copr"):
                 native.append(res.name)
             elif res.method == "flatpak":
@@ -349,7 +354,7 @@ class ResetModule(Module):
         native = pm.native.present_of(native)
         if native:
             impact = pm.native.dependency_impact(native)
-            taken = [n for n in impact.extra if protected(n)]
+            taken = [n for n in impact.extra if pset.why(n)]
             if taken:  # -Rs would take a protected package with it: keep the targets out of the removal
                 plan.notes.append(f"dependency removal would take protected package(s) {' '.join(taken)}: "
                                   "removal skipped — remove those targets by hand if wanted")
@@ -359,17 +364,16 @@ class ResetModule(Module):
         plan.flatpaks = pm.flatpak.present_of(flat) if flat else []
         plan.flatpak_cmd = pm.flatpak.remove_argv(plan.flatpaks) if plan.flatpaks else ()
 
-    def _plan_orphans(self, ctx: Context, plan: ResetPlan) -> None:
+    def _plan_orphans(self, ctx: Context, plan: ResetPlan, pset: ProtectedSet) -> None:
         try:
             pm = package_manager(ctx)
         except LinopError as exc:
             plan.notes.append(f"orphans: not removed here — {exc}")
             return
         found = [n for n in pm.native.orphans() if n not in plan.native]
-        kept = [n for n in found if protected(n)]
-        if kept:
-            plan.protected += [f"{n} (orphan)" for n in kept]
-        plan.orphans = [n for n in found if not protected(n)]
+        allowed, refused = pset.split(found)
+        plan.protected += [f"{n} (orphan, {reason})" for n, reason in refused.items()]
+        plan.orphans = allowed
         plan.orphan_cmd = pm.native.remove_argv(plan.orphans) if plan.orphans else ()
 
     def _plan_shell(self, ctx: Context, plan: ResetPlan, home: Path) -> None:
@@ -403,7 +407,10 @@ class ResetModule(Module):
         for step, names, cmd, label in (("reset.packages", plan.native, plan.native_cmd, "package(s)"),
                                         ("reset.flatpaks", plan.flatpaks, plan.flatpak_cmd, "Flatpak app(s)"),
                                         ("reset.orphans", plan.orphans, plan.orphan_cmd, "orphaned package(s)")):
-            if names:
+            broad = broad_command(cmd) if names else None
+            if broad:  # rule 2: never a blanket command, even if a provider produced one
+                plan.notes.append(f"{step}: refused — {broad}")
+            elif names:
                 plan.actions.append(Action(step, f"Remove {len(names)} {label}: {cmd[0]}", kind="package",
                                            reversible=False, sudo=True, argv=cmd, details=list(names)))
         if plan.shell_paths or plan.login_shell:
