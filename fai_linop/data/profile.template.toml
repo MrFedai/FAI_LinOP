@@ -1,0 +1,105 @@
+# FAI_LinOP profile template (D9, D34a, CFG-006). Documents EVERY key of the profile schema
+# (fai_linop/core/profile.py SCHEMA); tests/unit/test_profile_schema.py keeps this file and the schema in sync.
+#
+# Every key is optional: a missing key takes the default written here. Unknown keys, wrong types and invalid
+# values are reported with their path and what is expected; FAI_LinOP then stops before changing anything.
+# The staged flow (D30) saves your answers back into your profile with tomlkit: comments and order are kept.
+#
+# The profile holds PERSONAL PREFERENCES only:
+#   - distribution-specific package names live in fai_linop/data/packages.toml (never here)
+#   - how a desktop applies a setting is the desktop adapter's job (desktop/*)
+#   - hardware is detected (detect/*); the only hardware-related values here are your monitor layout,
+#     keyed by EDID identity (vendor / product / serial) — never a connector name such as eDP-1 (D13)
+# Your dotfiles (configs/gno.conf, configs/terminator/config, configs/hypr/*.conf) stay in their native
+# formats and are never converted into this file (D8).
+
+[profile]
+name = ""                 # free text: whose profile this is
+description = ""
+
+# On / off per module: the default answer of "Configure <module>?" in the staged flow (D30) and what
+# `linop apply` runs. A module that is not listed is off. Module ids of the v4.0 plan:
+#   apps.install · desktop.gnome · desktop.hyprland · desktop.kde · desktop.xfce · display.monitors ·
+#   terminal.terminator · terminal.kitty · terminal.alacritty · terminal.zsh · terminal.fish · terminal.bash ·
+#   terminal.starship · fonts.manager · security.tools · security.scan · security.firewall ·
+#   security.hardening · security.ssh · security.hardened · security.blackarch · gaming.setup · gaming.drivers ·
+#   optimize.steps · optimize.cleanup · debloat.gnome
+# A table named after a module id (e.g. ["terminal.zsh"]) holds that module's saved answers (SYS-016).
+[modules]
+
+[packages]
+groups = ["base"]         # D28: base (always) · essentials · media · cyber · remote · privacy · power
+extra = []                # more logical ids from fai_linop/data/packages.toml (never distro names)
+custom_file = ""          # optional text file, one logical id per line
+flatpak_fallback = true   # D22: a package missing from the distro repos is installed from Flathub
+aur_helper = "yay"        # Arch only: yay | paru
+
+[apps]                    # preferred applications (logical ids of data/packages.toml; "" = no preference)
+browser = ""
+file_manager = ""
+editor = ""
+
+[terminal]
+emulator = "terminator"   # terminator | kitty | alacritty | gnome-terminal | none
+
+[shell]
+name = "bash"             # zsh | fish | bash
+set_default = true        # make it the login shell (chsh)
+ohmyzsh = false           # Oh-My-Zsh, pinned git clone — never curl | sh (D24)
+zsh_theme = "agnoster"
+zsh_plugins = []
+starship = false
+
+[theme]
+mode = "dark"             # dark | light — GNOME / Hyprland keep their native dotfiles (D8); KDE / XFCE generated
+
+[fonts]
+# Fallback order when a font a dotfile asks for is not installed (D34e, D35). The requested font always
+# wins when present; FAI_LinOP's own fontconfig file encodes this order — no dotfile is edited.
+sans = ["Noto Sans", "DejaVu Sans"]
+monospace = ["JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono"]
+
+[desktop]
+primary = "gnome"         # gnome | hyprland | kde | xfce | none (D12: GNOME primary, Hyprland optional)
+
+[display]
+tie_break = "resolution"  # D13: resolution | refresh — when the maximum resolution and refresh cannot coexist
+# Layout of your monitors, one [[display.monitors]] table each, matched by EDID identity (D13). The mode
+# (resolution + refresh) is NOT stored: it is detected and the maximum supported one is chosen.
+# Example (keys of one entry):
+#   [[display.monitors]]
+#   vendor = "SAM"        # EDID manufacturer PNP id (required)
+#   product = 0x7255      # EDID product code (required)
+#   serial = ""           # EDID serial, "" when the monitor reports none
+#   name = "Odyssey G5"   # label for reports only
+#   x = 0                 # position in logical pixels
+#   y = 0
+#   scale = 1.0           # 0.25 … 4
+#   primary = true        # at most one monitor
+#   transform = 0         # 0 normal, 1 90°, 2 180°, 3 270°, 4-7 flipped
+#   enabled = true
+
+[shortcuts]
+apply = true              # GNOME / Hyprland use their native files (D8); KDE / XFCE are generated from the model
+# Portable shortcut model (D34f), one [[shortcuts.binding]] table each:
+#   [[shortcuts.binding]]
+#   id = "launch-terminal"   # portable action id (required)
+#   keys = "Alt+Return"      # portable key chord (required)
+#   command = "terminator"   # launcher bindings only
+#   description = ""
+
+[wallpaper]
+mode = "none"             # none = solid black (D18 default) | file
+file = ""                 # image path when mode = "file"
+options = "zoom"          # GNOME picture-options when mode = "file": none wallpaper centered scaled stretched zoom spanned
+repo = "https://github.com/MrFedai/wallp"   # optional private wallpaper repo, cloned with your git credentials (D25)
+
+[security]
+items = []                # D23, all opt-in: tools scans sysctl firewall ssh opensnitch usbguard firejail
+
+[gaming]
+items = []                # steam lutris heroic wine gamemode mangohud
+
+[cleanup]
+orphans = true
+cache = "trim"            # trim keeps the last package versions (never pacman -Scc) | keep

@@ -34,6 +34,7 @@ from fai_linop.core.registry import Registry, default_registry
 from fai_linop.core.runner import CommandRunner, RealRunner
 from fai_linop.core.state import Paths, RunLock, new_run_id
 from fai_linop.detect.system import SystemInfo, detect_system
+from fai_linop.package.mapping import Catalog
 from fai_linop.ui.menu import ConsoleUI, run_menu
 from fai_linop.ui.report import Reporter
 
@@ -120,7 +121,8 @@ def main(
     )
     try:
         profile = Profile.load(args.profile or paths.default_profile)
-        problems = profile.validate()
+        problems = profile.validate(known_modules=[m.id for m in registry.modules()],
+                                    known_packages=Catalog.load().packages)
         if problems:
             for p in problems:
                 log.error(f"profile {profile.path}: {p}")

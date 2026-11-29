@@ -1,0 +1,73 @@
+# FAI_LinOP profile of the owner (CLAUDE.md D26, D28). Every key is documented in
+# fai_linop/data/profile.template.toml; a missing key takes the template default.
+# Use it with:  linop --profile profiles/mrfedai.toml   (or copy it to ~/.config/linop/profile.toml)
+
+[profile]
+name = "mrfedai"
+description = "Owner: Arch Linux + NVIDIA, GNOME, Terminator, Zsh + Oh-My-Zsh"
+
+[modules]
+"apps.install" = true          # package groups below
+"desktop.gnome" = true         # dark theme, keybindings, app folders from configs/gno.conf (D8)
+"desktop.hyprland" = false     # optional desktop (D12), selectable in the menu
+"display.monitors" = true      # detect monitors, best mode, keep my layout (D13)
+"terminal.terminator" = true   # configs/terminator/config, byte-identical (D8)
+"terminal.zsh" = true          # Zsh + Oh-My-Zsh (see [shell])
+"fonts.manager" = true         # fonts my dotfiles ask for, fontconfig fallback (D34e, D35)
+"optimize.steps" = true        # optimization ON (D26)
+"optimize.cleanup" = true      # cleanup ON (D26)
+"debloat.gnome" = false
+"gaming.setup" = false         # OFF by default, selectable in the menu (NVIDIA path)
+"security.tools" = false       # D23: security is opt-in
+"security.hardening" = false   # OFF by default (D26)
+"security.blackarch" = false   # OFF by default (D26)
+
+[packages]
+groups = ["base", "essentials", "media", "cyber"]   # D26 / D28
+extra = []
+flatpak_fallback = true
+aur_helper = "yay"
+
+[apps]
+browser = "google-chrome"      # $web in hyprland.conf, favourite in gno.conf
+file_manager = "nautilus"
+editor = "code"
+
+[terminal]
+emulator = "terminator"
+
+[shell]
+name = "zsh"
+set_default = true
+ohmyzsh = true
+zsh_theme = "agnoster"
+zsh_plugins = []
+
+[theme]
+mode = "dark"                  # gno.conf keeps color-scheme='prefer-dark', gtk-theme='adw-gtk3-dark' (D8)
+
+[fonts]
+sans = ["Noto Sans", "DejaVu Sans"]                          # used only when Adwaita Sans is missing
+monospace = ["JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono"]   # used only when Adwaita Mono is missing
+
+[desktop]
+primary = "gnome"
+
+[display]
+tie_break = "resolution"       # D13 default
+# My monitors are added here by EDID identity when the display module reads them on my machine (M6a);
+# connector names (HDMI-A-1, eDP-2) are never stored.
+
+[wallpaper]
+mode = "none"                  # solid black (D18)
+repo = "https://github.com/MrFedai/wallp"   # optional, private (D25)
+
+[security]
+items = []
+
+[gaming]
+items = []
+
+[cleanup]
+orphans = true
+cache = "trim"                 # keep the last versions (no pacman -Scc)
