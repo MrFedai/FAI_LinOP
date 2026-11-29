@@ -1693,7 +1693,7 @@ TESTING.md NATIVE checklist.
 - **README.md** rewritten: what it is, Linux only (D31, targets D34j), install via `setup.sh` (D1, D5), the real commands
   copied from `fai_linop/cli.py` (`menu`, `plan`, `apply`, `check`, `dotfiles deploy|diff|capture`, `runs`, `rollback`,
   `resume`, `reset`, global flags), links. The "rebuild in progress" text is gone.
-- **CHANGELOG.md** (new, Keep a Changelog): `## [4.0.0] - unreleased`, M0–M11 by area, predecessors ArCoN v2.5 and v3.1.0.
+- **CHANGELOG.md** (new, Keep a Changelog): `## v4.0.0: FAI_LinOP rebuild (2026-11-29)`, M0–M11 by area, predecessors ArCoN v2.5 and v3.1.0.
 - **docs/RELEASE_NOTES.md**, **docs/INSTALL.md** (paths from `core/state.py`: `~/.config/linop/profile.toml`,
   `~/.local/state/linop/{runs/<id>/journal.jsonl, runs/<id>/backup, logs/<id>.jsonl, linop.lock}`), **docs/TROUBLESHOOTING.md**
   (messages grepped from `fai_linop/`), **docs/MIGRATION.md** (command and profile-key mapping v2.5 / v3.1.0 → 4.0, removed /

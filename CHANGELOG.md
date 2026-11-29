@@ -3,7 +3,7 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
-## [4.0.0] - unreleased
+## v4.0.0: FAI_LinOP rebuild (2026-11-29)
 
 Full rebuild (D32, D33) of FAI_LinOP, itself the successor of ArCoN v2.5 (Bash) and FAI_LinOP v3.1.0 (earlier Python line,
 tag `v3.1.0`). Milestones M0–M11 are done; M12 is this documentation. Version number and tag are set at release closing by

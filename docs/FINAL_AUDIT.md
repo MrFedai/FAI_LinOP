@@ -31,7 +31,7 @@ container arch, debian-13, ubuntu-24.04, ubuntu-26.04, fedora with every stage i
 
 | # | Brief item | Result | Evidence |
 |---|---|---|---|
-| 13 | CHANGELOG | PASS | `CHANGELOG.md` (`## [4.0.0] - unreleased`, M0–M11 by area) |
+| 13 | CHANGELOG | PASS | `CHANGELOG.md` (`## v4.0.0: FAI_LinOP rebuild (2026-11-29)`, M0–M11 by area) |
 | 14 | Release notes | PASS | `docs/RELEASE_NOTES.md` (highlights, breaking changes, labelled distro table, limitations) |
 | 15 | Installation guide | PASS | `docs/INSTALL.md` (paths read from `fai_linop/core/state.py`, root refusal from `core/preflight.py`) |
 | 16 | Troubleshooting guide | PASS | `docs/TROUBLESHOOTING.md` (messages taken from `fai_linop/`; `grep` of the strings) plus `docs/MIGRATION.md` for the CLI change |
