@@ -1,0 +1,95 @@
+"""ArCoN themes carried over (DSK-031): values read from gno.conf, GTK name choice with the D35 fallback,
+Hyprland GTK + Qt dark mode (library for M6a), Qt notes, catalog."""
+
+from __future__ import annotations
+
+from fai_linop.core.runner import Result
+from fai_linop.desktop import theme
+from m5kit import context, runner_for
+
+
+def test_arcon_theme_comes_from_gno_conf():
+    arcon = theme.arcon_theme()
+    assert arcon.gtk_theme == "adw-gtk3-dark" and arcon.color_scheme == "prefer-dark"
+    assert (arcon.icon_theme, arcon.cursor_theme, arcon.cursor_size) == ("Adwaita", "default", 15)
+    assert (arcon.font, arcon.monospace_font) == ("Adwaita Sans 11", "Adwaita Mono 11")
+
+
+def test_missing_keys_keep_defaults(tmp_path):
+    conf = tmp_path / "gno.conf"
+    conf.write_text("[org/gnome/desktop/interface]\ngtk-theme='Custom-dark'\ncursor-size=abc\n")
+    arcon = theme.arcon_theme(conf)
+    assert arcon.gtk_theme == "Custom-dark" and arcon.cursor_size == 24 and arcon.icon_theme == "Adwaita"
+
+
+def test_gtk_names_and_color_scheme():
+    arcon = theme.arcon_theme()
+    assert arcon.gtk_for("dark", adw_available=True) == "adw-gtk3-dark"
+    assert arcon.gtk_for("light", adw_available=True) == "adw-gtk3"
+    assert arcon.gtk_for("dark", adw_available=False) == "Adwaita-dark"
+    assert arcon.gtk_for("light", adw_available=False) == "Adwaita"
+    assert arcon.color_scheme_for("dark") == "prefer-dark" and arcon.color_scheme_for("light") == "default"
+
+
+def test_fonts_for_kde():
+    assert theme.split_font("Adwaita Mono 11") == ("Adwaita Mono", 11)
+    assert theme.split_font("Noto Sans") == ("Noto Sans", 11)
+    assert theme.qt_font("Adwaita Sans 12") == "Adwaita Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+
+
+def gs_runner(family="arch", scheme="default", gtk="Adwaita", gsettings=True):
+    runner = runner_for(family, programs={"gsettings": "/usr/bin/gsettings" if gsettings else ""})
+    values = {"color-scheme": scheme, "gtk-theme": gtk}
+    runner.on(["gsettings", "get"], prefix=True, respond=lambda argv: Result(argv, 0, f"'{values[argv[-1]]}'\n"))
+    return runner
+
+
+def test_hyprland_dark_plan_sets_gtk_keys_and_reports_qt(make_ctx, tmp_path):
+    ctx = context(make_ctx, tmp_path, runner=gs_runner())
+    actions, notes = theme.hyprland_dark_plan(ctx, "dark", adw_available=True)
+    assert [a.argv for a in actions] == [
+        ("gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"),
+        ("gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", "adw-gtk3-dark"),
+    ]
+    assert actions[0].restore == ("gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "default")
+    assert actions[1].check == ("gsettings", "get", "org.gnome.desktop.interface", "gtk-theme")
+    assert actions[1].expect == "'adw-gtk3-dark'"
+    assert any("QT_QPA_PLATFORMTHEME,gtk3" in n and "D8" in n for n in notes)
+
+
+def test_hyprland_dark_plan_is_idempotent_and_keep_does_nothing(make_ctx, tmp_path):
+    ctx = context(make_ctx, tmp_path, runner=gs_runner(scheme="prefer-dark", gtk="adw-gtk3-dark"))
+    actions, _ = theme.hyprland_dark_plan(ctx, "dark", adw_available=True)
+    assert actions == []
+    assert theme.hyprland_dark_plan(ctx, "keep", adw_available=True) == ([], [])
+
+
+def test_hyprland_without_gsettings_is_reported(make_ctx, tmp_path):
+    ctx = context(make_ctx, tmp_path, runner=gs_runner(gsettings=False))
+    actions, notes = theme.hyprland_dark_plan(ctx, "dark", adw_available=False)
+    assert actions == [] and any("gsettings not found" in n for n in notes)
+
+
+def test_adw_status_per_family(make_ctx, tmp_path):
+    from fai_linop.fonts.manager import package_manager
+
+    ctx = context(make_ctx, tmp_path, family="arch")
+    ok, actions, _ = theme.adw_status(ctx, package_manager(ctx))
+    assert ok and [a.kind for a in actions] == ["package"]
+    ctx = context(make_ctx, tmp_path, family="debian")
+    ok, actions, notes = theme.adw_status(ctx, package_manager(ctx))
+    assert not ok and actions == [] and "built-in Adwaita" in notes[0]
+
+
+def test_qt_notes_never_install_a_theme_engine():
+    assert "native" in theme.qt_note("kde")
+    assert "gtk3 platform theme" in theme.qt_note("xfce") and "no Kvantum" in theme.qt_note("xfce")
+    assert "does not edit hyprland.conf" in theme.qt_note("hyprland")
+
+
+def test_catalog_lists_the_selectable_arcon_themes():
+    rows = theme.catalog()
+    kinds = {r.kind for r in rows}
+    assert {"gtk", "colour scheme", "hyprland colours", "wallpaper", "kitty", "alacritty"} <= kinds
+    assert any(r.name == "adw-gtk3-dark" for r in rows)
+    assert any(r.kind == "alacritty" and r.name == "dracula" for r in rows)

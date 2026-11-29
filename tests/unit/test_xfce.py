@@ -1,0 +1,239 @@
+"""XFCE adapter (DSK-027, DSK-029/030/031 on XFCE): xfconf-query command sequences, conflicts never overwritten
+silently, uninitialised trees left alone, theme with the D35 fallback, solid-black wallpaper, verify, rollback."""
+
+from __future__ import annotations
+
+from fai_linop.core.journal import read_journal
+from fai_linop.core.runner import Result
+from fai_linop.desktop import xfce
+from fai_linop.desktop.xfce import XfceModule
+from fai_linop.detect.session import Session
+from m5kit import context, run, runner_for
+
+PROGRAMS = {"xfconf-query": "/usr/bin/xfconf-query", "gsettings": "/usr/bin/gsettings"}
+READY = {"/xfwm4/custom/override": "true", "/commands/custom/override": "true",
+         "/xfwm4/custom/<Alt>F4": "close_window_key", "/xfwm4/custom/<Alt>Tab": "cycle_windows_key",
+         "/xfwm4/custom/<Alt><Shift>Tab": "cycle_reverse_windows_key", "/commands/custom/Super_L": "xfce4-appfinder"}
+BACKDROP = "/backdrop/screen0/monitorHDMI-1/workspace0"
+
+
+class FakeXfconf:
+    """xfconf-query against an in-memory store: {channel: {property: str | list[str]}}."""
+
+    def __init__(self, channels=None):
+        self.channels: dict[str, dict[str, object]] = {k: dict(v) for k, v in (channels or {}).items()}
+
+    def __call__(self, argv):
+        args = list(argv[1:])
+        channel = args[args.index("-c") + 1]
+        props = self.channels.get(channel)
+        if "-l" in args:
+            if props is None:
+                return Result(argv, 1, "", f'Channel "{channel}" does not exist\n')
+            if "-v" in args:
+                return Result(argv, 0, "".join(f"{p}  {v}\n" for p, v in sorted(props.items())))
+            return Result(argv, 0, "".join(f"{p}\n" for p in sorted(props)))
+        prop = args[args.index("-p") + 1]
+        props = self.channels.setdefault(channel, {})
+        if "-r" in args:
+            props.pop(prop, None)
+            return Result(argv, 0)
+        if "-s" in args:
+            values = [args[i + 1] for i, a in enumerate(args) if a == "-s"]
+            props[prop] = values if len(values) > 1 else values[0]
+            return Result(argv, 0)
+        if prop not in props:
+            return Result(argv, 1, "", f'Property "{prop}" does not exist on channel "{channel}".\n')
+        value = props[prop]
+        if isinstance(value, list):
+            return Result(argv, 0, f"Value is an array with {len(value)} items:\n\n" + "".join(f"{v}\n" for v in value))
+        return Result(argv, 0, f"{value}\n")
+
+
+def setup(make_ctx, tmp_path, *, family="arch", desktop="xfce", shortcuts=None, xsettings=None, desktop_props=None,
+          programs=None, installed=(), profile="", dry_run=False, scheme="default"):
+    runner = runner_for(family, programs={**PROGRAMS, **(programs or {})}, installed=installed)
+    channels = {"xsettings": xsettings or {}}
+    if shortcuts is not None:
+        channels["xfce4-keyboard-shortcuts"] = shortcuts
+    if desktop_props is not None:
+        channels["xfce4-desktop"] = desktop_props
+    store = FakeXfconf(channels)
+    runner.on(["xfconf-query"], prefix=True, respond=store)
+    gs = {"color-scheme": f"'{scheme}'"}
+
+    def gsettings(argv):
+        bare = argv[2:] if argv[:2] == ("sudo", "--") else argv
+        if bare[1] == "set":
+            gs[bare[3]] = f"'{bare[4]}'"
+        return Result(argv, 0, gs.get(bare[3], "''") + "\n")
+
+    runner.on(["gsettings"], prefix=True, respond=gsettings)
+    ctx = context(make_ctx, tmp_path, family=family, runner=runner, profile=profile, dry_run=dry_run)
+    ctx.facts["system"].session = Session(desktop=desktop, desktop_raw="XFCE")
+    return ctx, runner, store
+
+
+def by_id(plan):
+    return {a.id: a for a in plan.actions}
+
+
+ANSWERS = {"theme": "dark", "shortcuts": True, "replace_conflicts": False}
+SC = "xfce4-keyboard-shortcuts"
+
+
+def test_needs_a_running_xfce_session(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path, desktop="kde")
+    assert "Xfce session" in XfceModule().validate(ctx, ANSWERS)[0].message
+    ctx, _, _ = setup(make_ctx, tmp_path, programs={"xfconf-query": ""})
+    assert "xfconf-query not found" in XfceModule().validate(ctx, ANSWERS)[0].message
+
+
+def test_shortcut_commands(make_ctx, tmp_path):
+    ctx, runner, _ = setup(make_ctx, tmp_path, shortcuts=READY)
+    plan = XfceModule().plan(ctx, ANSWERS)
+    actions = by_id(plan)
+    close = actions["xfce:shortcut:close-window"]
+    assert close.argv == ("xfconf-query", "-c", SC, "-p", "/xfwm4/custom/<Alt>w", "-n", "-t", "string", "-s",
+                          "close_window_key")
+    assert close.restore == ("xfconf-query", "-c", SC, "-p", "/xfwm4/custom/<Alt>w", "-r")
+    assert actions["xfce:shortcut:launch-terminal"].argv[4:] == ("/commands/custom/<Alt>Return", "-n", "-t",
+                                                                 "string", "-s", "terminator")
+    assert actions["xfce:shortcut:launch-browser"].argv[-1] == "exo-open --launch WebBrowser"
+    assert actions["xfce:shortcut:move-to-workspace-1"].argv[4] == "/xfwm4/custom/<Super>1"
+    assert actions["xfce:shortcut:lock-screen"].argv[-1] == "xflock4"
+    for already in ("switch-windows", "switch-windows-backward", "launcher"):
+        assert f"xfce:shortcut:{already}" not in actions  # idempotent
+    for native in ("volume-up", "brightness-down", "focus-left"):
+        assert f"xfce:shortcut:{native}" not in actions
+    assert any("focus-left: xfwm4 has no directional focus action" in n for n in plan.notes)
+    assert any("volume-up: the XFCE PulseAudio panel plugin" in n for n in plan.notes)
+    assert all(not c.mutating for c in runner.calls)
+
+
+def test_conflict_kept_without_confirmation(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path, shortcuts={**READY, "/commands/custom/<Alt>w": "mousepad"})
+    plan = XfceModule().plan(ctx, ANSWERS)
+    assert "xfce:shortcut:close-window" not in by_id(plan)
+    assert any("Alt+W is already used by commands 'mousepad'" in n and "kept" in n for n in plan.notes)
+
+
+def test_conflict_replaced_with_confirmation(make_ctx, tmp_path):
+    shortcuts = {**READY, "/commands/custom/<Alt>w": "mousepad", "/xfwm4/custom/<Alt>t": "tile_up_key"}
+    ctx, _, _ = setup(make_ctx, tmp_path, shortcuts=shortcuts)
+    plan = XfceModule().plan(ctx, {**ANSWERS, "replace_conflicts": True})
+    ids = [a.id for a in plan.actions]
+    unbind = plan.actions[ids.index("xfce:unbind:/commands/custom/<Alt>w")]
+    assert unbind.argv[-1] == "-r" and unbind.restore[-1] == "mousepad"
+    assert ids.index("xfce:unbind:/commands/custom/<Alt>w") < ids.index("xfce:shortcut:close-window")
+    # Alt+T held by an xfwm4 action, screenshot is a command: the other tree's property is removed first
+    assert "xfce:unbind:/xfwm4/custom/<Alt>t" in ids
+
+
+def test_same_tree_conflict_overwrites_the_property_with_its_old_value_journaled(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path, shortcuts={**READY, "/xfwm4/custom/<Alt>W": "maximize_window_key"})
+    plan = XfceModule().plan(ctx, {**ANSWERS, "replace_conflicts": True})
+    close = by_id(plan)["xfce:shortcut:close-window"]
+    assert close.argv[4] == "/xfwm4/custom/<Alt>W" and close.previous == "maximize_window_key"
+    assert close.restore[-2:] == ("-s", "maximize_window_key")
+
+
+def test_uninitialised_trees_are_not_touched(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path, shortcuts={"/xfwm4/custom/<Alt>F4": "close_window_key"})
+    plan = XfceModule().plan(ctx, ANSWERS)
+    assert not [a for a in plan.actions if a.id.startswith("xfce:shortcut:")]
+    assert sum("has not initialised" in n for n in plan.notes) == 2
+    ctx, _, _ = setup(make_ctx, tmp_path, shortcuts=None)
+    assert any("not readable" in n for n in XfceModule().plan(ctx, ANSWERS).notes)
+
+
+def test_theme_uses_adw_gtk3_on_arch_and_installs_it(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path, xsettings={"/Net/ThemeName": "Adwaita"})
+    actions = by_id(XfceModule().plan(ctx, {**ANSWERS, "shortcuts": False}))
+    assert any(a.kind == "package" for a in actions.values())
+    theme = actions["xfce:xsettings:/Net/ThemeName"]
+    assert theme.argv[-1] == "adw-gtk3-dark" and theme.restore[-2:] == ("-s", "Adwaita")
+    assert actions["xfce:xsettings:/Gtk/CursorThemeSize"].argv[-3:] == ("int", "-s", "15")
+    assert actions["xfce:xsettings:/Gtk/FontName"].argv[-1] == "Adwaita Sans 11"
+    assert actions["gsettings:color-scheme"].argv == ("gsettings", "set", "org.gnome.desktop.interface",
+                                                      "color-scheme", "prefer-dark")
+
+
+def test_theme_falls_back_to_builtin_adwaita_where_adw_is_not_packaged(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path, family="debian")
+    plan = XfceModule().plan(ctx, {**ANSWERS, "theme": "light", "shortcuts": False})
+    actions = by_id(plan)
+    assert actions["xfce:xsettings:/Net/ThemeName"].argv[-1] == "Adwaita"
+    assert not any(a.kind == "package" for a in plan.actions)
+    assert any("built-in Adwaita" in n for n in plan.notes)
+    assert "gsettings:color-scheme" not in actions  # light = 'default' already
+
+
+def test_theme_already_set_is_idempotent(make_ctx, tmp_path):
+    xs = {"/Net/ThemeName": "adw-gtk3-dark", "/Net/IconThemeName": "Adwaita", "/Gtk/CursorThemeName": "default",
+          "/Gtk/CursorThemeSize": "15", "/Gtk/FontName": "Adwaita Sans 11", "/Gtk/MonospaceFontName": "Adwaita Mono 11"}
+    ctx, _, _ = setup(make_ctx, tmp_path, xsettings=xs, installed=["adw-gtk-theme"], scheme="prefer-dark")
+    plan = XfceModule().plan(ctx, {**ANSWERS, "shortcuts": False})
+    assert plan.empty
+
+
+def test_wallpaper_solid_black_by_default_and_file_mode(make_ctx, tmp_path):
+    props = {f"{BACKDROP}/last-image": "/usr/share/backgrounds/xfce/xfce-blue.jpg", f"{BACKDROP}/image-style": "5",
+             f"{BACKDROP}/rgba1": ["0.1", "0.2", "0.3", "1.0"]}
+    ctx, _, _ = setup(make_ctx, tmp_path, desktop_props=props)
+    actions = by_id(XfceModule().plan(ctx, {**ANSWERS, "theme": "keep", "shortcuts": False}))
+    assert actions[f"xfce:wallpaper:{BACKDROP}/image-style"].argv[-1] == "0"
+    assert actions[f"xfce:wallpaper:{BACKDROP}/color-style"].restore[-1] == "-r"
+    rgba = actions[f"xfce:wallpaper:{BACKDROP}/rgba1"]
+    assert rgba.argv.count("double") == 4 and rgba.argv[-1] == "1.000000" and rgba.argv[-5] == "0.000000"
+    assert rgba.restore.count("double") == 4 and "0.3" in rgba.restore
+
+    image = tmp_path / "wall.jpg"
+    image.write_bytes(b"jpg")
+    ctx, _, _ = setup(make_ctx, tmp_path, desktop_props=props,
+                      profile=f'[wallpaper]\nmode = "file"\nfile = "{image}"\n')
+    actions = by_id(XfceModule().plan(ctx, {**ANSWERS, "theme": "keep", "shortcuts": False}))
+    assert actions[f"xfce:wallpaper:{BACKDROP}/last-image"].argv[-1] == str(image)
+    assert f"xfce:wallpaper:{BACKDROP}/image-style" not in actions  # already 5 (zoomed)
+
+
+def test_no_backdrop_yet_is_reported(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path)
+    plan = XfceModule().plan(ctx, {**ANSWERS, "theme": "keep", "shortcuts": False})
+    assert plan.empty and any("xfdesktop has not written" in n for n in plan.notes)
+
+
+def test_apply_verify_rollback(make_ctx, tmp_path):
+    props = {f"{BACKDROP}/last-image": "x.jpg", f"{BACKDROP}/rgba1": ["0.1", "0.2", "0.3", "1.0"]}
+    ctx, _, store = setup(make_ctx, tmp_path, shortcuts=dict(READY), xsettings={"/Net/ThemeName": "Adwaita"},
+                          desktop_props=props, installed=["adw-gtk-theme"])
+    before = {k: dict(v) for k, v in store.channels.items()}
+    module = XfceModule()
+    plan, result, checks = run(module, ctx, ANSWERS)
+    assert result.status == "completed", result.messages
+    assert checks and all(c.ok for c in checks), [c for c in checks if not c.ok]
+    assert store.channels[SC]["/xfwm4/custom/<Alt>w"] == "close_window_key"
+    assert store.channels["xfce4-desktop"][f"{BACKDROP}/rgba1"] == ["0.000000", "0.000000", "0.000000", "1.000000"]
+    assert module.plan(ctx, ANSWERS).empty  # idempotent
+
+    entries = read_journal(ctx.paths.journal_file("test-run"))
+    back = module.rollback(ctx, entries)
+    assert back.status == "completed", back.messages
+    assert store.channels == before
+
+
+def test_dry_run_changes_nothing(make_ctx, tmp_path):
+    ctx, runner, store = setup(make_ctx, tmp_path, shortcuts=dict(READY), dry_run=True)
+    before = {k: dict(v) for k, v in store.channels.items()}
+    plan, _, checks = run(XfceModule(), ctx, ANSWERS)
+    assert plan.actions and checks == []
+    assert all(not c.executed for c in runner.calls if c.mutating)
+    assert store.channels == before
+
+
+def test_parse_helpers():
+    lines = ["/commands/custom/<Alt>F2          xfce4-appfinder --collapsed", "/xfwm4/custom/override   true"]
+    assert xfce.parse_shortcuts(lines) == {"/commands/custom/<Alt>F2": "xfce4-appfinder --collapsed",
+                                           "/xfwm4/custom/override": "true"}
+    assert xfce.parse_rgba("Value is an array with 2 items:\n\n0.5\n1.000000\n") == ["0.5", "1.000000"]
+    assert xfce.parse_rgba(None) is None and xfce.parse_rgba("5") is None

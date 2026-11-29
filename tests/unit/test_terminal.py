@@ -224,7 +224,7 @@ def test_gnome_terminal_is_a_plain_package(make_ctx, tmp_path):
 
 
 # ------------------------------------------------------------------ every M5 module
-MODULES = [m for m in default_registry().modules()]
+MODULES = [m for m in default_registry().modules() if m.menu in ("personal", "terminal")]  # the M5 modules
 OWNER_ALL = ('[shell]\nname = "zsh"\nohmyzsh = true\nstarship = true\nstarship_preset = "pastel"\n'
              '[terminal]\nkitty_theme = "dracula"\nalacritty_theme = "dracula"\n')
 
