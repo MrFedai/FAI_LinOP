@@ -208,7 +208,8 @@ def test_base_plan(tmp_path, family, first, last):
     plan = manager(family, runner, tmp_path).plan_base()
     assert ids(plan)[0] == first and ids(plan)[-1] == last
     install = [a for a in plan.actions if a.id.endswith(".install")][0]
-    assert "bc" in install.argv and "git" in install.argv
+    assert "git" in install.argv and "bc" not in install.argv  # bc: no longer needed (SYS-044, M0)
+    assert {"base-devel", "build-essential", "@development-tools"} & set(install.argv)
     if family == "arch":
         assert "reflector" in install.argv
 

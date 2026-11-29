@@ -32,7 +32,9 @@ from fai_linop.package.repos import RepoState, gate
 
 # Explicit registration, most specific first (Ubuntu before generic Debian).
 NATIVE_PROVIDERS: tuple[type[PackageProvider], ...] = (PacmanProvider, UbuntuAptProvider, AptProvider, DnfProvider)
-BASE_IDS = ("bc", "git", "base-devel")  # SYS-044 (v2.5: bc git base-devel reflector / build-essential)
+# SYS-044 (v2.5: bc git base-devel reflector / build-essential). bc is no longer needed (registry, M0) and stays
+# in the table only as a mapped name; reflector is added on Arch.
+BASE_IDS = ("git", "base-devel")
 
 
 def select_provider(family: str, runner: CommandRunner, distro_id: str | None = None) -> PackageProvider:

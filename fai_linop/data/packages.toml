@@ -671,7 +671,7 @@ fedora = "zram-generator"
 
 [pkg.bc]
 groups = ["tooling"]
-description = "Calculator (v2.5 base dependency)"
+description = "Calculator (v2.5 base dependency; no longer installed by default, SYS-044)"
 arch = "bc"
 debian = "bc"
 ubuntu = "bc"
