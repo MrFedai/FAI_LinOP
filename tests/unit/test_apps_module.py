@@ -305,10 +305,10 @@ def test_rollback_disables_only_the_units_it_enabled(make_ctx, tmp_path):
 
 # ------------------------------------------------------------------ checklist + flows (D30)
 PICK = ("1\n"  # Essential
-        "10\n"  # Firefox on (a single app, in no preset)
-        "11\n"  # Google Chrome (preset) off
-        "i 11\n"  # details
-        "11\n"  # Google Chrome on again
+        "11\n"  # Firefox on (a single app, in no preset; listed after ★ and base, D37)
+        "1\n"  # ★ Google Chrome (preset, listed first) off
+        "i 1\n"  # details
+        "1\n"  # Google Chrome on again
         "x\n"  # unknown command
         "\n"  # back
         "p power\n"  # preset on
@@ -338,7 +338,7 @@ def test_checklist_category_single_toggle_preset_and_approval(make_ctx, tmp_path
 
 def test_checklist_all_none_and_locked_base(make_ctx, tmp_path):
     module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base"]))
-    script = "3\nn\na\n\n1\n3\nn\n\n\n"  # Office: none, all; Essential: Git (locked), none
+    script = "3\nn\na\n\n1\n4\nn\n\n\n"  # Office: none, all; Essential (★ Chrome first): Git (locked), none
     ui = ConsoleUI(ctx.log, stream=io.StringIO(script))
     answers = {q.key: ui.ask(q, ctx.profile.setting("packages", q.key)) for q in module.questions(ctx)}
     assert answers == {"groups": ["base"], "extra": ["libreoffice", "obsidian", "planify"]}

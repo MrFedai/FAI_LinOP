@@ -48,10 +48,11 @@ def test_apps_checklist_with_arrow_keys(make_ctx, tmp_path):
     catalog = AppCatalog.load()
     sel = Selection.from_profile(catalog, ["base"], [])
     cl = Checklist(catalog, sel, package_manager(ctx), con())
-    first = catalog.in_category(next(iter(catalog.categories)))
+    first = cl.shown(next(iter(catalog.categories)))
     downs = next(i for i, a in enumerate(first) if not a.locked)
     app = first[downs]
     was = sel.is_selected(app.id)
+    assert first[0].id == "google-chrome"  # ★ recommended first (D37)
     # the cursor starts on the first category: Enter opens it, Space toggles an unlocked app, Enter back, Esc done
     cl.run_keys(script(ENTER, *[DOWN] * downs, SPACE, ENTER, ESC))
     assert sel.is_selected(app.id) is not was

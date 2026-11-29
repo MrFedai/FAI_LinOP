@@ -120,6 +120,11 @@ def parse_numbers(text: str, count: int) -> list[int] | None:
 Ask = Callable[[str], str]
 
 
+def recommended(app: App) -> bool:
+    """★: the app is in a preset other than base (D37: presets hold the recommended apps only)."""
+    return any(g != BASE for g in app.groups)
+
+
 @dataclass
 class Checklist:
     """The interactive selection. ``run()`` mutates ``selection``; ``approve()`` returns the approved sources."""
@@ -146,7 +151,9 @@ class Checklist:
     def shown(self, key: str) -> list[App]:
         """A category's apps without the ones this distro does not package (owner 2026-11-29: an app that cannot
         be installed here is not offered; the log file records them)."""
-        return [a for a in self.catalog.in_category(key) if a.locked or not self.state(a.id).not_packaged]
+        apps = [a for a in self.catalog.in_category(key) if a.locked or not self.state(a.id).not_packaged]
+        # ★ recommended (in a preset) first, then the locked base apps, then the rest — each in catalog order (D37)
+        return sorted(apps, key=lambda a: 0 if recommended(a) else 1 if a.locked else 2)
 
     # ---------------------------------------------------------- screens
     def run(self) -> Selection:
@@ -333,7 +340,7 @@ class Checklist:
             st = self.state(app.id)
             mark = "[*]" if app.locked else "[x]" if self.selection.is_selected(app.id) else "[ ]"
             method = st.method + (f" (needs {', '.join(st.repos)})" if st.repos else "")
-            star = "★ " if any(g != BASE for g in app.groups) else ""  # recommended = in a preset (D37)
+            star = "★ " if recommended(app) else ""
             table.add_row(str(number), escape(mark), escape(star + app.name), escape(method), escape(st.status),
                           escape(app.description + (" (optional)" if app.optional else "")),
                           style=keys.CURSOR_STYLE if cursor == number - 1 else None)
