@@ -1,0 +1,32 @@
+# Font manager data (TRM-020…TRM-022, D34e, D35). Reader: fai_linop/fonts/manager.py.
+#
+# Which fonts are REQUESTED comes from data/requirements.toml (kind = "font") for the dotfiles the profile selects;
+# this file only says how the fallback chains are backed and which glyphs are checked.
+
+[meta]
+schema = 1
+
+# Families of the profile's [fonts] chains that FAI_LinOP may install from the distribution, and only when NO family
+# of that chain is installed (one package, never every family). package = logical id of data/packages.toml: the
+# per-distro name lives there; a family without a row here is used when present but never installed (no guessing).
+# Noto Sans / Noto Sans Mono have no row: their Debian / Ubuntu package names are not verified.
+[family."JetBrains Mono"]
+package = "font-jetbrains-mono"
+
+[family."DejaVu Sans Mono"]
+package = "font-dejavu-mono"
+
+[family."DejaVu Sans"]
+package = "font-dejavu-sans"
+
+# Glyph coverage checked with fontconfig (fc-list ':charset=…') for every requested / fallback font that is
+# installed. A font without them is reported (never silently accepted).
+[glyphs]
+turkish = "çğıİöşüÇĞÖŞÜ"
+unicode = "€–—“”…"
+
+# Settings that pull in a Nerd Font. Only these do: the font manager never installs every Nerd Font family.
+# Kitty (generated kitty.conf) and hyprlock (Iosevka Nerd Font) come through their own requirements.toml rows.
+[nerd]
+zsh_themes = ["agnoster", "powerlevel10k"]                   # Powerline / Nerd glyphs in the prompt
+starship_presets = ["pastel", "tokyo-night", "gruvbox-rainbow"]   # pure-preset needs none

@@ -1087,6 +1087,42 @@ debian = { unavailable = "no package; fontconfig fallback (D34e, D35: no externa
 ubuntu = { unavailable = "no package; fontconfig fallback (D34e, D35: no external downloads)" }
 fedora = { unavailable = "no package; fontconfig fallback (D34e, D35: no external downloads)" }
 
+# Font manager (M5, TRM-021): fontconfig itself and the families of the default [fonts] chains (data/fonts.toml).
+# Same names as the distributions' font packaging; NOT VERIFIED like the rest of the table — the runtime
+# availability check reports a name the repositories do not offer.
+
+[pkg.fontconfig]
+groups = ["shell"]
+description = "Fontconfig (fc-list, fc-match, fc-cache)"
+arch = "fontconfig"
+debian = "fontconfig"
+ubuntu = "fontconfig"
+fedora = "fontconfig"
+
+[pkg.font-jetbrains-mono]
+groups = ["shell"]
+description = "JetBrains Mono font (first monospace fallback, D34e)"
+arch = "ttf-jetbrains-mono"
+debian = "fonts-jetbrains-mono"
+ubuntu = "fonts-jetbrains-mono"
+fedora = "jetbrains-mono-fonts"
+
+[pkg.font-dejavu-mono]
+groups = ["shell"]
+description = "DejaVu Sans Mono font (monospace fallback, D34e)"
+arch = "ttf-dejavu"
+debian = "fonts-dejavu-core"
+ubuntu = "fonts-dejavu-core"
+fedora = "dejavu-sans-mono-fonts"
+
+[pkg.font-dejavu-sans]
+groups = ["shell"]
+description = "DejaVu Sans font (sans fallback, D34e)"
+arch = "ttf-dejavu"
+debian = "fonts-dejavu-core"
+ubuntu = "fonts-dejavu-core"
+fedora = "dejavu-sans-fonts"
+
 # ----------------------------------------------------------------------- Hyprland (M6a, optional, D12)
 
 [pkg.hyprland]
