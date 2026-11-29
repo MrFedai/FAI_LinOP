@@ -28,6 +28,7 @@ def test_apps_toml_is_valid(catalog):
 def test_the_briefs_twelve_categories_each_with_apps(catalog):
     assert list(catalog.categories.values()) == CATEGORIES
     assert all(catalog.in_category(key) for key in catalog.categories)
+    assert len(catalog.apps) == 73
 
 
 def test_every_app_resolves_on_all_four_distros_or_is_unavailable_with_a_reason(catalog):

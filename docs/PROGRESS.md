@@ -924,3 +924,117 @@ M6a and M6b ran in parallel; this follow-up connects them and closes M6.
 - **Deviations.** `display/select.py`, `display/monitors.py`, `desktop/theme.py` and `tests/unit/test_display_mutter.py` were
   touched although not in the task's file list: the EDID identity must reach `select` (D13) and the monitors module had to
   stop naming M6b as future work; changes are small and covered by the display tests.
+
+## M7 — Application selection + install (2026-11-29)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.0.dev0 (no tag — D33) |
+| Phase completed | M7 = brief phase 7 (task #29, branch `task/29-m7-uygulama-secimi-ve-kurulum-v4`) |
+| Features implemented | the 19 M7 registry rows: 12 Tested (UNIT) — APP-001…003, APP-005…007, APP-014…019; APP-004 Partially Supported (BlackArch skip needs M8a); APP-008…013 stay Removed with reason |
+| Files created or modified | see "Files" below |
+| Tests executed | devops `unit` job on every test file (three runs, golden included), devops `lint` job |
+| Test results | 1105 passed, 0 failed; lint green |
+| Features carried forward | the automatic cyber-preset skip when BlackArch full is selected → M8a (`security.blackarch`) |
+| Known issues | package names stay NOT VERIFIED against real repositories (M11 containers); nothing was installed for real |
+| Next milestone | M8a — Security |
+
+### What was done
+
+- **Catalog** (`data/apps.toml`, APP-016): the brief's 12 categories (Essential, Office, Development, Cybersecurity, Gaming,
+  Media and Editing, Networking, Virtualization, Privacy, System Utilities, Remote Access, Personal Applications), 73 apps.
+  An app = id, name, category, `packages` (logical ids of `data/packages.toml`; the first one is the app id), optional
+  description (default: the package's), `optional`, `services`. No per-distro name lives in apps.toml: `data/packages.toml`
+  stays the one source of names and methods (repo / AUR / Flatpak / PPA / COPR / unavailable with a reason).
+- **Presets** = the D28 groups. An app's presets come from its packages' groups; every package of a D28 group belongs to
+  exactly one app (validated), so a preset installs exactly the owner-approved group. base is always selected and its apps are
+  locked (D28). New logical ids: `libvirt` (virt-manager app, for libvirtd.service) and `cmake` (the v2.5 pacs.txt example,
+  optional Development app); the D28 group sizes are unchanged.
+- **Selection in the profile (D30).** `packages.groups` keeps the presets that are fully selected, `packages.extra` the
+  remaining single apps (app id = logical id, so the existing schema needs no new key). Deselecting one app of a preset turns that
+  preset into single apps — never forced. Third-party sources the user allowed are saved in the module's own table
+  `[apps.install] approved_repos` (module tables are already accepted by the profile validation).
+- **Checklist** (`apps/checklist.py`, D21 / D34b): rich prompts only, works over SSH. Main screen: presets (`p <preset>`) and
+  categories with "selected / total"; category screen: number, selection (`[x]`, `[*]` locked), method on this distro (+ the
+  source it needs), installed / not installed / unavailable + reason, description; toggles by number or range, `a` / `n`,
+  `i <n>` details (every package with its method, version, sizes and dependencies the package manager reports, services, needed
+  sources), `s` selection + queue size. After the selection every needed source (AUR, multilib, PPA, COPR, RPM Fusion; Flathub
+  only when the D22 fallback is off) is asked once; Debian contrib / non-free are reported (repos.py never edits apt sources).
+  The status queries are read-only batches.
+- **Module** `apps.install` (`apps/install.py`, one line in `core/registry.py`, menu "Applications", order 150): validate (known
+  family, valid catalog), plan through `PackageManager.plan_install` (queue de-duplicated and sorted — APP-018; custom list;
+  approvals; installed packages skipped and counted; unavailable / unknown / unapproved reported), sizes per package and in total
+  when the provider reports them (APP-017), dependencies with `-v`; apply with a progress bar: one batch per source, a failed batch
+  is retried package by package with a result line and a journal entry per package (APP-019, v3.1.0 lesson 3.3); a failed
+  repository step (Flathub remote, AUR helper bootstrap) skips only the install that depends on it; verify checks every planned
+  package; rollback disables the services it enabled and says package installs are not rolled back (D6).
+- **Custom list** (APP-014): `packages.custom_file` (relative to the profile folder) — `#` comments and blank lines stripped, one id
+  per line (two names or a non-package token on a line: reported, skipped); logical ids and v2.5 names go through the table; any
+  other name is installed only when the distribution repositories offer exactly that name (existing `plan_install(custom=…)`),
+  otherwise reported — never sent to the AUR.
+- **Services** (`apps/services.py`, APP-015): `systemctl enable --now` (sudo, dry-run aware) for libvirtd.service (virt-manager
+  app) and anydesk.service, only after a NATIVE install (Flatpak AnyDesk → note), `systemctl is-enabled` first (idempotent),
+  skipped when the package it needs failed, a note when systemd is missing; rollback disables exactly the units this module
+  journaled as enabled.
+- **Flows.** Staged (`linop` / menu "Applications"): one yes/no → checklist → approvals → short summary → one confirmation →
+  apply; answers saved after the module. `linop apply` / `linop plan`: selection from the profile, no question.
+
+### Design decisions (within ARCHITECTURE)
+
+- The checklist needs more than the `bool / choice / text` questions: `PickerQuestion` (a `Question` subclass in
+  `apps/install.py`) carries a `picker(console, stream, default)`; `ConsoleUI.ask` calls it when present (3 lines in
+  `ui/menu.py`). `core/` is unchanged; unattended flows never call a picker (they use the saved answer). The checklist answers
+  `groups`; `extra` is a derived question filled from the same screen, so both land in `[packages]` through the normal D30 save.
+- The checklist lives in `apps/` next to its data (registry APP-016 named `ui/checklist.py`; module field updated).
+- `apps/` reuses `fonts.manager.package_manager` / `unsupported_family` like the terminal modules (one PackageManager per run).
+
+### Files
+
+New: `fai_linop/apps/{__init__,catalog,checklist,install,services}.py`, `fai_linop/data/apps.toml`,
+`tests/unit/{test_apps_catalog,test_apps_module,test_m7_rows}.py`.
+Modified: `fai_linop/core/registry.py` (one MODULES line), `fai_linop/data/packages.toml` (`libvirt`, `cmake`),
+`fai_linop/ui/menu.py` (picker hook), `fai_linop/data/features.toml` (M7 rows only), `docs/FEATURE_REGISTRY.md`,
+`docs/COMPATIBILITY_MATRIX.md` (two unit rows, header → M7), this file.
+`configs/`, `core/profile.py`, the profile template and `profiles/mrfedai.toml` untouched.
+
+### Evidence
+
+- `unit` `20261129-111121-24f9-unit` (registry, mapping, ui, features, profile schema after registering the module) → `90 passed`.
+- `unit` `20261129-111551-6e96-unit` (test_apps_catalog + test_apps_module) → `46 passed`.
+- `unit` `20261129-111936-62b5-unit` (m7 / m6a / m6b rows, features incl. the Markdown sync test, architecture, cli, terminal,
+  flow, mapping, verify_catalog, detect_check) → `362 passed`; `lint` `20261129-111936-5b48-lint` → exit 0.
+- Closing, every test file (48, golden included) in three runs: `20261129-111959-0553-unit` → `475 passed`,
+  `20261129-112001-174a-unit` → `293 passed`, `20261129-112003-bbe3-unit` → `337 passed` (1105 passed, 0 failed).
+- `FEATURE_REGISTRY.md`: the 13 changed rows and the status line were updated to exactly what `render_registry` prints (running
+  the generator directly needs an interactive approval in this session); `test_registry_markdown_is_generated_and_in_sync` is
+  green.
+
+### What is NOT tested
+
+- No package was installed and no repository was queried: pacman / apt / dnf / yay / flatpak / systemctl only through
+  FakeRunner. INTEGRATION (containers, M11), VM and NATIVE are NOT TESTED (rule 3).
+- The checklist ran through ConsoleUI with a scripted input stream, not in a real terminal / over a real SSH session.
+- Size and dependency output depends on each package manager's real format; parsers are the M3 ones (recorded fixtures).
+
+### Risks
+
+- `libvirt` names (Debian / Ubuntu `libvirt-daemon-system`, Fedora `libvirt`) are NOT VERIFIED like the rest of the table;
+  a wrong name is reported at plan time, never guessed.
+- Arch's libvirt now prefers the modular daemons; `libvirtd.service` (v2.5 behaviour) still exists but may be superseded later.
+- `approved_repos` is a profile value: approving the AUR once also allows it in later `linop apply` runs (by design, D30).
+
+### Deviations from the rules
+
+- `fai_linop/ui/menu.py` is outside the task's file list: a 3-line hook so `ConsoleUI.ask` can run the module's own
+  checklist (no change to `core/`). No other file outside the list was touched.
+
+### Registry comparison
+
+224 rows, none dropped; statuses: Deferred 1, Implemented 2, Partially Supported 7, Planned 62, Removed 7, Tested 145
+(M7: 12 rows Planned → Tested, APP-004 Planned → Partially Supported with reason; APP-008…013 Removed, unchanged).
+`tests/unit/test_m7_rows.py` checks the 19 rows, their `UNIT TESTED (M7)` notes, the NOT TESTED label of the install rows,
+the module files and that `apps.install` claims them (and none of the Removed ones).
+
+### Questions for the owner
+
+- None.
