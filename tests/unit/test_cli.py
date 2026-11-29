@@ -38,7 +38,9 @@ def test_check_is_read_only_and_logs_to_tmp(console, paths):
     assert main(["--check"], console=console, runner=runner, system="Linux", euid=1000) == 0
     text = output(console)
     assert "FAI_LinOP" in text and "Compatibility" in text and "Support level: unknown" in text
-    assert runner.calls == []  # no tool on PATH (FakeRunner): detection falls back to files, runs nothing
+    # Read-only: no tool on PATH (FakeRunner), so detection falls back to files. Host files can still trigger a
+    # read-only probe (e.g. /usr/sbin/sshd on a CI runner -> `systemctl is-active sshd`), never a change.
+    assert all(not c.mutating and not c.sudo for c in runner.calls), runner.calls
     files = log_files(paths)
     assert len(files) == 1 and str(files[0]).startswith(str(paths.state_dir))
     assert read_log(files[0])[0]["command"] == "check"
