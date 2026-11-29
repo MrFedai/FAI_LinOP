@@ -129,6 +129,11 @@ class Module(ABC):
     menu: ClassVar[str] = ""  # main-menu entry key it belongs to (ui/menu.py)
 
     # ----------------------------------------------------------- lifecycle
+    def skip_reason(self, ctx: Context) -> str:
+        """Non-empty = this module cannot apply on this machine at all (e.g. KDE on a GNOME session): the staged
+        flow passes it over with this reason and asks nothing. Read-only, from ``ctx.facts``."""
+        return ""
+
     def detect(self, ctx: Context) -> Facts:
         """Read-only: what exists now."""
         return {}

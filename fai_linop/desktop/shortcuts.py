@@ -497,6 +497,12 @@ class GeneratedDesktop(Module):
             Question("replace_conflicts", CONFLICT_QUESTION, default=False),
         ]
 
+    def skip_reason(self, ctx: Context) -> str:
+        session = session_of(ctx)
+        if (getattr(session, "desktop", "") or "") == self.desktop:
+            return ""
+        return f"this session is {getattr(session, 'desktop_name', '') or 'not a desktop'}, not {self.title}"
+
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         session = session_of(ctx)
         found = getattr(session, "desktop", "") or ""

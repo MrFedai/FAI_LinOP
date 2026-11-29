@@ -79,6 +79,10 @@ class GenericDesktopModule(Module):
     order = 440
     menu = "desktop"
 
+    def skip_reason(self, ctx: Context) -> str:
+        problems = self.validate(ctx, {})
+        return problems[0].message if problems else ""
+
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         desktop = getattr(session_of(ctx), "desktop", "") or ""
         if not desktop:

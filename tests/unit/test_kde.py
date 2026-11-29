@@ -223,3 +223,25 @@ def test_kconfig_parser_handles_nested_groups_and_escapes():
     assert lock.portable == ["Super+L", "Screensaver"]  # Qt's screensaver key is kept as a plain key name
     assert entries["services/org.kde.konsole.desktop/_launch"].portable == ["Ctrl+Alt+T"]
     assert "ksmserver/_k_friendly_name" not in entries
+
+
+def test_staged_flow_does_not_ask_kde_on_a_gnome_session(make_ctx, tmp_path, console):
+    """Menu 4 on GNOME: KDE / XFCE / "other desktop" are passed over without a question (owner report 2026-11-29)."""
+    import io
+
+    from fai_linop.core.flow import StagedFlow
+    from fai_linop.core.preflight import Preflight
+    from fai_linop.desktop.generic import GenericDesktopModule
+    from fai_linop.desktop.xfce import XfceModule
+    from fai_linop.ui.menu import ConsoleUI
+
+    ctx, _, _ = setup(make_ctx, tmp_path, desktop="gnome")
+    ui = ConsoleUI(ctx.log, stream=io.StringIO(""))  # any question would hit end of input
+    outcome = StagedFlow(ctx, ui, Preflight(ctx.runner, ctx.log)).run(
+        [KdeModule(), XfceModule(), GenericDesktopModule()])
+    assert outcome.results == []
+    text = console.file.getvalue()
+    assert "KDE Plasma: skipped — this session is GNOME, not KDE Plasma" in text
+    assert "Configure" not in text
+    skipped = {e["module"] for e in read_journal(ctx.journal.path) if e.get("status") == "skipped"}
+    assert {"desktop.kde", "desktop.xfce", "desktop.generic"} <= skipped

@@ -188,6 +188,11 @@ class StagedFlow(_Base):
         done = self._already_done(module)
         if done is not None:
             return done
+        reason = module.skip_reason(ctx)
+        if reason:  # e.g. KDE on a GNOME session: nothing to ask (v2.5 asked only what fits the machine)
+            ctx.log.info(f"{module.title}: skipped — {reason}")
+            ctx.journal.record(module.id, MODULE, SKIPPED, phase="ask", message=reason)
+            return None
         if not ui.confirm(f"Configure {module.title}?", profile.module_enabled(module.id)):
             profile.set(MODULES, module.id, False)
             profile.save(dry_run=ctx.dry_run)
