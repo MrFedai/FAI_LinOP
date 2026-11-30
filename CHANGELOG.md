@@ -3,6 +3,39 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## v4.0.1: cross-distribution safety fixes and the ArCoN flow (2026-11-30)
+
+Audit on Ubuntu 26.04.1 + NVIDIA 595 (owner, 2026-11-30): what works on Arch must not remove or break what Ubuntu, Debian or
+Fedora ship. Evidence: unit tests (FakeRunner, `tmp_path`), `linop --dry-run`, CI container matrix; no real installs on the
+audit machine (rule 3). Per-item reports: `docs/PROGRESS.md`.
+
+### Added
+- **ArCoN flow (D37):** `linop` starts at the first module (Base system) without a menu; terminal and shell are one numbered
+  pick; lists use ↑/↓ + Space / Enter on a real terminal (numbered prompts without one); a closed list collapses to one line;
+  `linop -m NAME` runs one module.
+- **Applications (D37):** a preset holds only the recommended apps (★, top of each of the 11 categories); apps the distribution
+  does not package are neither listed nor installed (log only).
+- **GNOME:** Ubuntu with Yaru keeps the dark Yaru of the current accent colour (D18 #1); dock adds Telegram and Claude; Ctrl+D in
+  Files moves the selection to the trash (`gio trash`, never a permanent delete); cursor size 24 (GNOME and Hyprland).
+
+### Fixed
+- **Package removal needs a second confirmation** in the staged flow (default no); `linop apply` keeps its one confirmation.
+- **Dry run:** verification is not run, so a dry run never reports a failed check.
+- **apt never removes another package** while installing (`--no-remove`); dnf / pacman are pinned by tests not to erase either.
+- **GNOME theme:** where adw-gtk3 is neither installed nor installable (Debian, Ubuntu without Yaru), `gtk-theme` is deployed as
+  GTK's built-in `Adwaita-dark` (D18 #1 addendum); the repo's `gno.conf` is unchanged (D8).
+- **`linop reset`:** removes only packages FAI_LinOP's journals record as installed by it; an unknown dependency impact or one
+  that touches a protected package removes nothing; every package to remove is shown before `CLEAN`.
+- **Firewall:** ufw's state is read without sudo from `/etc/ufw/ufw.conf` and `/etc/default/ufw`; an unreadable policy plans no
+  default-policy step (never "not installed").
+- **firejail:** keeping snaps out of firejail removes only symbolic links to firejail; any other file is kept and reported.
+- **Ubuntu safety:** NVIDIA stack, kernel headers and desktop metapackages are protected from cleanup / debloat; NVIDIA 560+
+  counts as modeset on; MOK warning under Secure Boot; ufw sees `ssh.socket`; firecfg never wraps snap apps; apt removal never
+  uses `--autoremove`; Debian / Ubuntu keep their SysRq value; the clipboard question is asked only where the extension installs.
+
+### Not tested
+- Native runs on Debian, Fedora, Arch and real hardware (GPU, monitors, firewall, firejail): owner checklist `docs/TESTING.md`.
+
 ## v4.0.0: FAI_LinOP rebuild (2026-11-29)
 
 Full rebuild (D32, D33) of FAI_LinOP, itself the successor of ArCoN v2.5 (Bash) and FAI_LinOP v3.1.0 (earlier Python line,
