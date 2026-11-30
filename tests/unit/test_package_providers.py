@@ -198,7 +198,7 @@ def test_apt_queries():
     runner.on(["apt-cache", "search", "--names-only", "zsh"], stdout=fx("apt_cache_search.txt"))
     runner.on(["apt-cache", "show", "--no-all-versions", "zsh"], stdout=fx("apt_cache_show_zsh.txt"))
     runner.on(["dpkg-query"], prefix=True, stdout="zsh\tinstall ok installed\t5.9\n")
-    runner.on(["apt-get", "-s", "remove", "--autoremove", "zsh"], stdout=fx("apt_get_s_remove.txt"))
+    runner.on(["apt-get", "-s", "remove", "zsh"], stdout=fx("apt_get_s_remove.txt"))
     runner.on(["apt-get", "-s", "autoremove"], stdout="Remv libold1 [1.0]\n")
     p = AptProvider(runner)
     assert p.available(["zsh", "btop", "fastfetch"]) == {"zsh", "btop"}
@@ -215,7 +215,7 @@ def test_apt_queries():
 
 def test_apt_impact_error_is_reported():
     runner = FakeRunner()
-    runner.on(["apt-get", "-s", "remove", "--autoremove", "ghost"], returncode=100,
+    runner.on(["apt-get", "-s", "remove", "ghost"], returncode=100,
               stderr="E: Unable to locate package ghost")
     impact = AptProvider(runner).dependency_impact(["ghost"])
     assert not impact.ok and "Unable to locate" in impact.message

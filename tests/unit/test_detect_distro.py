@@ -121,3 +121,17 @@ def test_package_manager_probe_runs_no_command():
     runner = FakeRunner(programs={"pacman": "/usr/bin/pacman"})
     detect_package_manager(runner, "arch")
     assert runner.calls == []
+
+
+def test_ubuntu_derivative_uses_ubuntu_packages_and_its_ubuntu_base_version():
+    """Owner 2026-11-30: Mint / Pop!_OS use Ubuntu's mapping column and ubuntu-drivers, not Debian's."""
+    from fai_linop.package.mapping import column_for
+
+    mint = classify({"ID": "linuxmint", "ID_LIKE": "ubuntu debian", "VERSION_ID": "22", "UBUNTU_CODENAME": "noble"})
+    assert mint.family == "debian" and mint.tier == "experimental"
+    assert mint.package_id == "ubuntu" and mint.package_version == "24.04"
+    assert column_for(mint.family, mint.package_id) == "ubuntu"
+    debian = classify({"ID": "debian", "VERSION_ID": "13"})
+    assert debian.package_id == "debian" and debian.package_version == "13"
+    ubuntu = classify({"ID": "ubuntu", "ID_LIKE": "debian", "VERSION_ID": "26.04", "UBUNTU_CODENAME": "resolute"})
+    assert ubuntu.package_id == "ubuntu" and ubuntu.package_version == "26.04"

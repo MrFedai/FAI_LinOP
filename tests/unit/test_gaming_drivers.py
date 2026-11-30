@@ -275,6 +275,11 @@ def test_debian_without_contrib_non_free_reports_the_manual_step(make_ctx, tmp_p
     ({"/etc/modprobe.d/nvidia.conf": "options nvidia-drm modeset=1 fbdev=1\n"}, "configured"),
     ({"/usr/lib/modprobe.d/nvidia-kms.conf": "options nvidia_drm modeset=0\n"}, "missing"),
     ({}, "unknown"),
+    # 560+: the parameter file is root-only, the driver defaults to modeset=1 -> nothing to change (owner 2026-11-30)
+    ({"/sys/module/nvidia/version": "595.99.02\n"}, "default"),
+    ({"/sys/module/nvidia/version": "550.120\n"}, "unknown"),
+    ({"/sys/module/nvidia/version": "595.99.02\n", "/etc/modprobe.d/x.conf": "options nvidia_drm modeset=0\n"},
+     "missing"),
 ])
 def test_modeset_check_is_read_only(tmp_path, files, state):
     for rel, text in files.items():
@@ -368,6 +373,8 @@ def test_compatibility_report_before_install(make_ctx, tmp_path):
     assert facts["secure_boot"] == "enabled"
     yes(ctx, "nvidia", "multilib")
     assert "Secure Boot is enabled: sign the NVIDIA module" in notes(module.plan(ctx, answers("nvidia", "multilib")))
+    nvidia_q = next(q for q in module.questions(ctx) if q.key == "nvidia")  # owner 2026-11-30: warn before the yes
+    assert "Secure Boot is ON" in nvidia_q.prompt and "Enroll MOK" in nvidia_q.prompt
 
 
 def test_report_on_fedora_names_rpm_fusion_and_32_bit(make_ctx, tmp_path):

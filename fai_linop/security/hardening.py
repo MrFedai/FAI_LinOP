@@ -18,7 +18,7 @@ from typing import Any
 from fai_linop.core.module import Check, Context, Plan, Problem, Question
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package.base import unified_diff
-from fai_linop.security.base import SecurityModule, Step, install_plan, resolvable, sys_path, wanted
+from fai_linop.security.base import SecurityModule, Step, family, install_plan, resolvable, sys_path, wanted
 
 SYSCTL_FILE = "/etc/sysctl.d/99-linop-security.conf"
 # v2.5 setup.sh:1670-1691 (SEC-009), same keys and values
@@ -39,6 +39,7 @@ NETWORK_KEYS = (
 )
 SYSCTL_KEYS = KERNEL_KEYS + NETWORK_KEYS
 FIRECFG_DIR = "/usr/local/bin"
+SNAP_BASES = ("bare", "core", "core18", "core20", "core22", "core24", "snapd")  # not apps: nothing to unlink
 
 
 def sysctl_content(keys: list[tuple[str, str]]) -> str:
@@ -58,6 +59,17 @@ def live_values(ctx: Context) -> dict[str, str | None]:
         res = ctx.runner.run(["sysctl", "-n", key], mutating=False)
         out[key] = " ".join(res.stdout.split()) if res.ok else None
     return out
+
+
+def snap_apps(ctx: Context) -> list[str]:
+    """Installed snap applications (``snap list``, read-only); [] without snapd."""
+    if ctx.runner.which("snap") is None:
+        return []
+    res = ctx.runner.run(["snap", "list"], mutating=False)
+    if not res.ok:
+        return []
+    names = [line.split()[0] for line in res.stdout.splitlines()[1:] if line.split()]
+    return [n for n in names if n not in SNAP_BASES and not n.startswith(("gnome-", "gtk-", "kf5-", "mesa-"))]
 
 
 def firecfg_applied(ctx: Context) -> bool:
@@ -106,6 +118,11 @@ class HardeningModule(SecurityModule):
         live = live_values(ctx)
         missing = [k for k, v in live.items() if v is None]
         keys = [(k, v) for k, v in SYSCTL_KEYS if live.get(k) is not None]
+        if family(ctx) == "debian" and any(k == "kernel.sysrq" for k, _ in keys):
+            # Debian / Ubuntu ship a restricted SysRq (176: sync, remount read-only, reboot — no process kill or
+            # memory dump); 0 would also remove the emergency reboot of a frozen desktop (owner 2026-11-30)
+            keys = [(k, v) for k, v in keys if k != "kernel.sysrq"]
+            plan.notes.append(f"sysctl: kernel.sysrq kept at the distribution value ({live.get('kernel.sysrq')})")
         if missing:
             plan.notes.append(f"sysctl: not on this kernel, left out: {', '.join(missing)}")
         if not keys:
@@ -142,6 +159,14 @@ class HardeningModule(SecurityModule):
         plan.actions.append(Step(
             "firejail.firecfg", "Run firecfg: start supported apps through firejail", argv=("firecfg",), sudo=True,
             undo=(("firecfg", "--clean"),), details=[f"symlinks in {FIRECFG_DIR}; rollback: firecfg --clean"]))
+        snaps = snap_apps(ctx)
+        if snaps:  # a snap is confined by snapd + AppArmor: started through firejail it fails (owner 2026-11-30)
+            links = tuple(f"{FIRECFG_DIR}/{name}" for name in snaps)
+            plan.actions.append(Step(
+                "firejail.skip-snaps", f"Keep snap apps out of firejail ({', '.join(snaps)})",
+                argv=("rm", "-f", "--", *links), sudo=True,
+                details=["firecfg links them too, but snapd confines them already and they fail inside firejail",
+                         *links]))
 
     # ------------------------------------------------------------- verify
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:

@@ -61,6 +61,15 @@ def test_ufw_without_sshd_adds_no_ssh_rule(make_ctx, tmp_path):
     assert "ufw.allow-ssh" not in ids(plan) and "ufw.enable" in ids(plan)
 
 
+def test_ufw_allows_ssh_when_only_the_ubuntu_ssh_socket_is_active(make_ctx, tmp_path):
+    """Ubuntu 24.04+: ssh.socket listens, ssh.service is idle — still allowed before enable (owner 2026-11-30)."""
+    ctx, runner = sec_ctx(make_ctx, tmp_path, family="debian", programs=UFW)
+    runner.on(["systemctl", "is-active", "ssh.socket"], stdout="active\n")
+    runner.on(list(UFW_STATUS), stdout="Status: inactive\n")
+    plan = plan_of(FirewallModule(), ctx)
+    assert ids(plan)[0] == "ufw.allow-ssh" and "ssh.socket is active" in notes(plan)
+
+
 def test_ufw_installs_the_package_first_when_missing(make_ctx, tmp_path):
     ctx, runner = sec_ctx(make_ctx, tmp_path)
     plan = plan_of(FirewallModule(), ctx)
@@ -138,6 +147,15 @@ def test_sysctl_writes_the_file_then_loads_and_rolls_back(make_ctx, tmp_path):
     assert ("sysctl", "-w", "kernel.dmesg_restrict=0") in undone
 
 
+def test_sysctl_keeps_the_debian_family_sysrq(make_ctx, tmp_path):
+    """Ubuntu's SysRq 176 (sync / remount / reboot) stays: 0 would remove the emergency reboot (owner 2026-11-30)."""
+    ctx, runner = sec_ctx(make_ctx, tmp_path, family="debian")
+    sysctl_values(runner, "176")
+    plan = plan_of(HardeningModule(), ctx, {"update": False, "sysctl": True, "firejail": False})
+    assert "kernel.sysrq" not in plan.actions[0].content and "kernel.dmesg_restrict" in plan.actions[0].content
+    assert "kernel.sysrq kept at the distribution value (176)" in notes(plan)
+
+
 def test_sysctl_idempotent_when_file_and_values_match(make_ctx, tmp_path):
     ctx, runner = sec_ctx(make_ctx, tmp_path)
     for key, value in SYSCTL_KEYS:
@@ -186,6 +204,17 @@ def test_firejail_runs_firecfg_with_clean_as_undo_and_skips_when_applied(make_ct
     link_dir.mkdir(parents=True)
     (link_dir / "firefox").symlink_to("/usr/bin/firejail")
     assert plan_of(module, ctx, answers).empty
+
+
+def test_firejail_keeps_snap_apps_out(make_ctx, tmp_path):
+    """Ubuntu: firecfg would wrap the Firefox snap in firejail and it would not start (owner 2026-11-30)."""
+    ctx, runner = sec_ctx(make_ctx, tmp_path, family="debian",
+                          programs={"firecfg": "/usr/bin/firecfg", "snap": "/usr/bin/snap"})
+    runner.on(["snap", "list"], stdout="Name Version Rev Tracking Publisher Notes\ncore24 1 1 x canonical base\n"
+                                       "firefox 154 8763 x mozilla -\ngnome-46-2404 1 1 x canonical -\n")
+    plan = plan_of(HardeningModule(), ctx, {"update": False, "sysctl": False, "firejail": True})
+    assert ids(plan) == ["firejail.firecfg", "firejail.skip-snaps"]
+    assert plan.actions[1].argv == ("rm", "-f", "--", "/usr/local/bin/firefox")
 
 
 # ===================================================================== SSH

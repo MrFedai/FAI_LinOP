@@ -152,7 +152,11 @@ class DriversModule(GamingModule):
         found = survey(ctx)
         if found is None:
             return []
-        out: list[Question] = [approval_question(ctx, step.key, f"Install {step.title}?")
+        sb_note = (" Secure Boot is ON: at the next boot a blue 'Enroll MOK' screen may appear — choose 'Enroll MOK'"
+                   " and type the password you set, otherwise the NVIDIA driver does not load (screen stays on the"
+                   " fallback driver)") if found.report.secure_boot == "enabled" else ""
+        out: list[Question] = [approval_question(ctx, step.key, f"Install {step.title}?"
+                                                 + (sb_note if step.key == "nvidia" else ""))
                                for _, step in found.steps if step.installs]
         out += [approval_question(ctx, repo_id, repo_prompt(repo_id, ids)) for repo_id, ids in found.ask_repos.items()]
         if found.modeset is not None and found.modeset.wants_change:

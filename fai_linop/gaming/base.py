@@ -21,7 +21,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
 
-from rich.markup import escape
 from rich.prompt import Confirm
 
 from fai_linop.core.backup import BackupRecord
@@ -32,6 +31,7 @@ from fai_linop.detect.gpu import GPU, GPUs, detect_gpus
 from fai_linop.package import PackageManager
 from fai_linop.require.resolver import home_of
 from fai_linop.security.base import Outcome, SecurityModule, Step
+from fai_linop.ui.keys import question_text
 
 ROOT = "gaming.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
 HOME = "gaming.home"  # ctx.facts: the user's home (default $HOME)
@@ -101,7 +101,7 @@ class ApprovalQuestion(Question):
 
 def approval_question(ctx: Context, key: str, prompt: str) -> ApprovalQuestion:
     def pick(console: Any, stream: Any, previous: Any) -> bool:
-        answer = Confirm.ask(escape(prompt), default=bool(previous), console=console, stream=stream)
+        answer = Confirm.ask(question_text(prompt), default=bool(previous), console=console, stream=stream)
         ctx.facts.setdefault(APPROVED, {})[key] = answer
         ctx.log.record("info", f"{prompt} -> {'yes' if answer else 'no'}", key=key, approval=True)
         return answer

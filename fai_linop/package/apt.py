@@ -117,7 +117,7 @@ class AptProvider(PackageProvider):
         return (*NONINTERACTIVE, "apt-get", "install", "-y", *names)
 
     def remove_argv(self, names: Sequence[str]) -> tuple[str, ...]:
-        return (*NONINTERACTIVE, "apt-get", "remove", "-y", "--autoremove", *names)
+        return (*NONINTERACTIVE, "apt-get", "remove", "-y", *names)  # never --autoremove: only the shown names
 
     def upgrade_argv(self) -> tuple[str, ...]:
         return (*NONINTERACTIVE, "apt-get", "upgrade", "-y")
@@ -154,7 +154,7 @@ class AptProvider(PackageProvider):
 
     def dependency_impact(self, names: Sequence[str]) -> Impact:
         requested = tuple(names)
-        res = self._query(["apt-get", "-s", "remove", "--autoremove", *names])
+        res = self._query(["apt-get", "-s", "remove", *names])  # same command as the removal itself
         if not res.ok:
             last = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else f"apt-get exit code {res.returncode}"
             return Impact(requested, ok=False, message=last)

@@ -16,7 +16,8 @@ from fai_linop.core.module import Check, Context, Plan, Problem
 from fai_linop.core.runner import CommandRunner
 from fai_linop.security.base import SecurityModule, Step, family, first_active, install_plan, resolvable
 
-SSH_UNITS = ("sshd", "ssh")  # Arch / Fedora: sshd.service; Debian / Ubuntu: ssh.service
+SSH_UNITS = ("sshd", "ssh", "ssh.socket", "sshd.socket")  # Arch / Fedora: sshd.service; Debian / Ubuntu: ssh.service,
+# Ubuntu 24.04+: socket-activated ssh.socket (idle ssh.service) — owner 2026-11-30, no lock-out over SSH
 
 
 @dataclass

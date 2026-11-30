@@ -64,6 +64,10 @@ FAMILY: dict[str, dict[str, tuple[str, ...]]] = {
                        "shim-signed", "systemd-boot"),
         "base system / essential service": ("base-files", "systemd-sysv", "login", "passwd", "ubuntu-minimal",
                                             "ubuntu-standard", "bluez"),
+        # desktop metapackages: protected whatever session runs linop (SSH / TTY too), owner 2026-11-30
+        "desktop metapackage": ("ubuntu-desktop", "ubuntu-desktop-minimal", "ubuntu-session", "kubuntu-desktop",
+                                "xubuntu-desktop", "ubuntu-mate-desktop", "lubuntu-desktop", "task-desktop"),
+        "GPU driver": ("ubuntu-drivers-common", "dkms", "mokutil"),
     },
     "fedora": {
         "kernel": ("kernel", "kernel-core", "kernel-modules", "linux-firmware", "dracut"),
@@ -78,6 +82,12 @@ FAMILY: dict[str, dict[str, tuple[str, ...]]] = {
 PREFIXES: tuple[tuple[str, str], ...] = (
     ("linux-image-", "kernel"), ("linux-modules-", "kernel"), ("kernel-core", "kernel"),
     ("kernel-modules", "kernel"), ("grub", "bootloader"), ("shim-", "bootloader"),
+    # GPU driver stack + the headers DKMS builds against: never cleaned up as "orphans" (owner 2026-11-30)
+    ("nvidia-", "GPU driver"), ("libnvidia-", "GPU driver"), ("lib32-nvidia-", "GPU driver"),
+    ("xserver-xorg-video-nvidia", "GPU driver"), ("linux-objects-nvidia-", "GPU driver"),
+    ("linux-signatures-nvidia-", "GPU driver"), ("akmod-nvidia", "GPU driver"), ("kmod-nvidia", "GPU driver"),
+    ("xorg-x11-drv-nvidia", "GPU driver"), ("linux-headers-", "kernel headers (DKMS drivers)"),
+    ("kernel-devel", "kernel headers (DKMS drivers)"), ("task-", "desktop metapackage"),
 )
 # D19: the v2.5 whitelist (legacy/v2.5/setup.sh:185-198), kept on every family
 V25_PROTECTED: tuple[str, ...] = (

@@ -29,6 +29,9 @@ Tier = Literal["supported", "experimental", "unknown"]
 
 OS_RELEASE_PATHS = ("/etc/os-release", "/usr/lib/os-release")
 
+# UBUNTU_CODENAME -> Ubuntu release, for derivatives (their VERSION_ID is their own number)
+UBUNTU_RELEASES: Mapping[str, str] = {"jammy": "22.04", "noble": "24.04", "oracular": "24.10", "plucky": "25.04",
+                                      "questing": "25.10", "resolute": "26.04"}
 # ID / ID_LIKE token -> family. Ubuntu shares the Debian-family provider (D4).
 FAMILY_OF: Mapping[str, Family] = {"arch": "arch", "debian": "debian", "ubuntu": "debian", "fedora": "fedora"}
 
@@ -61,10 +64,27 @@ class Distribution:
     tier: Tier = "unknown"
     reason: str = ""  # why this tier, one line
     source: str = ""  # the os-release file that was read ("" when none was readable)
+    ubuntu_codename: str = ""  # UBUNTU_CODENAME (Ubuntu and its derivatives: Mint, Pop!_OS, Zorin …)
 
     @property
     def display_name(self) -> str:
         return self.name or self.pretty_name or self.id or "unknown Linux"
+
+    @property
+    def package_id(self) -> str:
+        """Distro id for package mapping: an Ubuntu derivative (ID_LIKE ubuntu) uses Ubuntu's packages and driver
+        tools (ubuntu-drivers), not Debian's (owner 2026-11-30)."""
+        if self.id != "ubuntu" and self.family == "debian" and "ubuntu" in self.id_like:
+            return "ubuntu"
+        return self.id
+
+    @property
+    def package_version(self) -> str:
+        """Version for mapping rules (``since = "24.10"``): a derivative's own number (Mint 22) means nothing there,
+        its Ubuntu base (UBUNTU_CODENAME) does."""
+        if self.package_id == "ubuntu" and self.id != "ubuntu":
+            return UBUNTU_RELEASES.get(self.ubuntu_codename, "")
+        return self.version_id
 
     @property
     def version(self) -> str:
@@ -123,7 +143,8 @@ def classify(values: Mapping[str, str], source: str = "") -> Distribution:
     os_id = values.get("ID", "").strip().lower()
     like = tuple(t for t in values.get("ID_LIKE", "").lower().split() if t)
     common = dict(id=os_id, id_like=like, name=values.get("NAME", ""), pretty_name=values.get("PRETTY_NAME", ""),
-                  version_id=values.get("VERSION_ID", ""), source=source)
+                  version_id=values.get("VERSION_ID", ""), source=source,
+                  ubuntu_codename=values.get("UBUNTU_CODENAME", "").strip().lower())
     if os_id in SUPPORTED:
         version = common["version_id"]
         if _version_supported(os_id, version):

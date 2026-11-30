@@ -433,7 +433,8 @@ def package_manager(ctx: Context) -> PackageManager:
         if dist is None or dist.family is None:
             raise UnsupportedSystem("unknown distribution family: no package mapping column")
         profile = ctx.profile
-        pm = PackageManager(ctx.runner, dist.family, distro_id=dist.id or None, version=dist.version_id or None,
+        pm = PackageManager(ctx.runner, dist.family, distro_id=getattr(dist, "package_id", dist.id) or None,
+                            version=getattr(dist, "package_version", dist.version_id) or None,
                             aur_helper=profile.setting("packages", "aur_helper"),
                             flatpak_fallback=profile.setting("packages", "flatpak_fallback"),
                             state_dir=ctx.paths.state_dir)

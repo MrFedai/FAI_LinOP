@@ -25,6 +25,8 @@ DROPIN = "/etc/modprobe.d/linop-nvidia.conf"
 DROPIN_CONTENT = ("# Managed by FAI_LinOP (gaming.drivers, GAM-008). `linop rollback` removes this file.\n"
                   "options nvidia_drm modeset=1\n")
 SYSFS = "/sys/module/nvidia_drm/parameters/modeset"
+DRIVER_VERSION = "/sys/module/nvidia/version"  # world-readable, unlike the modeset parameter (root-only since ~560)
+DEFAULT_ON_SINCE = 560  # NVIDIA 560+ defaults to nvidia_drm.modeset=1
 CMDLINE = "/proc/cmdline"
 MODPROBE_DIRS = ("/etc/modprobe.d", "/usr/lib/modprobe.d", "/lib/modprobe.d")
 _OPTION = re.compile(r"^\s*options\s+nvidia[_-]drm\s+(?:.*\s)?modeset=(\d)", re.MULTILINE)
@@ -35,7 +37,7 @@ MANUAL = ("add `options nvidia_drm modeset=1` to a file in /etc/modprobe.d and r
 
 @dataclass(frozen=True)
 class Modeset:
-    state: str  # enabled | configured | missing | unknown
+    state: str  # enabled | default | configured | missing | unknown
     detail: str
     sources: tuple[str, ...] = ()  # where a modeset value was found
 
@@ -87,6 +89,10 @@ def check_modeset(root: Path) -> Modeset:
         return Modeset("configured", f"set to 1 in {where}; active after a reboot", sources)
     if live == "N":
         return Modeset("missing", "nvidia_drm is loaded with modeset=N and nothing sets it", sources)
+    version = _read(_under(root, DRIVER_VERSION)).strip()
+    major = int(version.split(".")[0]) if version.split(".")[0].isdigit() else 0
+    if major >= DEFAULT_ON_SINCE:  # owner 2026-11-30: no initramfs rebuild for a value the driver already sets
+        return Modeset("default", f"NVIDIA {version} turns modeset on by default ({DEFAULT_ON_SINCE}+)", sources)
     return Modeset("unknown", "nvidia_drm is not loaded and nothing sets modeset (recent drivers default to 1)",
                    sources)
 
