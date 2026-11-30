@@ -11,6 +11,7 @@ import pytest
 
 from fai_linop import __version__
 from fai_linop.cli import main
+from fai_linop.core.errors import ExitCode
 from fai_linop.core.log import read_log
 from fai_linop.core.registry import Registry
 from fai_linop.core.runner import FakeRunner
@@ -189,3 +190,29 @@ def _ok_preflight(runner, console):
     return Preflight(runner, RunLog(console), disk=lambda: CheckResult("disk", True, "ok"),
                      network=lambda required: CheckResult("network", True, "ok"),
                      sudo=lambda r: CheckResult("sudo", True, "ok"), speed=None)
+
+
+def test_module_option_runs_one_module_by_name_number_or_group():
+    """Owner 2026-11-30: `linop -m NAME` tests one module (id, short name, number from `-m list`, choice group)."""
+    from fai_linop.cli import pick_modules
+    from fai_linop.core.registry import default_registry
+
+    reg = default_registry()
+    assert [m.id for m in pick_modules(reg, "gnome")] == ["desktop.gnome"]
+    assert [m.id for m in pick_modules(reg, "desktop.gnome")] == ["desktop.gnome"]
+    assert [m.id for m in pick_modules(reg, "1")] == ["system.base"]
+    assert [m.id for m in pick_modules(reg, "debloat")] == ["debloat.gnome"]
+    terminals = [m.id for m in pick_modules(reg, "terminal")]
+    assert terminals[0] == "terminal.terminator" and "terminal.kitty" in terminals
+    assert [m.id for m in pick_modules(reg, "kitty")] == terminals  # a member brings its numbered pick
+    assert pick_modules(reg, "nosuch") is None and pick_modules(reg, "list") is None
+
+
+def test_module_option_walks_only_that_module(console, paths):
+    runner = FakeRunner()
+    code = main(["-m", "echo", "--dry-run"], console=console, runner=runner, registry=Registry([DemoModule]),
+                stdin=io.StringIO("y\nhi\ny\n"), system="Linux", euid=1000)
+    assert code == 0 and "Configure Demo?" in output(console) and runner.executed_mutating == []
+    assert main(["-m", "nosuch"], console=console, runner=runner, registry=Registry([DemoModule]),
+                system="Linux", euid=1000) == ExitCode.USAGE
+    assert "Modules (linop -m NAME" in output(console)

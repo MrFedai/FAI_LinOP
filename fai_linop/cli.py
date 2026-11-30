@@ -1,6 +1,7 @@
 """`linop` command line (D1, D21, D30, D34b/c): argparse + rich.
 
     linop [--dry-run]     staged run: every module in order, one at a time, no menu first (D30, v2.5 flow)
+    linop -m NAME         one module only (`-m list`: names / numbers), e.g. `linop -m gnome --dry-run`
     linop menu            numbered main menu: pick one section
     linop plan            dry run of the saved profile: what would change, nothing written
     linop apply [--yes]   batch flow from the saved profile, one confirmation
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import TextIO
 
 from rich.console import Console
+from rich.table import Table
 
 from fai_linop import DISPLAY_NAME, __version__
 from fai_linop.core.backup import BackupStore
@@ -67,6 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--check", action="store_true", help="read-only compatibility report (same as `linop check`)")
     parser.add_argument("-v", "--verbose", action="store_true", help="details: package names, full tables")
     parser.add_argument("--profile", type=Path, help="profile TOML (default: ~/.config/linop/profile.toml)")
+    parser.add_argument("-m", "--module", metavar="NAME",
+                        help="run only this module (id, short name or number; `-m list` shows them), e.g. -m gnome")
     # `-v` also after the command (`linop check -v`); SUPPRESS keeps a global `-v` when it is not repeated
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS,
@@ -218,6 +222,12 @@ def main(
                 return int(staged.run(modules).exit_code)
 
         if command == "install":
+            if args.module:
+                picked = pick_modules(registry, args.module)
+                if picked is None:
+                    show_modules(console, registry)
+                    return int(ExitCode.OK if args.module == "list" else ExitCode.USAGE)
+                return run_modules(picked)
             return run_modules(registry.modules())
         return run_menu(ui, registry, run_modules=run_modules, run_check=lambda: run_check(ctx, registry),
                         run_recovery=lambda: recovery.run_recovery_menu(ctx, registry, ui, preflight))
@@ -230,6 +240,53 @@ def main(
     finally:
         journal.close()
         log.close()
+
+
+# `-m` names that read better than the id's last part (which would be "install", "manager", two "gnome", …)
+SHORT_NAMES = {
+    "apps.install": "apps", "fonts.manager": "fonts", "desktop.gnome": "gnome", "debloat.gnome": "debloat",
+    "debloat.review": "review", "gaming.setup": "gaming", "gaming.drivers": "drivers", "optimize.steps": "optimize",
+    "optimize.cleanup": "cleanup", "security.tools": "security", "terminal.gnome_terminal": "gnome-terminal",
+}
+
+
+def module_names(registry: Registry) -> list[tuple[int, Module, str]]:
+    """(number, module, short name) in execution order; short name = SHORT_NAMES, else the id's last part when
+    unique, else the full id."""
+    mods = registry.modules()
+    tails = [SHORT_NAMES.get(m.id, m.id.split(".")[-1]) for m in mods]
+    return [(i, m, t if tails.count(t) == 1 else m.id) for i, (m, t) in enumerate(zip(mods, tails), 1)]
+
+
+def pick_modules(registry: Registry, name: str) -> list[Module] | None:
+    """``-m NAME`` (owner 2026-11-30: test one module at a time): an id, a unique short name, a number from
+    ``-m list`` or a choice group (``terminal``, ``shell``). A member of a choice group brings its group, so the
+    numbered pick still appears. None = unknown / ambiguous / ``list`` (the caller prints the list)."""
+    name = name.strip().lower()
+    rows = module_names(registry)
+    hits: list[Module] = []
+    for number, module, short in rows:
+        if name in (module.id, short, str(number)):
+            hits = [module]
+            break
+    if not hits:
+        hits = [m for m in registry.modules() if m.choice_group == name]
+    if not hits:
+        return None
+    group = hits[0].choice_group
+    if group:
+        hits = [m for m in registry.modules() if m.choice_group == group]
+    return hits
+
+
+def show_modules(console: Console, registry: Registry) -> None:
+    table = Table(title="Modules (linop -m NAME or number; --dry-run changes nothing)")
+    for column in ("#", "Name", "Module", "Title"):
+        table.add_column(column)
+    for number, module, short in module_names(registry):
+        table.add_row(str(number), short, module.id, module.title)
+    console.print(table)
+    console.print("Choice groups: terminal, shell (one numbered pick).")
 
 
 def run_check(ctx: Context, registry: Registry) -> int:
