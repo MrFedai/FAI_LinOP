@@ -32,8 +32,9 @@ PROGRAMS = {"dconf": "/usr/bin/dconf", "gsettings": "/usr/bin/gsettings",
 class Dconf:
     """Fake dconf database + gsettings / gnome-extensions of a GNOME session."""
 
-    def __init__(self, text: str = "", *, enabled=(), shell_knows=True):
+    def __init__(self, text: str = "", *, enabled=(), shell_knows=True, accent="blue"):
         self.db = parse_keyfile(text)
+        self.accent = accent
         self.enabled = list(enabled)
         self.shell_knows = shell_knows  # False = extension installed in this run, Shell learns it at next login
         self.log: list[tuple[str, ...]] = []
@@ -71,6 +72,8 @@ class Dconf:
             for section, keys in parse_keyfile(data).items():
                 self.db.setdefault(section, {}).update(keys)
             return Result(argv, 0)
+        if argv[:2] == ("gsettings", "get") and argv[-1] == "accent-color":
+            return Result(argv, 0, f"'{self.accent}'\n")
         if argv[:2] == ("gsettings", "get"):
             return Result(argv, 0, gvariant_list(self.enabled) if self.enabled else "@as []")
         if argv[:2] == ("gsettings", "set"):
@@ -96,6 +99,7 @@ def gnome_ctx(make_ctx, tmp_path, *, dconf=None, family="arch", profile="", dry_
 def module_for(tmp_path) -> GnomeModule:
     module = GnomeModule()
     module.root = tmp_path / "sysroot"  # never probe this machine's /usr/share
+    module.theme_roots = (tmp_path / "sysroot/themes", tmp_path / "sysroot/icons")
     return module
 
 
@@ -302,3 +306,47 @@ def test_clipboard_question_only_where_the_extension_can_be_installed(make_ctx, 
     plan = module.plan(ubuntu, module.default_answers(ubuntu))
     assert not any("clipboard-indicator" in " ".join(a.argv) or a.id.startswith("extension:") for a in plan.actions)
     assert module.ask_prompt(ubuntu).startswith("Apply your GNOME settings (dark theme, shortcuts")
+
+
+# ------------------------------------------------------------------ Ubuntu keeps its Yaru theme (owner 2026-11-30)
+def ubuntu(ctx):
+    from fai_linop.detect.distro import Distribution
+
+    ctx.facts["system"].distribution = Distribution(id="ubuntu", family="debian")
+    return ctx
+
+
+def yaru(module, *names):
+    for root in module.theme_roots:
+        for name in names:
+            (root / name).mkdir(parents=True)
+
+
+def test_ubuntu_renders_the_dark_yaru_of_the_accent_colour(make_ctx, tmp_path):
+    ctx, dconf = gnome_ctx(make_ctx, tmp_path, family="debian")
+    module = module_for(tmp_path)
+    yaru(module, "Yaru-blue-dark", "Yaru-dark")
+    plan = module.plan(ubuntu(ctx), {})
+    rendered = next(a for a in plan.actions if a.kind == "dconf").rendered
+    assert "gtk-theme='Yaru-blue-dark'\n" in rendered and "icon-theme='Yaru-blue-dark'\n" in rendered
+    assert "color-scheme='prefer-dark'" in rendered and "adw-gtk3" not in rendered
+    assert any("Yaru-blue-dark" in n for n in plan.notes) and not any("adw-gtk3-dark: fallback" in n for n in plan.notes)
+
+
+def test_ubuntu_accent_without_variant_uses_yaru_dark(make_ctx, tmp_path):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, family="debian", dconf=Dconf(accent="slate"))
+    module = module_for(tmp_path)
+    yaru(module, "Yaru-blue-dark", "Yaru-dark")
+    assert module.distro_theme(ubuntu(ctx)) == "Yaru-dark"
+
+
+def test_ubuntu_without_yaru_and_other_distros_keep_gno_conf(make_ctx, tmp_path):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, family="debian")
+    module = module_for(tmp_path)
+    assert module.distro_theme(ubuntu(ctx)) == ""  # Yaru folders missing
+    yaru(module, "Yaru-blue-dark")
+    (tmp_path / "arch").mkdir()
+    arch, _ = gnome_ctx(make_ctx, tmp_path / "arch", family="arch")
+    assert module.distro_theme(arch) == ""
+    rendered = next(a for a in module.plan(arch, {}).actions if a.kind == "dconf").rendered
+    assert "gtk-theme='adw-gtk3-dark'" in rendered and "icon-theme='Adwaita'" in rendered

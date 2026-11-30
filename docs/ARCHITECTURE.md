@@ -181,7 +181,7 @@ configs/<file> ──read bytes──▶ substitute (only D18 rules for that fil
                                                                         │
 live file ──read──▶ diff(rendered, live) ──shown always──▶ confirm ──▶ backup(live) + journal ──▶ write ──▶ verify (read back)
 ```
-- D18 rules live in `dotfiles/substitute.py` as a closed table: gno.conf `USER_PLACEHOLDER` + wallpaper keys;
+- D18 rules live in `dotfiles/substitute.py` as a closed table: gno.conf `USER_PLACEHOLDER` + wallpaper keys (+ Ubuntu: gtk-theme / icon-theme → dark Yaru);
   hyprland.conf generated monitor block between the markers; hyprlock.conf Ax-Shell → `linop-colors.conf` source line.
 - Golden files in `tests/golden/` assert that rendered − repo = exactly those substitutions (acceptance test of D8).
 - `gno.conf` is applied with `dconf load /` in the user's D-Bus session after `dconf dump /` backup; the app-folders reset is scoped

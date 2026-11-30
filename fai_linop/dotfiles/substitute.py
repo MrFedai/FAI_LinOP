@@ -2,7 +2,9 @@
 
     gno        USER_PLACEHOLDER -> user name; picture-uri / picture-uri-dark / picture-options in
                [org/gnome/desktop/background] and [org/gnome/desktop/screensaver] driven by the profile
-               `wallpaper` (default none -> solid black: '' / '' / 'none'; primary-color is already black)
+               `wallpaper` (default none -> solid black: '' / '' / 'none'; primary-color is already black);
+               Ubuntu with Yaru installed: gtk-theme / icon-theme in [org/gnome/desktop/interface] -> the
+               distribution's dark Yaru (owner 2026-11-30: adw-gtk3 is not packaged there, Yaru looks right)
     hyprland   every `monitor=` line (active or commented) -> ONE generated block between the markers,
                placed where the first monitor line was; every other line untouched
     hyprlock   Ax-Shell absent: the Ax-Shell colours `source` line -> ~/.config/hypr/linop-colors.conf
@@ -24,6 +26,8 @@ from typing import Any
 PLACEHOLDER = "USER_PLACEHOLDER"
 WALLPAPER_SECTIONS = ("org/gnome/desktop/background", "org/gnome/desktop/screensaver")
 WALLPAPER_KEYS = ("picture-uri", "picture-uri-dark", "picture-options")
+THEME_SECTION = "org/gnome/desktop/interface"
+THEME_KEYS = ("gtk-theme", "icon-theme")
 
 MONITOR_BEGIN = "# >>> FAI_LinOP monitors (generated) >>>"
 MONITOR_END = "# <<< FAI_LinOP monitors <<<"
@@ -54,6 +58,7 @@ class Inputs:
     wallpaper: Wallpaper = field(default_factory=Wallpaper)
     monitor_block: tuple[str, ...] = ()  # lines between the markers, without line endings
     axshell: bool = False  # Ax-Shell installed (its colors.conf exists)
+    distro_theme: str = ""  # gno.conf: gtk-theme + icon-theme replaced by this (Ubuntu: "Yaru-blue-dark"); "" = keep
 
 
 # ------------------------------------------------------------------ helpers
@@ -99,6 +104,12 @@ def wallpaper_values(inputs: Inputs) -> dict[str, str]:
     return {"picture-uri": f"'{uri}'", "picture-uri-dark": f"'{uri}'", "picture-options": f"'{wp.options}'"}
 
 
+def theme_value(name: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+        raise SubstitutionError(f"theme name {name!r} cannot be written as a dconf string")
+    return f"'{name}'"
+
+
 # ------------------------------------------------------------------ renderers (D18 #1-#3)
 def render_gno(source: bytes, inputs: Inputs) -> bytes:
     values = wallpaper_values(inputs)
@@ -109,6 +120,9 @@ def render_gno(source: bytes, inputs: Inputs) -> bytes:
         key = _key(line)
         if section in WALLPAPER_SECTIONS and key in WALLPAPER_KEYS:
             out.append(f"{key}={values[key]}{_ending(line)}")
+            continue
+        if inputs.distro_theme and section == THEME_SECTION and key in THEME_KEYS:
+            out.append(f"{key}={theme_value(inputs.distro_theme)}{_ending(line)}")
             continue
         out.append(line.replace(PLACEHOLDER, inputs.user))
     return _encode("".join(out))
@@ -178,7 +192,7 @@ def _compare(expected: Sequence[str], got: Sequence[str], label: str) -> list[st
     return [f"{label}:{i}: expected {e!r}, got {g!r}" for i, (e, g) in enumerate(zip(expected, got), 1) if e != g]
 
 
-def _check_gno(src: list[str], dep: list[str], user: str) -> list[str]:
+def _check_gno(src: list[str], dep: list[str], user: str, theme: str = "") -> list[str]:
     if len(src) != len(dep):
         return [f"gno: line count {len(dep)} != {len(src)}"]
     problems: list[str] = []
@@ -189,6 +203,11 @@ def _check_gno(src: list[str], dep: list[str], user: str) -> list[str]:
         if section in WALLPAPER_SECTIONS and key in WALLPAPER_KEYS:
             if _key(d) != key or _ending(d) != _ending(s):
                 problems.append(f"gno:{i}: wallpaper key {key} renamed or removed: {d!r}")
+            continue
+        if theme and section == THEME_SECTION and key in THEME_KEYS:
+            want = f"{key}={theme_value(theme)}{_ending(s)}"
+            if want != d:
+                problems.append(f"gno:{i}: expected {want!r}, got {d!r}")
             continue
         want = s.replace(PLACEHOLDER, user)
         if want != d:
@@ -231,12 +250,12 @@ def _check_hyprlock(src: list[str], dep: list[str]) -> list[str]:
     return problems
 
 
-def check(rule: str, source: bytes, deployed: bytes, user: str = "") -> list[str]:
+def check(rule: str, source: bytes, deployed: bytes, user: str = "", theme: str = "") -> list[str]:
     """Every difference between ``source`` and ``deployed`` that D18 does not allow ([] = D8 holds)."""
     src = _decode(source).splitlines(keepends=True)
     dep = _decode(deployed).splitlines(keepends=True)
     if rule == "gno":
-        return _check_gno(src, dep, user)
+        return _check_gno(src, dep, user, theme)
     if rule == "hyprland":
         return _check_hyprland(src, dep)
     if rule == "hyprlock":

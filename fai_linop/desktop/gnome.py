@@ -12,6 +12,10 @@ Owner decision Q2 (CFG-032): the clipboard-indicator extension is turned on afte
 installed extension is known to GNOME Shell only after the next login; then the uuid is added to
 ``org.gnome.shell enabled-extensions`` so it starts at that login.
 
+Ubuntu (owner 2026-11-30, D18 #1): adw-gtk3 is not packaged there, so ``gtk-theme`` / ``icon-theme`` are rendered as the
+distribution's dark Yaru for the current accent colour (``Yaru-blue-dark``; ``Yaru-dark`` when that accent has no
+variant) — only when both the GTK and the icon theme folders exist. Arch / Fedora / Debian keep gno.conf's values.
+
 What gno.conf references and this distribution lacks (adw-gtk3 theme, Adwaita fonts, the Flatpak desktop id of
 Chrome in ``favorite-apps``) is reported by the D35 resolver, never patched into the file.
 """
@@ -19,9 +23,11 @@ Chrome in ``favorite-apps``) is reported by the D35 resolver, never patched into
 from __future__ import annotations
 
 import ast
+import dataclasses
 import hashlib
 from dataclasses import dataclass, field
 from getpass import getuser
+from pathlib import Path
 from typing import Any
 
 from fai_linop.core.errors import UnsupportedSystem
@@ -30,7 +36,7 @@ from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.desktop import wallpaper
 from fai_linop.desktop.base import DesktopModule, running_desktop, session_of
 from fai_linop.dotfiles import deploy as dot_deploy
-from fai_linop.fonts.manager import StepOutcome, apply_actions, package_manager
+from fai_linop.fonts.manager import StepOutcome, apply_actions, distribution, package_manager
 from fai_linop.require.resolver import home_of
 
 GNO_DOTFILE = "configs/gno.conf"
@@ -40,6 +46,8 @@ CLIPBOARD_PKG = "gnome-shell-extension-clipboard-indicator"
 APPEARANCE_PKGS = ("adw-gtk-theme", "wl-clipboard")  # DSK-002 (apps of favorite-apps belong to their own modules)
 DUMP = ("dconf", "dump", "/")
 EXTENSIONS_GET = ("gsettings", "get", "org.gnome.shell", "enabled-extensions")
+THEME_REQUIREMENTS = ("gno.gtk-theme.adw-gtk3-dark", "gno.icon-theme.adwaita")  # replaced by distro_theme()
+ACCENT_GET = ("gsettings", "get", "org.gnome.desktop.interface", "accent-color")
 
 Keyfile = dict[str, dict[str, str]]
 
@@ -165,6 +173,7 @@ class GnomeModule(DesktopModule):
     reversible = True  # dconf keys + extension list restored; packages are not rolled back (D6)
     order = 500
     dotfiles = (GNO_DOTFILE,)
+    theme_roots = (Path("/usr/share/themes"), Path("/usr/share/icons"))  # GTK theme, icon theme
 
     def detect(self, ctx: Context) -> dict[str, Any]:
         return {"desktop": running_desktop(ctx), "dconf": ctx.runner.which("dconf") is not None}
@@ -203,6 +212,11 @@ class GnomeModule(DesktopModule):
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         plan = Plan(self.id)
         rows = self.requirements(ctx)
+        theme = self.distro_theme(ctx)
+        if theme:  # the theme rows gno.conf names are not used here: say what is used instead (D35: never silent)
+            rows = [r for r in rows if r.requirement.id not in THEME_REQUIREMENTS]
+            plan.notes.append(f"gno.conf · gtk-theme / icon-theme: {theme} (the distribution's own dark theme; "
+                              "gno.conf's adw-gtk3-dark / Adwaita are kept on other distributions)")
         self.report(plan, rows)
         clipboard = bool(answers.get("clipboard_indicator",
                                      self.clipboard_method(ctx) not in ("unavailable", "unknown")))
@@ -243,7 +257,21 @@ class GnomeModule(DesktopModule):
         return plan
 
     def inputs(self, ctx: Context) -> Any:
-        return dot_deploy.inputs_from(ctx.profile, user=getuser(), home=home_of())
+        inputs = dot_deploy.inputs_from(ctx.profile, user=getuser(), home=home_of())
+        theme = self.distro_theme(ctx)
+        return dataclasses.replace(inputs, distro_theme=theme) if theme else inputs
+
+    def distro_theme(self, ctx: Context) -> str:
+        """Ubuntu: the dark Yaru of the current accent colour, when its GTK + icon folders exist; else ""."""
+        dist = distribution(ctx)
+        if dist is None or getattr(dist, "package_id", "") != "ubuntu":
+            return ""
+        res = ctx.runner.run(ACCENT_GET, mutating=False)
+        accent = res.stdout.strip().strip("'") if res.ok else ""
+        for name in ((f"Yaru-{accent}-dark",) if accent.isalpha() else ()) + ("Yaru-dark",):
+            if all((root / name).is_dir() for root in self.theme_roots):
+                return name
+        return ""
 
     def _plan_extension(self, ctx: Context, rows: list[Any], plan: Plan) -> None:
         row = next((r for r in rows if r.requirement.kind == "extension" and r.requirement.name == CLIPBOARD_UUID),

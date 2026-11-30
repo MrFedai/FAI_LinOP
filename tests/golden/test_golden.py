@@ -111,6 +111,15 @@ def test_gno_owner_values_survive():
         assert value in text
 
 
+def test_gno_distro_theme_changes_only_the_two_theme_keys():
+    out = render("gno", src("gno.conf"), Inputs(USER, HOME, distro_theme="Yaru-blue-dark"))
+    assert changed_numbers(src("gno.conf"), out) == {3, 4, 5, 6, 24, 25, 42, 43}
+    assert check("gno", src("gno.conf"), out, USER, "Yaru-blue-dark") == []
+    assert check("gno", src("gno.conf"), out, USER)  # without the theme input the same bytes violate D8
+    with pytest.raises(SubstitutionError):
+        render("gno", src("gno.conf"), Inputs(USER, HOME, distro_theme="x'; rm"))
+
+
 def test_gno_check_rejects_anything_else():
     out = render("gno", src("gno.conf"), Inputs(USER, HOME)).decode()
     bad = out.replace("gtk-theme='adw-gtk3-dark'", "gtk-theme='Adwaita'").encode()
