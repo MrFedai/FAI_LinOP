@@ -1851,6 +1851,7 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 
 ### Deviations from the rules
 
+- None.
 
 ## v4.0.1 — 1.2 GNOME: gtk-theme Adwaita-dark where adw-gtk3 cannot be installed (2026-11-30)
 
