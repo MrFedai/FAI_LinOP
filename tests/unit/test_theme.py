@@ -93,3 +93,26 @@ def test_catalog_lists_the_selectable_arcon_themes():
     assert {"gtk", "colour scheme", "hyprland colours", "wallpaper", "kitty", "alacritty"} <= kinds
     assert any(r.name == "adw-gtk3-dark" for r in rows)
     assert any(r.kind == "alacritty" and r.name == "dracula" for r in rows)
+
+
+# ------------------------------------------------------------------ installed check of gno.conf's themes (v4.0.1)
+def test_builtin_dark_gtk_theme_is_the_gno_conf_fallback():
+    assert theme.BUILTIN_GTK_DARK == "Adwaita-dark"  # compiled into GTK3: present on every distribution
+    assert theme.arcon_theme().gtk_for("dark", adw_available=False) == theme.BUILTIN_GTK_DARK
+
+
+def test_gtk_icon_and_cursor_themes_are_found_in_every_theme_folder(tmp_path):
+    """The folder check behind the gtk-theme fallback also covers icon-theme / cursor-theme (report only)."""
+    from fai_linop.require.resolver import RequirementTable, SystemProbe
+
+    table = RequirementTable.load()
+    gtk, icons, cursor = (table.get(r) for r in ("gno.gtk-theme.adw-gtk3-dark", "gno.icon-theme.adwaita",
+                                                 "gno.cursor.default"))
+    assert (gtk.name, icons.name, cursor.name) == ("adw-gtk3-dark", "Adwaita", "default")  # = gno.conf's values
+    for req, sub in ((gtk, "themes"), (icons, "icons"), (cursor, "icons")):
+        for n, where in enumerate((f"root/usr/share/{sub}", f"home/.{sub}", f"home/.local/share/{sub}")):
+            case = tmp_path / f"{req.id}-{n}"
+            probe = SystemProbe(None, home=case / "home", root=case / "root")
+            assert not probe(req)
+            (case / where / req.name).mkdir(parents=True)
+            assert probe(req), (req.id, where)

@@ -3,6 +3,7 @@ rollback, clipboard extension (owner Q2), D35 reports. Fake dconf / gsettings be
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -350,6 +351,62 @@ def test_ubuntu_without_yaru_and_other_distros_keep_gno_conf(make_ctx, tmp_path)
     assert module.distro_theme(arch) == ""
     rendered = next(a for a in module.plan(arch, {}).actions if a.kind == "dconf").rendered
     assert "gtk-theme='adw-gtk3-dark'" in rendered and "icon-theme='Adwaita'" in rendered
+
+
+# ------------------------------------------------------------------ adw-gtk3 not installable -> Adwaita-dark (v4.0.1)
+FALLBACK_NOTE = "adw-gtk3-dark not available here: gtk-theme → Adwaita-dark"
+
+
+def gno_rendered(plan) -> str:
+    return next(a for a in plan.actions if a.kind == "dconf").rendered
+
+
+def test_debian_without_adw_gtk3_renders_adwaita_dark(make_ctx, tmp_path):
+    """Owner 2026-11-30 (D18 #1): not installed and not packaged -> gtk-theme='Adwaita-dark', every other line kept."""
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, family="debian")
+    module = module_for(tmp_path)
+    plan = module.plan(ctx, {})
+    rendered = gno_rendered(plan)
+    inputs = module.inputs(ctx)
+    assert inputs.gtk_theme == "Adwaita-dark" and inputs.distro_theme == ""
+    plain = dot_deploy.render_dotfile(dot_deploy.get("gno"), dataclasses.replace(inputs, gtk_theme="")).decode()
+    assert rendered == plain.replace("gtk-theme='adw-gtk3-dark'\n", "gtk-theme='Adwaita-dark'\n")  # only that line
+    assert "icon-theme='Adwaita'\n" in rendered and "cursor-theme='default'\n" in rendered
+    assert check("gno", REPO_GNO.read_bytes(), rendered.encode(), inputs.user, gtk_theme="Adwaita-dark") == []
+    assert FALLBACK_NOTE in plan.notes
+    assert not [a for a in plan.actions if "adw-gtk" in " ".join(a.argv)]  # nothing to install for it
+
+
+@pytest.mark.parametrize("where", ["usr/share/themes", "~/.themes", "~/.local/share/themes"])
+def test_installed_adw_gtk3_is_kept_wherever_it_lives(make_ctx, tmp_path, isolated_home, where):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, family="debian")
+    module = module_for(tmp_path)
+    base = isolated_home / where[2:] if where.startswith("~/") else module.root / where
+    (base / "adw-gtk3-dark").mkdir(parents=True)
+    plan = module.plan(ctx, {})
+    assert "gtk-theme='adw-gtk3-dark'\n" in gno_rendered(plan) and FALLBACK_NOTE not in plan.notes
+    assert module.inputs(ctx).gtk_theme == ""
+
+
+def test_arch_installs_adw_gtk3_and_keeps_gno_conf_byte_identical(make_ctx, tmp_path):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, family="arch")  # not installed yet, but the module installs it now
+    module = module_for(tmp_path)
+    plan = module.plan(ctx, {})
+    inputs = module.inputs(ctx)
+    assert inputs.gtk_theme == "" and inputs.distro_theme == ""
+    assert check("gno", REPO_GNO.read_bytes(), gno_rendered(plan).encode(), inputs.user) == []  # D8, no theme input
+    assert FALLBACK_NOTE not in plan.notes
+    assert any("adw-gtk-theme" in " ".join(a.argv) for a in plan.actions if a.kind == "package")
+
+
+def test_ubuntu_yaru_wins_over_the_adwaita_dark_fallback(make_ctx, tmp_path):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, family="debian")
+    module = module_for(tmp_path)
+    yaru(module, "Yaru-blue-dark", "Yaru-dark")
+    plan = module.plan(ubuntu(ctx), {})
+    rendered = gno_rendered(plan)
+    assert "gtk-theme='Yaru-blue-dark'\n" in rendered and "Adwaita-dark" not in rendered
+    assert FALLBACK_NOTE not in plan.notes and module.inputs(ctx).gtk_theme == ""
 
 
 # ------------------------------------------------------------------ Files: Ctrl+D = trash (owner 2026-11-30)

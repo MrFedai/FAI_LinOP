@@ -62,7 +62,7 @@ desktop = "gnome"
 kind = "gtk-theme"
 name = "adw-gtk3-dark"
 package = "adw-gtk-theme"
-fallback = "Adwaita: libadwaita / GTK4 apps stay dark through color-scheme='prefer-dark', GTK3 apps use the default theme"
+fallback = "Adwaita-dark: gtk-theme is rendered as GTK3's built-in dark theme (D18 #1, owner 2026-11-30); libadwaita / GTK4 apps stay dark through color-scheme='prefer-dark'"
 
 [[requirement]]
 id = "gno.icon-theme.adwaita"

@@ -120,6 +120,23 @@ def test_gno_distro_theme_changes_only_the_two_theme_keys():
         render("gno", src("gno.conf"), Inputs(USER, HOME, distro_theme="x'; rm"))
 
 
+def test_gno_gtk_theme_fallback_changes_only_the_gtk_theme_line():
+    """D18 #1 (owner 2026-11-30, v4.0.1): adw-gtk3 not installable here -> gtk-theme='Adwaita-dark', nothing else."""
+    out = render("gno", src("gno.conf"), Inputs(USER, HOME, gtk_theme="Adwaita-dark"))
+    none = golden("gno.none.conf").decode().replace("gtk-theme='adw-gtk3-dark'\n", "gtk-theme='Adwaita-dark'\n")
+    assert out == none.encode()  # = the solid-black golden with line 24 only
+    assert changed_numbers(golden("gno.none.conf"), out) == {24}
+    assert check("gno", src("gno.conf"), out, USER, gtk_theme="Adwaita-dark") == []
+    assert check("gno", src("gno.conf"), out, USER)  # without the fallback input the same bytes violate D8
+    assert check("gno", src("gno.conf"), out, USER, gtk_theme="Adwaita")  # only the given name is allowed
+    other = out.decode().replace("icon-theme='Adwaita'", "icon-theme='Adwaita-dark'").encode()
+    assert check("gno", src("gno.conf"), other, USER, gtk_theme="Adwaita-dark")  # icon-theme stays untouched
+    both = render("gno", src("gno.conf"), Inputs(USER, HOME, distro_theme="Yaru-dark", gtk_theme="Adwaita-dark"))
+    assert "gtk-theme='Yaru-dark'\n" in both.decode()  # Ubuntu's Yaru wins over the fallback
+    with pytest.raises(SubstitutionError):
+        render("gno", src("gno.conf"), Inputs(USER, HOME, gtk_theme="x'; rm"))
+
+
 def test_gno_check_rejects_anything_else():
     out = render("gno", src("gno.conf"), Inputs(USER, HOME)).decode()
     bad = out.replace("gtk-theme='adw-gtk3-dark'", "gtk-theme='Adwaita'").encode()

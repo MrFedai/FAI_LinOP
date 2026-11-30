@@ -33,6 +33,8 @@ from fai_linop.desktop.shortcuts import GNO_CONF, SettingAction, gnome_value, se
 
 MODES = ("dark", "light", "keep")
 ADW_PACKAGE = "adw-gtk-theme"  # logical id in data/packages.toml
+BUILTIN_GTK = "Adwaita"  # compiled into GTK3: present on every distribution
+BUILTIN_GTK_DARK = f"{BUILTIN_GTK}-dark"  # GNOME's gtk-theme when adw-gtk3 cannot be installed (D18 #1, v4.0.1)
 INTERFACE = "org/gnome/desktop/interface"
 GSETTINGS_SCHEMA = "org.gnome.desktop.interface"
 KDE_SCHEMES = {"dark": ("BreezeDark", "breeze-dark"), "light": ("BreezeLight", "breeze")}
@@ -53,7 +55,7 @@ class ArconTheme:
 
     def gtk_for(self, mode: str, *, adw_available: bool) -> str:
         """GTK theme name for ``mode``: the ArCoN adw-gtk3 pair when installable, else GTK's built-in Adwaita."""
-        base = re.sub(r"-dark$", "", self.gtk_theme) if adw_available else "Adwaita"
+        base = re.sub(r"-dark$", "", self.gtk_theme) if adw_available else BUILTIN_GTK
         return f"{base}-dark" if mode == "dark" else base
 
     def color_scheme_for(self, mode: str) -> str:

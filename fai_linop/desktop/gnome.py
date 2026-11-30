@@ -15,6 +15,9 @@ installed extension is known to GNOME Shell only after the next login; then the 
 Ubuntu (owner 2026-11-30, D18 #1): adw-gtk3 is not packaged there, so ``gtk-theme`` / ``icon-theme`` are rendered as the
 distribution's dark Yaru for the current accent colour (``Yaru-blue-dark``; ``Yaru-dark`` when that accent has no
 variant) — only when both the GTK and the icon theme folders exist. Arch / Fedora / Debian keep gno.conf's values.
+Elsewhere (owner 2026-11-30, v4.0.1, D18 #1): when adw-gtk3-dark is neither installed (``/usr/share/themes``,
+``~/.themes``, ``~/.local/share/themes``) nor installed by this run (D35 resolver: not packaged here), ``gtk-theme``
+alone is rendered as GTK's built-in ``Adwaita-dark``; the plan says so. Yaru wins when both apply.
 
 What gno.conf references and this distribution lacks (adw-gtk3 theme, Adwaita fonts, the Flatpak desktop id of
 Chrome in ``favorite-apps``) is reported by the D35 resolver, never patched into the file.
@@ -34,6 +37,7 @@ from fai_linop.core.errors import UnsupportedSystem
 from fai_linop.core.module import Action, Check, Context, ModuleResult, Plan, Problem, Question
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.desktop import nautilus, wallpaper
+from fai_linop.desktop.theme import BUILTIN_GTK_DARK
 from fai_linop.desktop.base import DesktopModule, running_desktop, session_of
 from fai_linop.dotfiles import deploy as dot_deploy
 from fai_linop.fonts.manager import (StepOutcome, apply_actions, distribution, package_manager, rollback_files,
@@ -47,7 +51,8 @@ CLIPBOARD_PKG = "gnome-shell-extension-clipboard-indicator"
 APPEARANCE_PKGS = ("adw-gtk-theme", "wl-clipboard")  # DSK-002 (apps of favorite-apps belong to their own modules)
 DUMP = ("dconf", "dump", "/")
 EXTENSIONS_GET = ("gsettings", "get", "org.gnome.shell", "enabled-extensions")
-THEME_REQUIREMENTS = ("gno.gtk-theme.adw-gtk3-dark", "gno.icon-theme.adwaita")  # replaced by distro_theme()
+GTK_REQUIREMENT = "gno.gtk-theme.adw-gtk3-dark"  # gno.conf's gtk-theme (requirements.toml)
+THEME_REQUIREMENTS = (GTK_REQUIREMENT, "gno.icon-theme.adwaita")  # replaced by distro_theme()
 ACCENT_GET = ("gsettings", "get", "org.gnome.desktop.interface", "accent-color")
 
 Keyfile = dict[str, dict[str, str]]
@@ -214,11 +219,14 @@ class GnomeModule(DesktopModule):
         plan = Plan(self.id)
         rows = self.requirements(ctx)
         theme = self.distro_theme(ctx)
+        gtk = "" if theme else self.gtk_fallback(rows)
         if theme:  # the theme rows gno.conf names are not used here: say what is used instead (D35: never silent)
             rows = [r for r in rows if r.requirement.id not in THEME_REQUIREMENTS]
             plan.notes.append(f"gno.conf · gtk-theme / icon-theme: {theme} (the distribution's own dark theme; "
                               "gno.conf's adw-gtk3-dark / Adwaita are kept on other distributions)")
         self.report(plan, rows)
+        if gtk:
+            plan.notes.append(f"adw-gtk3-dark not available here: gtk-theme → {gtk}")
         clipboard = bool(answers.get("clipboard_indicator",
                                      self.clipboard_method(ctx) not in ("unavailable", "unknown")))
         ids = self.installable(rows, APPEARANCE_PKGS + ((CLIPBOARD_PKG,) if clipboard else ()))
@@ -235,8 +243,8 @@ class GnomeModule(DesktopModule):
             plan.actions += trash
             plan.notes.append("Files: Ctrl+D works after Files restarts (close its windows, or nautilus -q)")
 
-        rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), self.inputs(ctx)).decode("utf-8",
-                                                                                              "surrogateescape")
+        rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), self._inputs(ctx, theme, gtk)).decode(
+            "utf-8", "surrogateescape")
         wanted = parse_keyfile(rendered)
         dump = ctx.runner.run(DUMP, mutating=False)
         current = parse_keyfile(dump.stdout) if dump.ok else {}
@@ -263,9 +271,22 @@ class GnomeModule(DesktopModule):
         return plan
 
     def inputs(self, ctx: Context) -> Any:
-        inputs = dot_deploy.inputs_from(ctx.profile, user=getuser(), home=home_of())
         theme = self.distro_theme(ctx)
-        return dataclasses.replace(inputs, distro_theme=theme) if theme else inputs
+        return self._inputs(ctx, theme, "" if theme else self.gtk_fallback(self.requirements(ctx)))
+
+    @staticmethod
+    def _inputs(ctx: Context, theme: str, gtk: str) -> Any:
+        return dataclasses.replace(dot_deploy.inputs_from(ctx.profile, user=getuser(), home=home_of()),
+                                   distro_theme=theme, gtk_theme=gtk)
+
+    @staticmethod
+    def gtk_fallback(rows: list[Any]) -> str:
+        """GTK's built-in Adwaita-dark when gno.conf's adw-gtk3-dark is neither installed (theme folders) nor
+        installed by this run (resolved natively, APPEARANCE_PKGS); "" = gno.conf's value stays (D8)."""
+        row = next((r for r in rows if r.requirement.id == GTK_REQUIREMENT), None)
+        if row is None or row.present or row.path == "native":
+            return ""
+        return BUILTIN_GTK_DARK
 
     def distro_theme(self, ctx: Context) -> str:
         """Ubuntu: the dark Yaru of the current accent colour, when its GTK + icon folders exist; else ""."""

@@ -1851,4 +1851,64 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 
 ### Deviations from the rules
 
+
+## v4.0.1 — 1.2 GNOME: gtk-theme Adwaita-dark where adw-gtk3 cannot be installed (2026-11-30)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.1 (fix list `V401_LISTE.md` 1.2; no bump, no tag — D33) |
+| Phase completed | task #40, branch `task/40-v401-1-2-gnome-kurulamayan-gtk-t` |
+| Features implemented | CFG-015 (GNOME dark theme) amended: D18 #1 addition (owner decision 2026-11-30, record 0119) |
+| Files created or modified | `fai_linop/dotfiles/substitute.py`, `fai_linop/dotfiles/deploy.py` (passes the new input to `check()`), `fai_linop/desktop/gnome.py`, `fai_linop/desktop/theme.py`, `fai_linop/data/requirements.toml` (fallback text), `fai_linop/data/features.toml`, `docs/FEATURE_REGISTRY.md`, `CLAUDE.md` (D18 #1), tests (`test_golden`, `test_gnome`, `test_theme`), `docs/PROGRESS.md` |
+| Tests executed | devops `lint`, devops `unit` on the touched + dependent test files (see Evidence) |
+| Test results | all green |
+| Features carried forward | none |
+| Known issues | none |
+| Next milestone | remaining V401 items |
+
+### What was done
+
+- The Ubuntu + Yaru half of 1.2 was already in 14a524e. This closes the rest: when gno.conf's `gtk-theme='adw-gtk3-dark'` is
+  neither installed (`/usr/share/themes`, `~/.themes`, `~/.local/share/themes` — the D35 `SystemProbe` folder check) nor
+  installed by this run (resolver path not `native`: Debian, Ubuntu without Yaru) and the Yaru substitution does not apply,
+  the rendered gno.conf gets `gtk-theme='Adwaita-dark'` (GTK3's built-in dark theme) on that one line. Plan note:
+  "adw-gtk3-dark not available here: gtk-theme → Adwaita-dark". gno.conf itself is unchanged (D8).
+- `substitute.Inputs.gtk_theme` (gtk-theme only) next to `distro_theme` (gtk + icon); `theme_for()` decides per line, Yaru
+  wins. `check()` accepts the key only with the given name; any other value or key stays a D8 violation.
+- Arch / Fedora (adw-gtk-theme resolved natively, installed by `APPEARANCE_PKGS`): byte-identical rendering, no theme input.
+- `theme.BUILTIN_GTK_DARK` = "Adwaita-dark" (also used by `gtk_for`). icon-theme `Adwaita` / cursor-theme `default`: folder
+  check tested only (both are present everywhere; their D35 report line stays), no substitution.
+
+### Evidence
+
+- Red first: devops `unit` 20261130-152011-7768-unit (test_golden, test_gnome, test_theme) → 8 failed, 52 passed
+  (`'Inputs' object has no attribute 'gtk_theme'`, no `BUILTIN_GTK_DARK`).
+- Green: `unit` 20261130-152259-6bd1-unit → exit 0; registry text fix after `test_m6a_rows` (needs "UNIT TESTED (M6a)"),
+  then `unit` 20261130-152414-309a-unit (16 files incl. test_features, test_m6a_rows, test_cli, test_dotfiles, test_xfce,
+  test_kde, test_require_resolver) → 282 passed; `lint` → exit 0.
+- `docs/FEATURE_REGISTRY.md`: the generator could not be run in this headless session (no permission for `python3`);
+  the same notes text was applied and `test_features.py::test_registry_markdown_is_generated_and_in_sync` (generator
+  output == file) is green.
+
+### What is NOT tested
+
+- NOT TESTED in a GNOME session on Debian / Ubuntu (rule 3): that GTK3 apps really draw Adwaita-dark. UNIT TESTED only.
+- Full suite not run in this task (orchestrator's `ci` at merge).
+
+### Risks
+
+- A theme resolved natively but needing a third-party repository that the user declines would stay `adw-gtk3-dark`
+  (not installed). No such mapping exists today (Arch / Fedora: official repos).
+
+### Deviations from the rules
+
+- None. `fai_linop/dotfiles/deploy.py` (one argument) was touched beyond the listed files: `render_dotfile` must pass the
+  new input to `check()`, as 14a524e did for `distro_theme`.
+
+### Registry comparison
+
+224 rows, none dropped; CFG-015 notes amended, no status change.
+
+### Questions for the owner
+
 - None.
