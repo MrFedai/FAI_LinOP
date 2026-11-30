@@ -5,7 +5,8 @@ Rule 2 fixes of the v2.5 behaviour (``pacman -Rns $(pacman -Qdtq)``, ``pacman -S
 - Orphans: the package manager's read-only orphan query (``pacman -Qdtq``, ``apt-get -s autoremove``,
   ``dnf repoquery --unneeded``) gives a list; protected packages are filtered out (``debloat/protected.py``), the
   dependency impact is queried, the plan shows the whole list and the removal command names exactly those packages.
-  The module's confirmation approves that shown list. Never claimed reversible (D6); the reinstall command is printed.
+  The staged flow asks a second yes for that shown list (default no, v4.0.1); ``linop apply`` keeps its one
+  confirmation. Never claimed reversible (D6); the reinstall command is printed.
 - Package cache: keep the last 3 versions — ``paccache -rk3`` (pacman-contrib installed first when missing; skipped
   when ``paccache -dk3`` finds nothing), ``apt-get autoclean``, ``dnf clean packages``. Never ``pacman -Scc``.
 - Leftovers: ``staging/`` folders of earlier runs (copies of files already installed; rollback uses the backups).

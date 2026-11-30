@@ -429,6 +429,18 @@ def test_dry_run_changes_nothing(make_ctx, tmp_path):
     assert not ctx.facts.get(ENABLED_REPOS)
 
 
+def test_dry_run_through_the_flow_is_completed_not_partial(make_ctx, tmp_path):
+    """v4.0.1 1.3: verify() queries packages a dry run never installed; the flow does not verify a dry run."""
+    from fai_linop.core.flow import StagedFlow
+
+    module, ctx, _ = module_and_ctx(make_ctx, tmp_path, dry_run=True)
+    yes(ctx, "nvidia", "multilib")
+    plan = module.plan(ctx, answers("nvidia", "multilib"))
+    assert [c for c in module.verify(ctx, plan) if not c.ok]  # the unguarded check would fail here
+    result = StagedFlow(ctx, None, None)._apply(module, plan)  # type: ignore[arg-type]
+    assert result.status == COMPLETED and not any("verify failed" in m for m in result.messages)
+
+
 def test_idempotent_re_run_plans_nothing(make_ctx, tmp_path):
     names = ("nvidia-open", "nvidia-utils", "lib32-nvidia-utils", "nvidia-settings")
     module, ctx, _ = module_and_ctx(make_ctx, tmp_path, installed=names, multilib=True)

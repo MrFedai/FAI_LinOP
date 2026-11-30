@@ -1757,3 +1757,74 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 - `AptProvider.install_argv` artık `apt-get install -y --no-remove …`; çakışmada apt hata verir (ör. tlp → power-profiles-daemon sessizce kalkmaz). `upgrade_argv` aynı. debloat yeniden kurma komutu aynı argv builder kullandığı için bayrağı otomatik alır.
 - Testler: apt `--no-remove` (UNIT TESTED); dnf `--allowerasing` yok, pacman silme bayrağı yok.
 - Sonra bak: modül hata metni "would remove …; not done" biçiminde ayrıca uyarlanmadı.
+
+## v4.0.1 — 1.1 package removal asks first · 1.3 no verify in a dry run (2026-11-30)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.0.1 (fix list `V401_LISTE.md` 1.1 + 1.3; no bump, no tag — D33) |
+| Phase completed | task #38, branch `task/38-v401-1-1-1-3-paket-silmeden-once` |
+| Features implemented | none new; fixes in the staged flow (SYS-015) used by OPT-004 / OPT-006 (cleanup) and DBL-004 (debloat) |
+| Files created or modified | `fai_linop/core/flow.py`, `fai_linop/core/module.py`, `fai_linop/debloat/base.py`, `fai_linop/optimize/cleanup.py` (docstring), `fai_linop/data/optimizations.toml` (orphans question text), tests (`test_flow`, `test_optimize`, `test_debloat`, `test_gaming_drivers`), `CLAUDE.md` (D37 amendment), `docs/PROGRESS.md` |
+| Tests executed | devops `lint`, devops `unit` on the touched + flow-dependent test files (see Evidence) |
+| Test results | all green |
+| Features carried forward | none |
+| Known issues | see "Unguarded verify()" below (harmless now, the flow guards them) |
+| Next milestone | remaining V401 items |
+
+### What was done
+
+- **1.1** `optimize.cleanup` printed the orphan list and removed it without a question: the staged flow's second confirmation
+  counted only diffs and ONE-WAY steps. On Debian / Ubuntu the orphans are `apt-get -s autoremove` candidates, which include
+  apps and fonts once a metapackage is gone (`libreoffice-calc`, `rhythmbox`, `fonts-noto-cjk`). `Action` got a `removes`
+  field (package names a step removes); `debloat/base.py` `removal_step` fills it with the full list incl. dependency impact.
+  `StagedFlow` asks **"Remove the N package(s) listed above? (not rolled back, D6)"**, default **no**; no → module SKIPPED,
+  no mutating command, journal `confirm` / "package removal not confirmed". Applies to `optimize.cleanup` and `debloat.gnome`.
+  `BatchFlow` (`linop apply`, one confirmation / `--yes`) unchanged; `recovery/reset.py` keeps its own typed confirmation.
+  Cleanup question text now says the list is asked again before removal. D37 amended in `CLAUDE.md` (owner-approved item).
+- **1.3** `gaming/drivers.py` `verify()` queried installed packages in a dry run → "verification failed", partial, rc 1.
+  `_Base._apply` no longer calls `module.verify` when `ctx.dry_run`; the modules' own guards stay.
+
+### Unguarded verify() (no own dry-run check; covered by the flow now)
+
+`grep -n "def verify" -r fai_linop` + reading each: `gaming/gaming.py:243` (gamemode config / group), `gaming/drivers.py:279`
+(package presence, modeset drop-in). `terminator.py:52` is guarded only partly (its file check runs in a dry run).
+`debloat/gnome.py` and `optimize/cleanup.py` rely on `verify_removed` (guarded). All others return early on `ctx.dry_run`.
+
+### Evidence
+
+- Red first: devops `unit` 20261130-151246-b7f7-unit (test_flow, test_optimize, test_debloat, test_gaming_drivers) →
+  12 failed, 138 passed (cleanup 4 answers: `apt-get remove -y libreoffice-calc rhythmbox fonts-noto-cjk` ran — "DID NOT RAISE";
+  drivers dry run: `'partial' == 'completed'`).
+- Green after the fix: `unit` 20261130-151325-9f33-unit → 150 passed; `unit` 20261130-151350-0644-unit (test_cli, test_ui,
+  test_features, test_m11_coverage, test_m11_rows, test_m9_rows, test_recovery, test_reset, test_verify_catalog,
+  test_architecture, test_gaming_setup, test_module_registry) → 388 passed; final `lint` 20261130-151511-3a10-lint → exit 0,
+  `unit` 20261130-151512-9718-unit (test_flow, test_optimize, test_debloat, test_gaming_drivers, test_features,
+  test_security_tools, test_cli) → 206 passed.
+- Scenario (FakeRunner, family debian, answers `y y n n`): end of input at the 5th question → no `remove`; 5th `y` → exactly
+  `env DEBIAN_FRONTEND=noninteractive apt-get remove -y libreoffice-calc rhythmbox fonts-noto-cjk`; 5th Enter → none.
+
+### What is NOT tested
+
+- NOT TESTED on a real system (rule 3): the prompt on a real terminal, a real `apt-get autoremove` list. UNIT TESTED only.
+- Full suite not run in this task (orchestrator's `ci` at merge).
+
+### Risks
+
+- Only `removal_step` sets `removes`. `security.blackarch` "remove" drops `blackarch-keyring` through
+  `PackageProvider.remove_action` (`package/base.py`), which does not set it: that plan still gets the existing
+  "files above are overwritten" confirmation (pacman.conf diff, default yes), not the package-removal one (default no).
+  Left for a later item (out of this task's files). `recovery/reset.py` keeps its own typed confirmation.
+
+### Deviations from the rules
+
+- None. `optimize/cleanup.py` (docstring) and `data/optimizations.toml` (question text) were touched beyond the listed files
+  because the task asks the cleanup question to match the behaviour.
+
+### Registry comparison
+
+224 rows, none dropped; no status change (fix only).
+
+### Questions for the owner
+
+- None.

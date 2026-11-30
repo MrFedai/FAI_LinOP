@@ -3,10 +3,13 @@ read-only review. FakeRunner + tmp_path only — nothing is removed for real."""
 
 from __future__ import annotations
 
+import io
 import os
 
 import pytest
 
+from fai_linop.core.flow import StagedFlow
+from fai_linop.core.preflight import CheckResult, Preflight
 from fai_linop.core.runner import Result
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.debloat import gnome as gnome_mod
@@ -14,6 +17,8 @@ from fai_linop.debloat.base import plan_removal
 from fai_linop.debloat.gnome import GnomeDebloatModule, catalogue
 from fai_linop.debloat.protected import CACHE, V25_PROTECTED, broad_command, parse_owner, protected_set
 from fai_linop.debloat.review import ReviewModule
+from fai_linop.ui.menu import ConsoleUI
+from helpers import output
 from m5kit import run
 from m9kit import KERNEL, assert_no_broad, bare, m9_ctx, mutating_argvs, put, root_of
 from seckit import ids, notes
@@ -161,6 +166,24 @@ def test_apply_rechecks_the_protected_set(make_ctx, tmp_path):
     result = gnome().apply(ctx, plan)
     assert result.status == FAILED and "refused at apply" in result.messages[0]
     assert not mutating_argvs(runner)
+
+
+# ------------------------------------------------------------------ v4.0.1 1.1: the staged flow asks before removal
+@pytest.mark.parametrize(("last", "removed"), [("y", True), ("", False), ("n", False)])
+def test_staged_debloat_asks_before_removing_default_no(make_ctx, tmp_path, console, last, removed):
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed={"gnome-maps"})
+    runner.on(["apt-get", "-s", "remove"], prefix=True, stdout="Remv gnome-maps [46.0]\n")
+    preflight = Preflight(ctx.runner, ctx.log, disk=lambda: CheckResult("disk", True, "ok"),
+                          network=lambda required: CheckResult("network", True, "ok"),
+                          sudo=lambda runner: CheckResult("sudo", True, "ok"), speed=None)
+    ticks = "".join("y\n" if pid == "gnome-maps" else "n\n" for pid in V25_GNOME)
+    ui = ConsoleUI(ctx.log, stream=io.StringIO(f"y\n{ticks}{last}\n"))
+    outcome = StagedFlow(ctx, ui, preflight).run([gnome()])
+    assert "Remove the 1 package(s) listed above? (not rolled back, D6)" in output(console)
+    gone = [a for a in mutating_argvs(runner) if "remove" in a]
+    assert bool(gone) is removed
+    if not removed:
+        assert outcome.results[0].status == SKIPPED and not mutating_argvs(runner)
 
 
 # ------------------------------------------------------------------ apply, dry run, idempotency, rollback

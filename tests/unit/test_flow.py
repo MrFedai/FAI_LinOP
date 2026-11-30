@@ -9,6 +9,7 @@ import pytest
 from fai_linop.core.errors import PreflightFailed, UserAbort
 from fai_linop.core.flow import BatchFlow, StagedFlow
 from fai_linop.core.journal import read_journal
+from fai_linop.core.module import Check
 from fai_linop.core.preflight import CheckResult, Preflight
 from fai_linop.core.profile import Profile
 from fai_linop.core.state import RunState
@@ -202,3 +203,52 @@ def test_second_confirmation_only_before_a_file_overwrite(make_ctx, console):
     ctx = make_ctx()
     StagedFlow(ctx, ui_for(ctx, "y\nhi\nn\n"), ok_preflight(ctx)).run([DemoModule()])  # its plan carries a diff
     assert "files above are overwritten" in output(console) and not ctx.runner.executed_mutating
+
+
+# ------------------------------------------------------------------ v4.0.1 1.1: package removal needs its own yes
+class RemoveModule(DemoModule):
+    id, title, order = "demo.remove", "Remover", 40
+
+    def questions(self, ctx):
+        return []
+
+    def plan(self, ctx, answers):
+        from fai_linop.core.module import Action, Plan
+
+        return Plan(self.id, [Action("rm", "remove two packages", kind="package", reversible=False,
+                                     argv=("pkgrm", "libold", "fonts-old"), removes=("libold", "fonts-old"))])
+
+
+@pytest.mark.parametrize(("answer", "removed"), [("y", True), ("n", False), ("", False)])
+def test_staged_flow_asks_before_removing_packages_default_no(make_ctx, console, answer, removed):
+    ctx = make_ctx()
+    outcome = StagedFlow(ctx, ui_for(ctx, f"y\n{answer}\n"), ok_preflight(ctx)).run([RemoveModule()])
+    assert "Remove the 2 package(s) listed above? (not rolled back, D6)" in output(console)
+    assert bool(ctx.runner.executed_mutating) is removed
+    if not removed:
+        assert outcome.results[0].status == "skipped" and ctx.runner.calls == []
+
+
+def test_batch_flow_removal_needs_no_extra_confirmation(make_ctx, console):
+    ctx = make_ctx(profile_text='[modules]\n"demo.remove" = true\n')
+    BatchFlow(ctx, ui_for(ctx, ""), ok_preflight(ctx)).run([RemoveModule()], yes=True)
+    assert [c.argv for c in ctx.runner.executed_mutating] == [("pkgrm", "libold", "fonts-old")]
+    assert "Remove the 2 package(s)" not in output(console)
+
+
+# ------------------------------------------------------------------ v4.0.1 1.3: no verify in a dry run
+class FailingVerifyModule(DemoModule):
+    def verify(self, ctx, plan):
+        return [Check("probe", False, "queried the real system")]
+
+
+def test_dry_run_does_not_verify(make_ctx):
+    ctx = make_ctx(dry_run=True)
+    outcome = StagedFlow(ctx, ui_for(ctx, "y\nw\ny\n"), ok_preflight(ctx)).run([FailingVerifyModule()])
+    assert [r.status for r in outcome.results] == ["completed"] and outcome.exit_code == 0
+
+
+def test_real_run_still_verifies(make_ctx):
+    ctx = make_ctx()
+    outcome = StagedFlow(ctx, ui_for(ctx, "y\nw\ny\nn\n"), ok_preflight(ctx)).run([FailingVerifyModule()])
+    assert [r.status for r in outcome.results] == ["partial"]

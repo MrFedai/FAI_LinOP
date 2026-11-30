@@ -3,10 +3,13 @@ read-only reports, cleanup without broad commands, dry run, idempotency, rollbac
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import pytest
 
+from fai_linop.core.flow import StagedFlow
+from fai_linop.core.preflight import CheckResult, Preflight
 from fai_linop.core.runner import Result
 from fai_linop.core.state import COMPLETED
 from fai_linop.debloat.protected import PROCESSES
@@ -14,6 +17,8 @@ from fai_linop.optimize import catalog
 from fai_linop.optimize.cleanup import KEEP, CleanupModule
 from fai_linop.optimize.reports import memory_report
 from fai_linop.optimize.steps import JOURNALD_CONTENT, JOURNALD_DROPIN, ZRAM_DROPIN, ZRAM_UNIT, StepsModule, autoenable
+from fai_linop.ui.menu import ConsoleUI
+from helpers import output
 from m5kit import run
 from m9kit import assert_no_broad, bare, m9_ctx, mutating_argvs, put, root_of, unit_states
 from seckit import ids, notes
@@ -264,6 +269,39 @@ def test_debian_orphans_are_simulated_then_named(make_ctx, tmp_path):
     runner.on(["apt-get", "-s", "remove"], prefix=True, stdout="Remv libold1 [1.0]\n")
     plan = CleanupModule().plan(ctx, only("orphans", module="optimize.cleanup"))
     assert plan.actions[0].argv == ("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "libold1")
+
+
+AUTOREMOVE = "Remv libreoffice-calc [1:24.2]\nRemv rhythmbox [3.4]\nRemv fonts-noto-cjk [1:20230817]\n"
+
+
+def staged(ctx, module, script: str):
+    preflight = Preflight(ctx.runner, ctx.log, disk=lambda: CheckResult("disk", True, "ok"),
+                          network=lambda required: CheckResult("network", True, "ok"),
+                          sudo=lambda runner: CheckResult("sudo", True, "ok"), speed=None)
+    return StagedFlow(ctx, ConsoleUI(ctx.log, stream=io.StringIO(script)), preflight).run([module])
+
+
+def removals(runner):
+    return [a for a in mutating_argvs(runner) if "remove" in a]
+
+
+@pytest.mark.parametrize(("fifth", "removed"), [(None, False), ("y", True), ("", False)])
+def test_staged_cleanup_asks_before_removing_orphans(make_ctx, tmp_path, console, fifth, removed):
+    """v4.0.1 1.1: apt autoremove candidates (a metapackage gone -> apps / fonts) are never removed unasked."""
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian")
+    runner.on(["apt-get", "-s", "autoremove"], stdout=AUTOREMOVE)
+    runner.on(["apt-get", "-s", "remove"], prefix=True, stdout=AUTOREMOVE)
+    script = "y\ny\nn\nn\n" + ("" if fifth is None else f"{fifth}\n")  # configure, orphans, cache, temp, remove?
+    if fifth is None:  # end of input at the removal question: nothing was removed before it
+        with pytest.raises(EOFError):
+            staged(ctx, CleanupModule(), script)
+    else:
+        staged(ctx, CleanupModule(), script)
+    assert "Remove the 3 package(s) listed above? (not rolled back, D6)" in output(console)
+    assert bool(removals(runner)) is removed
+    if removed:
+        assert removals(runner) == [("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y",
+                                     "libreoffice-calc", "rhythmbox", "fonts-noto-cjk")]
 
 
 def test_no_orphans_no_step(make_ctx, tmp_path):

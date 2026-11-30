@@ -130,7 +130,7 @@ def removal_step(ctx: Context, step_id: str, label: str, removal: Removal) -> Re
 
     return RemovalStep(step_id, f"Remove {label}: {short_list(requested)}{impact_text}", kind="package",
                        reversible=False, argv=removal.argv, sudo=package_manager(ctx).native.needs_sudo,
-                       details=details, run=run, names=tuple(requested))
+                       details=details, run=run, names=tuple(requested), removes=tuple(removal.removed))
 
 
 def add_removal(ctx: Context, plan: Any, step_id: str, label: str, removal: Removal) -> None:

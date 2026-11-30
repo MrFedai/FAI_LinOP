@@ -1,7 +1,8 @@
 """Flows (ARCHITECTURE §4): staged (D30, `linop`), batch (`linop apply`) and dry run (`linop plan`).
 
 Staged, per module in execution order: one yes/no -> the module's own questions -> short summary ->
-one confirmation -> (first mutating module only: preflight + snapshot) -> apply -> verify -> journal ->
+a second confirmation only before a package removal (default no), a file overwrite or a ONE-WAY step (D37) ->
+(first mutating module only: preflight + snapshot) -> apply -> verify (not in a dry run) -> journal ->
 answers saved to the profile -> next module. Nothing is asked for a module before the previous one finished.
 
 The flows never print or prompt directly: they talk to an ``Interaction`` (implemented by ``ui``), so
@@ -131,8 +132,8 @@ class _Base:
         except LinopError as exc:
             ctx.log.error(f"{module.title}: {exc}")
             result = ModuleResult(module.id, status=FAILED, messages=[str(exc)])
-        if result.status != FAILED:
-            checks = module.verify(ctx, plan)
+        if result.status != FAILED and not ctx.dry_run:  # a dry run changed nothing: verify would query a system
+            checks = module.verify(ctx, plan)            # the plan never touched (v4.0.1 1.3)
             self._report_checks(module, checks, result)
         ctx.journal.record(module.id, MODULE, result.status if result.status != "partial" else FAILED,
                            phase="verify", done=result.done, failed=result.failed, messages=result.messages)
@@ -262,6 +263,13 @@ class StagedFlow(_Base):
             ctx.journal.record(module.id, MODULE, COMPLETED, phase="plan", message="nothing to do")
             return ModuleResult(module.id)
         self.ui.show_plan(module, plan, ctx.verbose)
+        # package removal (cleanup orphans, debloat): the list is only known now, so it gets its own yes, default no
+        # (v4.0.1 1.1; e.g. apt autoremove candidates include apps / fonts once a metapackage is gone)
+        removes = list(dict.fromkeys(n for a in plan.actions for n in a.removes))
+        if removes and not self.ui.confirm(
+                f"Remove the {len(removes)} package(s) listed above? (not rolled back, D6)", False):
+            ctx.journal.record(module.id, MODULE, SKIPPED, phase="confirm", message="package removal not confirmed")
+            return ModuleResult(module.id, status=SKIPPED, messages=["package removal not confirmed"])
         # the module's yes/no already approved it; ask again only before a file overwrite (diff shown, D10) or a
         # ONE-WAY step (D16) — owner 2026-11-29: a second "Apply?" with nothing new to judge is noise
         risky = any(a.diff or a.one_way for a in plan.actions)
