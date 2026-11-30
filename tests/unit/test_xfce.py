@@ -153,7 +153,7 @@ def test_theme_uses_adw_gtk3_on_arch_and_installs_it(make_ctx, tmp_path):
     assert any(a.kind == "package" for a in actions.values())
     theme = actions["xfce:xsettings:/Net/ThemeName"]
     assert theme.argv[-1] == "adw-gtk3-dark" and theme.restore[-2:] == ("-s", "Adwaita")
-    assert actions["xfce:xsettings:/Gtk/CursorThemeSize"].argv[-3:] == ("int", "-s", "15")
+    assert actions["xfce:xsettings:/Gtk/CursorThemeSize"].argv[-3:] == ("int", "-s", "24")
     assert actions["xfce:xsettings:/Gtk/FontName"].argv[-1] == "Adwaita Sans 11"
     assert actions["gsettings:color-scheme"].argv == ("gsettings", "set", "org.gnome.desktop.interface",
                                                       "color-scheme", "prefer-dark")
@@ -171,7 +171,7 @@ def test_theme_falls_back_to_builtin_adwaita_where_adw_is_not_packaged(make_ctx,
 
 def test_theme_already_set_is_idempotent(make_ctx, tmp_path):
     xs = {"/Net/ThemeName": "adw-gtk3-dark", "/Net/IconThemeName": "Adwaita", "/Gtk/CursorThemeName": "default",
-          "/Gtk/CursorThemeSize": "15", "/Gtk/FontName": "Adwaita Sans 11", "/Gtk/MonospaceFontName": "Adwaita Mono 11"}
+          "/Gtk/CursorThemeSize": "24", "/Gtk/FontName": "Adwaita Sans 11", "/Gtk/MonospaceFontName": "Adwaita Mono 11"}
     ctx, _, _ = setup(make_ctx, tmp_path, xsettings=xs, installed=["adw-gtk-theme"], scheme="prefer-dark")
     plan = XfceModule().plan(ctx, {**ANSWERS, "shortcuts": False})
     assert plan.empty

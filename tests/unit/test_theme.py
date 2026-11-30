@@ -11,7 +11,7 @@ from m5kit import context, runner_for
 def test_arcon_theme_comes_from_gno_conf():
     arcon = theme.arcon_theme()
     assert arcon.gtk_theme == "adw-gtk3-dark" and arcon.color_scheme == "prefer-dark"
-    assert (arcon.icon_theme, arcon.cursor_theme, arcon.cursor_size) == ("Adwaita", "default", 15)
+    assert (arcon.icon_theme, arcon.cursor_theme, arcon.cursor_size) == ("Adwaita", "default", 24)
     assert (arcon.font, arcon.monospace_font) == ("Adwaita Sans 11", "Adwaita Mono 11")
 
 
