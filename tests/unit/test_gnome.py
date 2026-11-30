@@ -350,3 +350,31 @@ def test_ubuntu_without_yaru_and_other_distros_keep_gno_conf(make_ctx, tmp_path)
     assert module.distro_theme(arch) == ""
     rendered = next(a for a in module.plan(arch, {}).actions if a.kind == "dconf").rendered
     assert "gtk-theme='adw-gtk3-dark'" in rendered and "icon-theme='Adwaita'" in rendered
+
+
+# ------------------------------------------------------------------ Files: Ctrl+D = trash (owner 2026-11-30)
+def test_accels_keep_other_lines_and_fix_ours():
+    from fai_linop.desktop.nautilus import accels_text
+
+    assert accels_text("") == "<Control>d Trash\n"
+    old = "; comment\nF4 Terminal\n<Alt>x Trash\n"
+    assert accels_text(old) == "; comment\nF4 Terminal\n<Control>d Trash\n"
+    assert accels_text(accels_text(old)) == accels_text(old)
+
+
+def test_ctrl_d_trash_script_is_written_executable_and_idempotent(make_ctx, tmp_path, isolated_home):
+    from fai_linop.desktop import nautilus
+
+    accels = isolated_home / nautilus.ACCELS
+    accels.parent.mkdir(parents=True)
+    accels.write_text("F4 Terminal\n")
+    ctx, _ = gnome_ctx(make_ctx, tmp_path)
+    module = module_for(tmp_path)
+    plan, result, checks = run(module, ctx)
+    script = isolated_home / nautilus.SCRIPT
+    assert result.status == "completed", result.messages
+    assert script.read_text().startswith("#!/bin/sh") and "gio trash" in script.read_text()
+    assert script.stat().st_mode & 0o111 and "rm " not in script.read_text()  # trash only, never a delete
+    assert accels.read_text() == "F4 Terminal\n<Control>d Trash\n"
+    assert all(c.ok for c in checks)
+    assert not [a for a in module.plan(ctx, module.default_answers(ctx)).actions if a.id.startswith(("file:", "nautilus"))]

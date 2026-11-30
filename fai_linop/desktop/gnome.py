@@ -33,10 +33,11 @@ from typing import Any
 from fai_linop.core.errors import UnsupportedSystem
 from fai_linop.core.module import Action, Check, Context, ModuleResult, Plan, Problem, Question
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
-from fai_linop.desktop import wallpaper
+from fai_linop.desktop import nautilus, wallpaper
 from fai_linop.desktop.base import DesktopModule, running_desktop, session_of
 from fai_linop.dotfiles import deploy as dot_deploy
-from fai_linop.fonts.manager import StepOutcome, apply_actions, distribution, package_manager
+from fai_linop.fonts.manager import (StepOutcome, apply_actions, distribution, package_manager, rollback_files,
+                                     verify_files)
 from fai_linop.require.resolver import home_of
 
 GNO_DOTFILE = "configs/gno.conf"
@@ -163,7 +164,7 @@ class GnomeModule(DesktopModule):
     id = "desktop.gnome"
     title = "GNOME settings"
     ask = "Apply your GNOME settings"
-    summary = "dark theme, shortcuts such as Alt+W / Alt+drag, app folders — from configs/gno.conf"
+    summary = "dark theme, shortcuts such as Alt+W / Alt+drag, app folders — from configs/gno.conf; Ctrl+D in Files = trash"
     default_on = True  # GNOME is the primary desktop (D12); asked only on a GNOME session
     features = (
         "CFG-014", "CFG-015", "CFG-016", "CFG-017", "CFG-018", "CFG-019", "CFG-020", "CFG-021", "CFG-022", "CFG-023",
@@ -229,6 +230,11 @@ class GnomeModule(DesktopModule):
             if pkg.aur_review:
                 plan.notes.append(f"AUR: review the PKGBUILD of {', '.join(pkg.aur_review)} before it is built")
 
+        trash = nautilus.trash_shortcut_actions(home_of())
+        if trash:
+            plan.actions += trash
+            plan.notes.append("Files: Ctrl+D works after Files restarts (close its windows, or nautilus -q)")
+
         rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), self.inputs(ctx)).decode("utf-8",
                                                                                               "surrogateescape")
         wanted = parse_keyfile(rendered)
@@ -292,7 +298,8 @@ class GnomeModule(DesktopModule):
     # --------------------------------------------------------------- apply
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
         result = apply_actions(ctx, self.id, plan.actions, {
-            "dconf": self._dconf, "extension": self._extension, "wallpaper": wallpaper.handler})
+            "dconf": self._dconf, "extension": self._extension, "wallpaper": wallpaper.handler,
+            "chmod": nautilus.make_executable})
         if any(a.kind == "package" for a in plan.actions if a.id in result.done):
             result.messages.append("package installs are not rolled back automatically (D6)")
         return result
@@ -340,7 +347,7 @@ class GnomeModule(DesktopModule):
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:
         if ctx.dry_run:
             return []
-        checks: list[Check] = []
+        checks: list[Check] = verify_files(plan)
         for action in plan.actions:
             if isinstance(action, DconfAction):
                 dump = ctx.runner.run(DUMP, mutating=False)
@@ -372,6 +379,10 @@ class GnomeModule(DesktopModule):
                                   gvariant_list(list(ext.get("previous") or []))])
             (result.done if res.ok else result.failed).append("restore:enabled-extensions")
         wallpaper.rollback(ctx, mine, result)
+        files = rollback_files(ctx, self.id, entries)  # the Files Ctrl+D script + scripts-accels
+        result.done += files.done
+        result.failed += files.failed
+        result.messages += files.messages
         result.messages.append("package installs are not rolled back (D6)")
         if result.failed:
             result.status = FAILED if not result.done else "partial"
