@@ -132,7 +132,7 @@ def test_rendered_gno_conf_differs_from_the_repo_only_by_d18(make_ctx, tmp_path)
     text = rendered.decode()
     for kept in ("color-scheme='prefer-dark'", "gtk-theme='adw-gtk3-dark'", "font-name='Adwaita Sans 11'",
                  "monospace-font-name='Adwaita Mono 11'", "binding='<Alt>Return'",
-                 "favorite-apps=['org.gnome.Nautilus.desktop', 'terminator.desktop', 'google-chrome.desktop']"):
+                 "favorite-apps=['org.gnome.Nautilus.desktop', 'terminator.desktop', 'google-chrome.desktop', 'org.telegram.desktop.desktop', 'com.anthropic.Claude.desktop']"):
         assert kept in text  # dark theme, fonts (CFG-016), keybindings, favourites survive unchanged
     assert "picture-uri=''" in text and "picture-options='none'" in text and "USER_PLACEHOLDER" not in text
 

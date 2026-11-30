@@ -135,6 +135,18 @@ flatpak = true
 note = "the Flatpak's desktop id is com.google.Chrome.desktop, so the favourite google-chrome.desktop stays empty there (gno.conf is not edited, D8)"
 
 [[requirement]]
+id = "gno.app.telegram-desktop"
+dotfile = "configs/gno.conf"
+ref = "gno.conf:99 favorite-apps org.telegram.desktop.desktop"
+desktop = "gnome"
+kind = "app"
+name = "telegram-desktop"
+package = "telegram-desktop"
+command = "telegram-desktop"
+flatpak = true
+note = "native package and Flatpak both install org.telegram.desktop.desktop (owner added it to the dock 2026-11-30)"
+
+[[requirement]]
 id = "gno.app.power-profiles-daemon"
 dotfile = "configs/gno.conf"
 ref = "gno.conf:100 last-selected-power-profile='performance'"

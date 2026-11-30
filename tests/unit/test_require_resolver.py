@@ -41,6 +41,7 @@ EXPECTED = {
     "gno.app.nautilus": ALL_NATIVE,
     "gno.app.terminator": ALL_NATIVE,
     "gno.app.google-chrome": (N, F, F, F),  # AUR on Arch, Flathub elsewhere (D22)
+    "gno.app.telegram-desktop": (N, F, F, F),  # Arch repo, Flathub elsewhere (v3.1.0 choice)
     "gno.app.power-profiles-daemon": ALL_NATIVE,
     "gno.path.wallpaper": ALL_FALLBACK,  # solid black (D18)
     "terminator.font.adwaita-mono": ALL_FALLBACK,
