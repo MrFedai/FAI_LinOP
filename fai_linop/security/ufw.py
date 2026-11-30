@@ -16,6 +16,15 @@ from fai_linop.security.firewall import Firewall, FirewallState
 
 _DEFAULT = re.compile(r"^Default:\s*(\w+)\s*\(incoming\),\s*(\w+)\s*\(outgoing\)", re.MULTILINE)
 _SSH_RULE = re.compile(r"^(?:22(?:/tcp)?|OpenSSH|ssh)\s+(?:ALLOW|LIMIT)\b", re.MULTILINE | re.IGNORECASE)
+UFW_CONF = "/etc/ufw/ufw.conf"
+UFW_DEFAULT = "/etc/default/ufw"
+_POLICY_WORDS = {"DROP": "deny", "REJECT": "reject", "ACCEPT": "allow"}
+
+
+def _policy(text: str, key: str) -> str:
+    """``DEFAULT_INPUT_POLICY="DROP"`` → ``deny`` (the words ``ufw status verbose`` uses); "" when absent."""
+    m = re.search(rf"^{key}\s*=\s*[\"']?(\w+)", text, re.MULTILINE)
+    return _POLICY_WORDS.get(m.group(1).upper(), "") if m else ""
 
 
 def parse_status(text: str) -> FirewallState:
@@ -38,21 +47,42 @@ class Ufw(Firewall):
         if self.runner.which("ufw") is None:
             return FirewallState()
         res = self.runner.run(["env", "LC_ALL=C", "ufw", "status", "verbose"], sudo=True, mutating=False)
-        state = parse_status(res.stdout) if res.ok else FirewallState(installed=True)
+        state = parse_status(res.stdout) if res.ok else self._state_from_files()
         state.enabled = is_enabled(self.runner, self.unit)
         return state
+
+    def _state_from_files(self) -> FirewallState:
+        """Without sudo output (dry run, no sudo): the world-readable /etc/ufw/ufw.conf and /etc/default/ufw."""
+        state = FirewallState(installed=True)
+        conf = self._read(UFW_CONF)
+        if conf is not None:
+            state.active = re.search(r"^ENABLED\s*=\s*yes", conf, re.MULTILINE | re.IGNORECASE) is not None
+        defaults = self._read(UFW_DEFAULT)
+        if defaults is not None:
+            state.incoming = _policy(defaults, "DEFAULT_INPUT_POLICY")
+            state.outgoing = _policy(defaults, "DEFAULT_OUTPUT_POLICY")
+        state.unreadable = not (state.incoming and state.outgoing)  # "state not readable (sudo needed)"
+        return state
+
+    def _read(self, absolute: str) -> str | None:
+        path = self.root / absolute.lstrip("/")
+        try:
+            return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+        except OSError:
+            return None
 
     def steps(self, state: FirewallState, *, allow_ssh: bool) -> list[Step]:
         steps: list[Step] = []
         if allow_ssh and not state.ssh_allowed:
             steps.append(Step("ufw.allow-ssh", "Allow SSH (22/tcp) before enabling ufw — sshd is active (no lock-out)",
                               argv=("ufw", "allow", "ssh"), sudo=True, undo=(("ufw", "delete", "allow", "ssh"),)))
-        if state.incoming != "deny":
+        # state not readable (sudo needed): no "was" value to undo to, so no default-policy step is planned
+        if state.incoming != "deny" and not state.unreadable:
             undo = (("ufw", "default", state.incoming, "incoming"),) if state.incoming else ()
             steps.append(Step("ufw.default-incoming", "ufw: deny incoming connections by default",
                               argv=("ufw", "default", "deny", "incoming"), sudo=True, undo=undo,
                               details=[f"was: {state.incoming or 'unknown (not installed yet)'}"]))
-        if state.outgoing != "allow":
+        if state.outgoing != "allow" and not state.unreadable:
             undo = (("ufw", "default", state.outgoing, "outgoing"),) if state.outgoing else ()
             steps.append(Step("ufw.default-outgoing", "ufw: allow outgoing connections by default",
                               argv=("ufw", "default", "allow", "outgoing"), sudo=True, undo=undo,

@@ -10,11 +10,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, ClassVar
 
 from fai_linop.core.module import Check, Context, Plan, Problem
 from fai_linop.core.runner import CommandRunner
-from fai_linop.security.base import SecurityModule, Step, family, first_active, install_plan, resolvable
+from fai_linop.security.base import SecurityModule, Step, family, first_active, install_plan, resolvable, sys_path
 
 SSH_UNITS = ("sshd", "ssh", "ssh.socket", "sshd.socket")  # Arch / Fedora: sshd.service; Debian / Ubuntu: ssh.service,
 # Ubuntu 24.04+: socket-activated ssh.socket (idle ssh.service) — owner 2026-11-30, no lock-out over SSH
@@ -29,6 +30,7 @@ class FirewallState:
     incoming: str = ""  # default policy ("" = unknown)
     outgoing: str = ""
     zone: str = ""  # firewalld default zone
+    unreadable: bool = False  # installed, but neither the sudo status nor the config files gave the policy
 
 
 class Firewall(ABC):
@@ -37,8 +39,9 @@ class Firewall(ABC):
     unit: ClassVar[str]
     families: ClassVar[tuple[str, ...]]
 
-    def __init__(self, runner: CommandRunner) -> None:
+    def __init__(self, runner: CommandRunner, root: Path | None = None) -> None:
         self.runner = runner
+        self.root = root or Path("/")  # system root (tests point it into tmp_path)
 
     @abstractmethod
     def state(self) -> FirewallState: ...
@@ -58,8 +61,8 @@ def providers() -> tuple[type[Firewall], ...]:
     return (Ufw, Firewalld)
 
 
-def select_firewall(fam: str | None, runner: CommandRunner) -> Firewall | None:
-    return next((cls(runner) for cls in providers() if fam in cls.families), None)
+def select_firewall(fam: str | None, runner: CommandRunner, root: Path | None = None) -> Firewall | None:
+    return next((cls(runner, root) for cls in providers() if fam in cls.families), None)
 
 
 class FirewallModule(SecurityModule):
@@ -74,7 +77,7 @@ class FirewallModule(SecurityModule):
         return []
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
-        fw = select_firewall(family(ctx), ctx.runner)
+        fw = select_firewall(family(ctx), ctx.runner, sys_path(ctx, "/"))
         assert fw is not None  # validate() blocked it otherwise
         plan = Plan(self.id)
         state = fw.state()
@@ -98,7 +101,7 @@ class FirewallModule(SecurityModule):
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:
         if ctx.dry_run or not plan.actions:
             return []
-        fw = select_firewall(family(ctx), ctx.runner)
+        fw = select_firewall(family(ctx), ctx.runner, sys_path(ctx, "/"))
         if fw is None:
             return []
         state = fw.state()
