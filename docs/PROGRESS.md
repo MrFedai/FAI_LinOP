@@ -1751,3 +1751,9 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 ### Questions for the owner
 
 - SYS-047: take new README screenshots after the native run, or drop the row? (Default: Deferred.)
+
+### v4.0.1 1.5 — apt kurulumu başka paketi silemez
+
+- `AptProvider.install_argv` artık `apt-get install -y --no-remove …`; çakışmada apt hata verir (ör. tlp → power-profiles-daemon sessizce kalkmaz). `upgrade_argv` aynı. debloat yeniden kurma komutu aynı argv builder kullandığı için bayrağı otomatik alır.
+- Testler: apt `--no-remove` (UNIT TESTED); dnf `--allowerasing` yok, pacman silme bayrağı yok.
+- Sonra bak: modül hata metni "would remove …; not done" biçiminde ayrıca uyarlanmadı.

@@ -189,7 +189,21 @@ def test_apt_commands_noninteractive_with_sudo():
               stdout=fx("dpkg_query.txt"), returncode=1)
     AptProvider(runner).install(["zsh", "btop"])
     assert mutating(runner) == [("sudo", "--", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y",
-                                 "btop")]
+                                 "--no-remove", "btop")]
+
+
+def test_apt_install_never_removes_other_packages():
+    runner = FakeRunner()
+    for cls in (AptProvider, UbuntuAptProvider):
+        assert "--no-remove" in cls(runner).install_argv(["tlp"])
+    assert "--no-remove" not in AptProvider(runner).upgrade_argv()
+
+
+def test_dnf_and_pacman_install_cannot_erase():
+    runner = FakeRunner()
+    for argv in (DnfProvider(runner).install_argv(["tlp"]), PacmanProvider(runner).install_argv(["tlp"])):
+        assert "--allowerasing" not in argv
+        assert not any(a.startswith("-R") or a == "--remove" for a in argv)
 
 
 def test_apt_queries():

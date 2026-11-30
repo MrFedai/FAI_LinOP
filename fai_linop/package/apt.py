@@ -114,7 +114,7 @@ class AptProvider(PackageProvider):
         return ("apt-get", "update")
 
     def install_argv(self, names: Sequence[str]) -> tuple[str, ...]:
-        return (*NONINTERACTIVE, "apt-get", "install", "-y", *names)
+        return (*NONINTERACTIVE, "apt-get", "install", "-y", "--no-remove", *names)  # conflict = apt error, never a silent removal
 
     def remove_argv(self, names: Sequence[str]) -> tuple[str, ...]:
         return (*NONINTERACTIVE, "apt-get", "remove", "-y", *names)  # never --autoremove: only the shown names
