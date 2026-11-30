@@ -13,12 +13,13 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan, Problem, Question
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package.base import unified_diff
-from fai_linop.security.base import SecurityModule, Step, family, install_plan, resolvable, sys_path, wanted
+from fai_linop.security.base import Outcome, SecurityModule, Step, family, install_plan, resolvable, sys_path, wanted
 
 SYSCTL_FILE = "/etc/sysctl.d/99-linop-security.conf"
 # v2.5 setup.sh:1670-1691 (SEC-009), same keys and values
@@ -72,14 +73,16 @@ def snap_apps(ctx: Context) -> list[str]:
     return [n for n in names if n not in SNAP_BASES and not n.startswith(("gnome-", "gtk-", "kf5-", "mesa-"))]
 
 
+def is_firejail_link(path: Path) -> bool:
+    """A symbolic link whose target is firejail (what firecfg creates); a regular file or other link is not."""
+    return path.is_symlink() and os.path.basename(os.readlink(path)) == "firejail"
+
+
 def firecfg_applied(ctx: Context) -> bool:
     folder = sys_path(ctx, FIRECFG_DIR)
     if not folder.is_dir():
         return False
-    for entry in folder.iterdir():
-        if entry.is_symlink() and os.path.basename(os.readlink(entry)) == "firejail":
-            return True
-    return False
+    return any(is_firejail_link(entry) for entry in folder.iterdir())
 
 
 class HardeningModule(SecurityModule):
@@ -162,11 +165,32 @@ class HardeningModule(SecurityModule):
         snaps = snap_apps(ctx)
         if snaps:  # a snap is confined by snapd + AppArmor: started through firejail it fails (owner 2026-11-30)
             links = tuple(f"{FIRECFG_DIR}/{name}" for name in snaps)
+            for link in links:  # a file that is not a firejail link (the user's own script) is never touched
+                path = sys_path(ctx, link)
+                if (path.exists() or path.is_symlink()) and not is_firejail_link(path):
+                    plan.notes.append(f"firejail: {link} kept: not a firejail link")
             plan.actions.append(Step(
                 "firejail.skip-snaps", f"Keep snap apps out of firejail ({', '.join(snaps)})",
-                argv=("rm", "-f", "--", *links), sudo=True,
+                run=self._skip_snaps, sudo=True,
                 details=["firecfg links them too, but snapd confines them already and they fail inside firejail",
-                         *links]))
+                         "only symbolic links to firejail are removed, checked after firecfg ran", *links]))
+
+    def _skip_snaps(self, ctx: Context, step: Step) -> Outcome:
+        """Apply time (firecfg has run): remove only the snap links that point at firejail; report the rest."""
+        if ctx.dry_run:
+            return Outcome(True, "dry run: only symbolic links to firejail are removed after firecfg ran")
+        links = [d for d in step.details if d.startswith(FIRECFG_DIR + "/")]
+        remove = [d for d in links if is_firejail_link(sys_path(ctx, d))]
+        kept = [d for d in links if d not in remove and sys_path(ctx, d).exists()]
+        for d in kept:
+            ctx.log.info(f"firejail: {d} kept: not a firejail link")
+        message = "; ".join(f"{d} kept: not a firejail link" for d in kept)
+        if not remove:
+            return Outcome(True, message or "no firejail link to remove")
+        res = ctx.runner.run(["rm", "-f", "--", *remove], sudo=True)
+        if not res.ok:
+            return Outcome(False, f"removing the snap links failed (exit code {res.returncode})")
+        return Outcome(True, message)
 
     # ------------------------------------------------------------- verify
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:

@@ -1828,3 +1828,27 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 ### Questions for the owner
 
 - None.
+
+## v4.0.1 — 1.6 + 1.7 (ufw status without sudo; firecfg removes only firejail links)
+
+### What was done
+
+- 1.6 `security/ufw.py`, `firewall.py`: when `sudo ufw status verbose` cannot be read (dry run, no sudo), the state is read
+  from `/etc/ufw/ufw.conf` (`ENABLED=`) and `/etc/default/ufw` (`DEFAULT_INPUT_POLICY` / `DEFAULT_OUTPUT_POLICY`:
+  DROP/REJECT/ACCEPT → deny/reject/allow). Policy still unknown (`FirewallState.unreadable`): no default-policy step is
+  planned (nothing to undo to); an installed ufw is never "not installed yet". `firewalld.py` has no such pattern: untouched.
+- 1.7 `security/hardening.py`: `firejail.skip-snaps` checks every path at apply time (after firecfg): a symlink to
+  `firejail` is removed through the runner (`rm -f --`, links only); anything else → "kept: not a firejail link".
+  The plan notes pre-existing non-firejail files the same way.
+
+### Evidence
+
+- `lint` ok; `unit` tests/unit/test_security_hardening.py + test_security_tools.py (job ids in the task submit). UNIT TESTED only.
+
+### What is NOT tested
+
+- Real ufw / firecfg on a machine (NOT TESTED). Full suite not run (orchestrator's `ci`).
+
+### Deviations from the rules
+
+- None.

@@ -87,6 +87,24 @@ def test_ufw_already_configured_is_idempotent(make_ctx, tmp_path):
     assert state.active and state.ssh_allowed and (state.incoming, state.outgoing) == ("deny", "allow")
 
 
+def test_ufw_unreadable_sudo_status_falls_back_to_the_world_readable_files(make_ctx, tmp_path):
+    ctx, runner = sec_ctx(make_ctx, tmp_path, programs=UFW)
+    runner.on(["systemctl", "is-enabled", "ufw"], stdout="enabled\n")
+    runner.on(list(UFW_STATUS), returncode=1, stderr="sudo: a password is required")
+    put(root_of(ctx), "/etc/ufw/ufw.conf", "# ufw\nENABLED=yes\nLOGLEVEL=low\n")
+    put(root_of(ctx), "/etc/default/ufw", 'DEFAULT_INPUT_POLICY="DROP"\nDEFAULT_OUTPUT_POLICY="ACCEPT"\n')
+    assert plan_of(FirewallModule(), ctx).empty
+
+
+def test_ufw_installed_but_unreadable_plans_no_default_policy_step(make_ctx, tmp_path):
+    ctx, runner = sec_ctx(make_ctx, tmp_path, programs=UFW)
+    runner.on(list(UFW_STATUS), returncode=1, stderr="sudo: a password is required")
+    state = Ufw(runner, root_of(ctx)).state()
+    assert state.installed and (state.incoming, state.outgoing) == ("", "")
+    plan = plan_of(FirewallModule(), ctx)
+    assert "ufw.default-incoming" not in ids(plan) and "ufw.default-outgoing" not in ids(plan)
+
+
 def test_ufw_rollback_disables_and_deletes_in_reverse_order(make_ctx, tmp_path):
     ctx, runner = sec_ctx(make_ctx, tmp_path, programs=UFW)
     runner.on(["systemctl", "is-active", "sshd"], stdout="active\n")
@@ -214,7 +232,24 @@ def test_firejail_keeps_snap_apps_out(make_ctx, tmp_path):
                                        "firefox 154 8763 x mozilla -\ngnome-46-2404 1 1 x canonical -\n")
     plan = plan_of(HardeningModule(), ctx, {"update": False, "sysctl": False, "firejail": True})
     assert ids(plan) == ["firejail.firecfg", "firejail.skip-snaps"]
-    assert plan.actions[1].argv == ("rm", "-f", "--", "/usr/local/bin/firefox")
+    assert plan.actions[1].details[-1] == "/usr/local/bin/firefox"
+
+
+def test_firejail_skip_snaps_removes_only_firejail_links(make_ctx, tmp_path):
+    ctx, runner = sec_ctx(make_ctx, tmp_path, family="debian",
+                          programs={"firecfg": "/usr/bin/firecfg", "snap": "/usr/bin/snap"})
+    runner.on(["snap", "list"], stdout="Name Version Rev Tracking Publisher Notes\nfirefox 1 1 x m -\nmine 1 1 x m -\n")
+    bindir = root_of(ctx) / "usr/local/bin"
+    put(root_of(ctx), "/usr/local/bin/mine", "#!/bin/sh\necho mine\n")  # the user's own script, there before firecfg
+    module = HardeningModule()
+    answers = {"update": False, "sysctl": False, "firejail": True}
+    plan = plan_of(module, ctx, answers)
+    assert "/usr/local/bin/mine kept: not a firejail link" in notes(plan)
+    (bindir / "firefox").symlink_to("/usr/bin/firejail")  # what firecfg creates
+    result = module.apply(ctx, plan)
+    assert result.status == "completed"
+    assert ("rm", "-f", "--", "/usr/local/bin/firefox") in mutated(runner)
+    assert not any("mine" in " ".join(c) for c in mutated(runner))
 
 
 # ===================================================================== SSH
