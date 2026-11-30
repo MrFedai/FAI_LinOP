@@ -9,12 +9,18 @@ login shell and the GNOME settings back. Restricted by D19 and rule 2:
   ``~/.config/<pkg>`` guessing;
 * the protected set (``debloat/protected.py`` ``protected_set`` + ``RESET_KEEP``, each kept name with its reason
   from ``ProtectedSet.why``) is enforced for packages AND configs: a protected package is never removed, its config
-  never deleted, a removal whose dependency impact would take a protected package is dropped, and protected
-  orphans stay;
+  never deleted, and protected orphans stay;
+* only packages FAI_LinOP installed are removed: the native targets are the names its journals (every run) record
+  as installed, intersected with what is installed now; a target installed by the distribution, a dependency or
+  the user is listed as kept ("not installed by FAI_LinOP"), never removed. The removal itself is planned by
+  ``debloat.base.plan_removal``: an unknown dependency impact, or one that would take a protected package, drops
+  the whole native removal with the reason in the notes;
 * a verified backup comes first: every file under the paths to delete (sha256, mode, owner — core/backup.py),
   ``dconf dump /`` through the CommandRunner and the list of packages to remove; one failed copy and nothing is
   deleted;
-* the typed confirmation stays; without a terminal it must be given as ``--confirm CLEAN``, otherwise refused;
+* the typed confirmation stays; without a terminal it must be given as ``--confirm CLEAN``, otherwise refused.
+  Every package to remove (native, Flatpak, orphans) is shown by name before the word is asked; the reset never
+  runs inside the staged flow, so its CLEAN is the one confirmation of its removals (no ``Action.removes`` prompt);
 * NOT ported: ``dconf reset -f /`` (wiped every setting of every application) → only the keys FAI_LinOP set from
   ``configs/gno.conf`` are reset, each one named; config deletion that ignored the protected list.
 
@@ -39,11 +45,14 @@ from fai_linop.core.backup import BackupRecord
 from fai_linop.core.errors import BackupError, LinopError
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
+from fai_linop.core.journal import read_journal
+from fai_linop.debloat.base import plan_removal
 from fai_linop.debloat.protected import ProtectedSet, broad_command, protected_set
 from fai_linop.desktop.gnome import DUMP, GNO_DOTFILE, parse_keyfile
 from fai_linop.dotfiles.deploy import REPO_ROOT
 from fai_linop.fonts.manager import package_manager
 from fai_linop.package.mapping import Catalog
+from fai_linop.recovery.rollback import installed_names
 from fai_linop.require.resolver import home_of
 
 WORD = "CLEAN"
@@ -101,6 +110,7 @@ class ResetPlan(Plan):
     orphans: list[str] = field(default_factory=list)
     orphan_cmd: tuple[str, ...] = ()
     protected: list[str] = field(default_factory=list)  # targets kept because protected
+    not_ours: list[str] = field(default_factory=list)  # installed targets FAI_LinOP did not install: kept
     shell_paths: list[str] = field(default_factory=list)
     login_shell: str = ""  # current login shell when it is changed to bash ("" = unchanged)
     dconf_keys: list[str] = field(default_factory=list)  # "/org/gnome/…/key"
@@ -123,6 +133,16 @@ def reset_protected(ctx: Context) -> ProtectedSet:
 def why_protected(pset: ProtectedSet, *names: str) -> str | None:
     """The reason the first protected name of ``names`` is kept, or None when none is protected."""
     return next((reason for reason in (pset.why(n) for n in names if n) if reason), None)
+
+
+def linop_installed(ctx: Context) -> set[str]:
+    """Package names FAI_LinOP installed, from the journal of every run (``~/.local/state/linop/runs/*``)."""
+    root = ctx.paths.runs_dir
+    if not root.is_dir():
+        return set()
+    entries = [e for run in sorted(root.iterdir()) if (run / "journal.jsonl").is_file()
+               for e in read_journal(run / "journal.jsonl")]
+    return set(installed_names(entries, skip_module=MODULE_ID))
 
 
 def config_paths_for(pid: str, v25: str = "") -> tuple[str, ...]:
@@ -351,16 +371,20 @@ class ResetModule(Module):
                 native.append(res.name)
             elif res.method == "flatpak":
                 flat.append(res.name)
-        native = pm.native.present_of(native)
+        present = pm.native.present_of(native)
+        ours = linop_installed(ctx) if present else set()
+        plan.not_ours = [n for n in present if n not in ours]  # distribution / dependency / the user's: kept
+        native = [n for n in present if n in ours]
         if native:
-            impact = pm.native.dependency_impact(native)
-            taken = [n for n in impact.extra if pset.why(n)]
-            if taken:  # -Rs would take a protected package with it: keep the targets out of the removal
-                plan.notes.append(f"dependency removal would take protected package(s) {' '.join(taken)}: "
-                                  "removal skipped — remove those targets by hand if wanted")
+            removal = plan_removal(ctx, native, pset)
+            plan.protected += [f"{n} ({reason})" for n, reason in removal.refused.items()]
+            if removal.blocked:  # impact unknown or it would take a protected package: nothing native goes
+                plan.notes.append(f"packages: {removal.blocked}")
                 native = []
+            else:
+                native = list(removal.requested)
+                plan.native_cmd = removal.argv
         plan.native = native
-        plan.native_cmd = pm.native.remove_argv(native) if native else ()
         plan.flatpaks = pm.flatpak.present_of(flat) if flat else []
         plan.flatpak_cmd = pm.flatpak.remove_argv(plan.flatpaks) if plan.flatpaks else ()
 
@@ -393,6 +417,7 @@ class ResetModule(Module):
         if plan.protected:
             plan.notes.append("protected, never removed: " + ", ".join(plan.protected))
         plan.notes += [f"kept: {k}" for k in plan.kept_configs]
+        plan.notes += [f"kept: {n}: not installed by FAI_LinOP" for n in plan.not_ours]
         changes = plan.configs or plan.native or plan.flatpaks or plan.orphans or plan.shell_paths or \
             plan.login_shell or plan.dconf_keys
         if not changes:
@@ -413,6 +438,8 @@ class ResetModule(Module):
             elif names:
                 plan.actions.append(Action(step, f"Remove {len(names)} {label}: {cmd[0]}", kind="package",
                                            reversible=False, sudo=True, argv=cmd, details=list(names)))
+                # details print only with -v: the names go into the notes so they are shown before CLEAN (D19)
+                plan.notes.append(f"{label} to remove: {' '.join(names)}")
         if plan.shell_paths or plan.login_shell:
             details = list(plan.shell_paths)
             if plan.login_shell:

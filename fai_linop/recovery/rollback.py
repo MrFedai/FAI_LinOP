@@ -102,16 +102,41 @@ def newer_conflicts(run: RunInfo, runs: list[RunInfo]) -> list[str]:
     return out
 
 
+def install_entries(entries: list[dict[str, Any]]) -> list[tuple[dict[str, Any], list[str]]]:
+    """Every completed, real package install step (phase apply / retry) with the names it installed.
+
+    The names come from the completed entry, else from its STARTED entry (apps/install.py records the batch's names
+    only when it starts). Removal steps (debloat ``removed`` / ``reinstall``) are not installs."""
+    started: dict[tuple[Any, Any], list[str]] = {}
+    out: list[tuple[dict[str, Any], list[str]]] = []
+    for e in entries:
+        if e.get("kind") != "package" or e.get("dry_run") or e.get("phase") not in ("apply", "retry") \
+                or "removed" in e or "reinstall" in e:
+            continue
+        raw = e.get("packages") or e.get("package")
+        names = [str(n) for n in raw] if isinstance(raw, list) else [str(raw)] if raw else []
+        key = (e.get("module"), e.get("action"))
+        if e.get("status") == STARTED:
+            started[key] = names
+        elif e.get("status") == COMPLETED:
+            out.append((e, names or started.pop(key, [])))
+    return out
+
+
+def installed_names(entries: list[dict[str, Any]], *, skip_module: str = "") -> list[str]:
+    """Package names FAI_LinOP installed according to ``entries`` (``skip_module``: a module whose package steps
+    are not installs, e.g. the reset's own removals)."""
+    names = [n for e, found in install_entries(entries) if e.get("module") != skip_module for n in found]
+    return list(dict.fromkeys(names))
+
+
 def packages_installed(entries: list[dict[str, Any]]) -> list[str]:
     found: list[str] = []
-    for e in entries:
-        if e.get("kind") == "package" and e.get("status") == COMPLETED and not e.get("dry_run") \
-                and e.get("phase") in ("apply", "retry"):
-            names = e.get("packages") or e.get("package") or e.get("action")
-            for name in names if isinstance(names, list) else [names]:
-                label = f"{e.get('module')}: {name}"
-                if label not in found:
-                    found.append(label)
+    for e, names in install_entries(entries):
+        for name in names or [e.get("action")]:
+            label = f"{e.get('module')}: {name}"
+            if label not in found:
+                found.append(label)
     return found
 
 

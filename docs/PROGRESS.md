@@ -1752,6 +1752,15 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 
 - SYS-047: take new README screenshots after the native run, or drop the row? (Default: Deferred.)
 
+### v4.0.1 1.4 — linop reset: etki bilinmiyorsa silme yok; yalnız FAI_LinOP'un kurduğu paket
+
+- `recovery/reset.py` native silme planı artık `debloat.base.plan_removal`: etki okunamazsa (ok=False) ya da korumalı pakete dokunuyorsa native silme düşer, neden plan notunda.
+- Hedef = bütün koşuların journal'ında FAI_LinOP'un kurduğu adlar (`rollback.installed_names`: completed, dry_run değil, apply/retry; ad STARTED kaydından da okunur; silme kayıtları sayılmaz) ∩ kurulu. Kaydı olmayan kurulu hedef `plan.not_ours`, notta "kept: X: not installed by FAI_LinOP".
+- Silinecek liste (native + Flatpak + orphan) CLEAN sorusundan önce basılmıyordu (Action ayrıntısı yalnız `-v`); artık plan notunda "… to remove: adlar" (test). Reset akış dışında, `Action.removes` doldurulmadı → ikinci onay yok, CLEAN tek onay.
+- `packages_installed` aynı yardımcıyı kullanır: apps/install.py'nin adları artık eylem id'si yerine paket adı olarak listelenir; silme adımları "kurulan" sayılmaz.
+- Testler: devops `unit` test_reset, test_recovery, test_debloat, test_m10_rows, test_m11_rows, test_apps_module (125 geçti), `lint` (UNIT TESTED).
+- Sonra bak: silinecek config yolları da Action ayrıntısında (yalnız `-v`); D19 "her yol adıyla" için not / show_plan ayrıca bakılmalı.
+
 ### v4.0.1 1.5 — apt kurulumu başka paketi silemez
 
 - `AptProvider.install_argv` artık `apt-get install -y --no-remove …`; çakışmada apt hata verir (ör. tlp → power-profiles-daemon sessizce kalkmaz). `upgrade_argv` aynı. debloat yeniden kurma komutu aynı argv builder kullandığı için bayrağı otomatik alır.

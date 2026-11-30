@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from fai_linop.core.errors import ExitCode
-from fai_linop.core.journal import read_journal
+from fai_linop.core.journal import Journal, read_journal
 from fai_linop.recovery.commands import run_reset
 from fai_linop.recovery.reset import DCONF_DUMP_FILE, PACKAGES_FILE, WORD, ResetModule, ResetPlan
 from fai_linop.ui.menu import ConsoleUI
@@ -36,10 +36,21 @@ def home_with_configs(home: Path) -> None:
     os.symlink("btop.conf", home / ".config/btop/link.conf")
 
 
-def reset_ctx(make_ctx, tmp_path, *, dry_run=False, installed=INSTALLED, programs=None):
+def record_install(ctx, *names, run_id="20261101T100000-earlier") -> None:
+    """An earlier FAI_LinOP run that installed ``names`` (apps/install.py: the names on the STARTED entry)."""
+    with Journal(ctx.paths.journal_file(run_id), run_id=run_id) as journal:
+        journal.record("apps.install", "install.pacman", "started", kind="package", phase="apply",
+                       packages=list(names))
+        journal.record("apps.install", "install.pacman", "completed", kind="package", phase="apply", rc=0)
+
+
+def reset_ctx(make_ctx, tmp_path, *, dry_run=False, installed=INSTALLED, programs=None,
+              ours=("btop", "fastfetch")):
     ctx, runner = m9_ctx(make_ctx, tmp_path, installed=installed, programs={**DCONF, **(programs or {})},
                          dry_run=dry_run)
     runner.on(["dconf", "dump", "/"], stdout="[org/gnome/desktop/interface]\ncolor-scheme='prefer-dark'\n")
+    if ours:
+        record_install(ctx, *ours)
     home = tmp_path / "home"
     home_with_configs(home)
     return ctx, runner, home
@@ -88,7 +99,58 @@ def test_dependency_impact_on_a_protected_package_drops_the_removal(make_ctx, tm
     runner.on(["pacman", "-Rsp"], prefix=True, stdout="btop\nfastfetch\nsudo\n")
     plan = plan_for(ctx, home, remove_packages=True)
     assert plan.native == [] and plan.native_cmd == ()
-    assert any("protected package(s) sudo" in n for n in plan.notes)
+    assert not any(a.id == "reset.packages" for a in plan.actions)
+    assert any(n.startswith("packages: ") and "protected packages: sudo" in n for n in plan.notes)
+
+
+def test_unknown_dependency_impact_drops_the_removal(make_ctx, tmp_path):
+    ctx, runner, home = reset_ctx(make_ctx, tmp_path)
+    runner.on(["pacman", "-Rsp"], prefix=True, returncode=1, stderr="error: database is locked\n")
+    plan = plan_for(ctx, home, remove_packages=True)
+    assert plan.native == [] and plan.native_cmd == ()
+    assert not any(a.id == "reset.packages" for a in plan.actions)
+    assert any("dependency impact unknown" in n and "database is locked" in n for n in plan.notes)
+
+
+def test_installed_target_without_journal_record_is_kept(make_ctx, tmp_path):
+    # btop came from FAI_LinOP (journal), fastfetch from the distribution / the user: kept, listed
+    ctx, _, home = reset_ctx(make_ctx, tmp_path, ours=("btop",))
+    plan = plan_for(ctx, home, remove_packages=True)
+    assert plan.native == ["btop"] and plan.native_cmd == ("pacman", "-Rs", "--noconfirm", "btop")
+    assert plan.not_ours == ["fastfetch"]
+    assert "kept: fastfetch: not installed by FAI_LinOP" in plan.notes
+    assert next(a for a in plan.actions if a.id == "reset.packages").details == ["btop"]
+
+
+def test_no_journal_means_no_native_removal(make_ctx, tmp_path):
+    ctx, _, home = reset_ctx(make_ctx, tmp_path, ours=())
+    plan = plan_for(ctx, home, remove_packages=True)
+    assert plan.native == [] and sorted(plan.not_ours) == ["btop", "fastfetch"]
+    assert not any(a.id == "reset.packages" for a in plan.actions)
+
+
+def test_dry_run_and_removal_records_do_not_count_as_installed(make_ctx, tmp_path):
+    ctx, _, home = reset_ctx(make_ctx, tmp_path, ours=())
+    with Journal(ctx.paths.journal_file("20261102T100000-other"), run_id="other") as journal:
+        journal.record("apps.install", "install.pacman", "started", kind="package", phase="apply",
+                       packages=["btop"])
+        journal.record("apps.install", "install.pacman", "completed", kind="package", phase="apply", dry_run=True)
+        journal.record("recovery.reset", "reset.packages", "completed", kind="package", phase="apply",
+                       packages=["fastfetch"])
+    plan = plan_for(ctx, home, remove_packages=True)
+    assert plan.native == [] and sorted(plan.not_ours) == ["btop", "fastfetch"]
+
+
+def test_removal_list_is_shown_before_the_typed_word(make_ctx, tmp_path, console):
+    ctx, runner, home = reset_ctx(make_ctx, tmp_path)
+    runner.on(["pacman", "-Qdtq"], stdout="libfoo\n")
+    # start? yes -> remove packages? yes -> orphans? yes -> shell/gnome? no -> typed word (wrong)
+    ui = ConsoleUI(ctx.log, stream=io.StringIO("y\ny\ny\nn\nnope\n"))
+    code = run_reset(ctx, ui, confirm=None, interactive=True, module=ResetModule(home=home))
+    text = output(console)
+    assert code == ExitCode.ABORTED and mutating_argvs(runner) == []
+    before = text[:text.index(f"Type {WORD}")]
+    assert all(name in before for name in ("btop", "fastfetch", "libfoo"))
 
 
 def test_orphans_listed_and_protected_orphans_stay(make_ctx, tmp_path):

@@ -8,7 +8,7 @@ Per-feature details: [`MIGRATION_MATRIX.md`](MIGRATION_MATRIX.md); registry: `fa
 | v2.5 | 4.0 |
 |---|---|
 | `bash setup.sh` → menu 1 "Start installation" | `./setup.sh` → `linop` starts at the first module, like "Start installation" (D37); `linop menu` picks one section (`11` = full run; Enter after a section continues with the next) |
-| menu 2 "Smart Factory Reset" | `linop reset` (D19): explicit lists, protected list also for configs, verified backup first, typed `CLEAN`; try `linop --dry-run reset` |
+| menu 2 "Smart Factory Reset" | `linop reset` (D19): explicit lists, protected list also for configs, verified backup first, typed `CLEAN`; try `linop --dry-run reset`. Uninstall removes only packages FAI_LinOP's journal says it installed (a group app that came with the distribution, as a dependency or by hand is listed "kept: not installed by FAI_LinOP"); an unknown dependency impact, or one touching a protected package, removes no native package (reason in the plan) (v4.0.1) |
 | "resume" (never worked) | `linop resume` (journal-driven) |
 | answers lost after the run | saved to `~/.config/linop/profile.toml`, reused as defaults |
 | no dry run | `linop plan` / `linop --dry-run` |
