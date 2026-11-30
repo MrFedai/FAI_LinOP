@@ -289,3 +289,16 @@ def test_wallpaper_outside_the_repo_folder_is_only_reported(make_ctx, tmp_path, 
     ctx, _ = gnome_ctx(make_ctx, tmp_path, profile=f'[wallpaper]\nmode = "file"\nfile = "{file}"\n')
     action, notes = wallpaper.plan_wallpaper(ctx)
     assert action is None and "solid black" in notes[0]
+
+
+def test_clipboard_question_only_where_the_extension_can_be_installed(make_ctx, tmp_path):
+    """Owner 2026-11-30: no "Arch: AUR" question on Ubuntu, where no package exists; nothing is planned there."""
+    module = module_for(tmp_path)
+    arch, _ = gnome_ctx(make_ctx, tmp_path, family="arch")
+    assert [q.prompt for q in module.questions(arch)] == [
+        "Install the clipboard-indicator extension and turn it on? (from the AUR, PKGBUILD review)"]
+    ubuntu, _ = gnome_ctx(make_ctx, tmp_path, family="debian")  # Debian family (Ubuntu: same column state)
+    assert module.questions(ubuntu) == []
+    plan = module.plan(ubuntu, module.default_answers(ubuntu))
+    assert not any("clipboard-indicator" in " ".join(a.argv) or a.id.startswith("extension:") for a in plan.actions)
+    assert module.ask_prompt(ubuntu).startswith("Apply your GNOME settings (dark theme, shortcuts")

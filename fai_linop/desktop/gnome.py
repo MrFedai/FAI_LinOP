@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from getpass import getuser
 from typing import Any
 
+from fai_linop.core.errors import UnsupportedSystem
 from fai_linop.core.module import Action, Check, Context, ModuleResult, Plan, Problem, Question
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.desktop import wallpaper
@@ -153,6 +154,9 @@ class ExtensionAction(Action):
 class GnomeModule(DesktopModule):
     id = "desktop.gnome"
     title = "GNOME settings"
+    ask = "Apply your GNOME settings"
+    summary = "dark theme, shortcuts such as Alt+W / Alt+drag, app folders — from configs/gno.conf"
+    default_on = True  # GNOME is the primary desktop (D12); asked only on a GNOME session
     features = (
         "CFG-014", "CFG-015", "CFG-016", "CFG-017", "CFG-018", "CFG-019", "CFG-020", "CFG-021", "CFG-022", "CFG-023",
         "CFG-024", "CFG-025", "CFG-026", "CFG-027", "CFG-028", "CFG-029", "CFG-030", "CFG-031", "CFG-032",
@@ -165,9 +169,20 @@ class GnomeModule(DesktopModule):
     def detect(self, ctx: Context) -> dict[str, Any]:
         return {"desktop": running_desktop(ctx), "dconf": ctx.runner.which("dconf") is not None}
 
+    def clipboard_method(self, ctx: Context) -> str:
+        """How this distro installs the clipboard-indicator extension (repo / aur / … / unavailable)."""
+        try:
+            return package_manager(ctx).resolve([CLIPBOARD_PKG])[0].method
+        except UnsupportedSystem:  # unknown distribution: `linop check` lists questions without a package manager
+            return "unavailable"
+
     def questions(self, ctx: Context) -> list[Question]:
-        return [Question("clipboard_indicator", "Install the clipboard-indicator extension and turn it on? "
-                         "(Arch: from the AUR, PKGBUILD review)", default=True)]
+        method = self.clipboard_method(ctx)
+        if method in ("unavailable", "unknown"):  # nothing to install here: not asked (owner 2026-11-30)
+            return []
+        how = " (from the AUR, PKGBUILD review)" if method == "aur" else ""
+        return [Question("clipboard_indicator", f"Install the clipboard-indicator extension and turn it on?{how}",
+                         default=True)]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         problems = super().validate(ctx, answers)
@@ -189,7 +204,8 @@ class GnomeModule(DesktopModule):
         plan = Plan(self.id)
         rows = self.requirements(ctx)
         self.report(plan, rows)
-        clipboard = bool(answers.get("clipboard_indicator", True))
+        clipboard = bool(answers.get("clipboard_indicator",
+                                     self.clipboard_method(ctx) not in ("unavailable", "unknown")))
         ids = self.installable(rows, APPEARANCE_PKGS + ((CLIPBOARD_PKG,) if clipboard else ()))
         if ids:
             pkg = package_manager(ctx).plan_install(
