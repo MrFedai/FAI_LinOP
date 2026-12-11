@@ -86,7 +86,7 @@ class Profile:
         if dry_run or not self.dirty:
             return False
         private_dir(self.path.parent, narrow=False)  # a folder the user chose keeps its mode (Paths.secure)
-        tmp =self.path.with_name(f".{self.path.name}.tmp")
+        tmp = self.path.with_name(f".{self.path.name}.tmp")
         tmp.write_text(self.dumps(), encoding="utf-8")
         if self.path.exists():
             os.chmod(tmp, self.path.stat().st_mode & 0o777)
