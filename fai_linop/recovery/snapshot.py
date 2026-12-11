@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Context
-from fai_linop.core.runner import CommandRunner
+from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.package.mapping import Catalog, column_for
 
 SNAPPER, TIMESHIFT, BTRFS = "snapper", "timeshift", "btrfs"
@@ -117,9 +117,9 @@ def take_snapshot(ctx: Context, *, root: Path = Path("/")) -> SnapshotResult:
     if res.dry_run:
         return SnapshotResult(False, tool.name, message=f"dry run: a {tool.name} snapshot would be taken")
     if not res.ok:
-        detail = (res.stderr or res.stdout).strip().splitlines()
-        message = (f"{tool.name} snapshot failed ({detail[-1] if detail else f'exit code {res.returncode}'}); "
-                   "per-file backups only (D6)")
+        out = res.stdout.strip().splitlines()  # Timeshift reports its errors on stdout
+        reason = failure_reason(res) if res.stderr.strip() or res.timed_out or not out else out[-1]
+        message = f"{tool.name} snapshot failed ({reason}); per-file backups only (D6)"
         log.warning(message)
         return SnapshotResult(False, tool.name, message=message)
     message = f"{tool.name} snapshot taken{f': {ref}' if ref else ''} ({tool.reason})"

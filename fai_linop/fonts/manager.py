@@ -22,10 +22,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from fai_linop.core.errors import UnsupportedSystem
+from fai_linop.core.errors import LinopError, UnsupportedSystem
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem
 from fai_linop.core.profile import Profile
-from fai_linop.core.runner import CommandRunner
+from fai_linop.core.runner import CommandRunner, failure_reason, os_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.dotfiles.deploy import DeployPlan, sha256, write_changes
 from fai_linop.dotfiles.diff import SAME, UPDATE, FileChange, read_bytes
@@ -347,13 +347,15 @@ def apply_actions(ctx: Context, module_id: str, actions: Sequence[Action],
         ctx.journal.record(module_id, action.id, STARTED, kind=action.kind, phase="apply",
                            reversible=action.reversible, one_way=action.one_way or None)
         if isinstance(action, FileAction) and action.change is not None:
-            outcome = write_file(ctx, module_id, action.change)
+            outcome = _guarded(lambda: write_file(ctx, module_id, action.change))
         elif action.kind in handlers:
-            outcome = handlers[action.kind](ctx, module_id, action)
+            handler = handlers[action.kind]
+            outcome = _guarded(lambda: handler(ctx, module_id, action))
         elif action.argv:
-            res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating,
-                                 timeout=INSTALL_TIMEOUT if action.kind == "package" else None)
-            outcome = StepOutcome(res.ok, "" if res.ok else f"exit code {res.returncode}")
+            timeout = INSTALL_TIMEOUT if action.kind == "package" else None
+            res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating, timeout=timeout)
+            outcome = StepOutcome(res.ok, "" if res.ok else failure_reason(
+                res, timeout=timeout or ctx.runner.default_timeout))
         else:
             ctx.journal.record(module_id, action.id, SKIPPED, kind=action.kind, phase="apply",
                                message="nothing to execute")
@@ -365,12 +367,21 @@ def apply_actions(ctx: Context, module_id: str, actions: Sequence[Action],
             result.needs_reboot = result.needs_reboot or action.needs_reboot
             continue
         result.failed.append(action.id)
+        ctx.log.error(f"{action.id}: {outcome.message or 'failed'}")
         result.messages.append(f"{action.id}: {outcome.message or 'failed'}")
         result.messages += [f"{later.id}: not run because {action.id} failed" for later in actions[index + 1:]]
         break
     if result.failed:
         result.status = FAILED if not result.done else "partial"
     return result
+
+
+def _guarded(step: Callable[[], StepOutcome]) -> StepOutcome:
+    """A step that raises (read-only folder, failed backup) fails on its own: its journal entry closes (v4.1.1 303)."""
+    try:
+        return step()
+    except (LinopError, OSError) as exc:
+        return StepOutcome(False, os_reason(exc))
 
 
 def write_file(ctx: Context, module_id: str, change: FileChange) -> StepOutcome:

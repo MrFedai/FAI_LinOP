@@ -20,9 +20,13 @@ from fai_linop.core.errors import ExitCode, LinopError, UserAbort
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Question
 from fai_linop.core.preflight import Preflight
 from fai_linop.core.profile import MODULES
+from fai_linop.core.runner import os_reason
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED
 
 NO_SNAPSHOT = "no filesystem snapshot hook for this run; per-file backups only"
+# the summary line of the first applied module when no snapshot was taken (the log has the reason)
+SNAPSHOT_NONE = "no snapshot: per-file backups only"
+SNAPSHOT_FAILED = "snapshot failed: per-file backups only"
 
 
 class Interaction(Protocol):
@@ -87,6 +91,7 @@ class _Base:
         self.snapshot = snapshot
         self.resume = resume
         self._prepared = False
+        self._snapshot_note = ""  # shown once, in the summary row of the first applied module
 
     def _start(self, flow: str, modules: Sequence[Module]) -> None:
         extra = {"resumes": self.resume.run_id} if self.resume is not None else {}
@@ -123,21 +128,30 @@ class _Base:
         if self.snapshot is None:
             self.ctx.log.warning(NO_SNAPSHOT)
             journal.record("", "snapshot", SKIPPED, phase="snapshot", message=NO_SNAPSHOT)
+            self._snapshot_note = SNAPSHOT_NONE
         else:
             result = self.snapshot(self.ctx)
             extra = dict(getattr(result, "journal", None) or {})
             journal.record("", "snapshot", COMPLETED if result else SKIPPED, phase="snapshot", **extra)
+            if not result:  # D6: the summary says so, the user must not think a snapshot was taken (v4.1.1 303)
+                self._snapshot_note = SNAPSHOT_FAILED if getattr(result, "tool", "") else SNAPSHOT_NONE
 
     def _apply(self, module: Module, plan: Plan) -> ModuleResult:
         ctx = self.ctx
         ctx.journal.record(module.id, MODULE, STARTED, phase="apply")
         try:
             result = module.apply(ctx, plan)
-        except LinopError as exc:
-            ctx.log.error(f"{module.title}: {exc}")
-            result = ModuleResult(module.id, status=FAILED, messages=[str(exc)])
+        except (LinopError, OSError) as exc:  # OSError: read-only folder, full disk… (v4.1.1 303) — this module
+            ctx.log.error(f"{module.title}: {os_reason(exc)}")  # fails, its journal entry closes, the next runs
+            result = ModuleResult(module.id, status=FAILED, messages=[os_reason(exc)])
+        if self._snapshot_note:
+            result.messages.insert(0, self._snapshot_note)
+            self._snapshot_note = ""
         if result.status != FAILED and not ctx.dry_run:  # a dry run changed nothing: verify would query a system
-            checks = module.verify(ctx, plan)            # the plan never touched (v4.0.1 1.3)
+            try:                                         # the plan never touched (v4.0.1 1.3)
+                checks = module.verify(ctx, plan)
+            except (LinopError, OSError) as exc:
+                checks = [Check("verify", False, os_reason(exc))]
             self._report_checks(module, checks, result)
         ctx.journal.record(module.id, MODULE, result.status if result.status != "partial" else FAILED,
                            phase="verify", done=result.done, failed=result.failed, messages=result.messages)

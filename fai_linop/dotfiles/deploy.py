@@ -156,10 +156,13 @@ def write_atomic(path: Path, data: bytes) -> None:
     """Write ``data`` to ``path`` through a temporary file in the same folder; keeps the old permission bits."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.linop-tmp")
-    tmp.write_bytes(data)
-    if path.exists():
-        os.chmod(tmp, path.stat().st_mode & 0o7777)
-    os.replace(tmp, path)
+    try:
+        tmp.write_bytes(data)
+        if path.exists():
+            os.chmod(tmp, path.stat().st_mode & 0o7777)
+        os.replace(tmp, path)
+    finally:  # a failed write (read-only folder, full disk) leaves no temporary file behind
+        tmp.unlink(missing_ok=True)
 
 
 def write_changes(plan: DeployPlan, *, journal: Journal, backup: BackupStore, dry_run: bool) -> WriteResult:
@@ -195,7 +198,15 @@ def write_changes(plan: DeployPlan, *, journal: Journal, backup: BackupStore, dr
         journal.record(MODULE, action, STARTED, kind="file", phase="apply", path=str(change.target),
                        before=sha256(change.old), after=sha256(change.new), backup=copy,
                        created=change.status == CREATE, reversible=True)
-        write_atomic(change.target, change.new)
+        try:
+            write_atomic(change.target, change.new)
+        except OSError as exc:  # read-only folder, full disk: this file fails, the others still run
+            reason = exc.strerror or str(exc)
+            journal.record(MODULE, action, FAILED, kind="file", phase="apply", path=str(change.target),
+                           message=reason)
+            result.failed.append(change.name)
+            result.messages.append(f"{change.name}: not written — {reason}")
+            continue
         if read_bytes(change.target) != change.new:
             journal.record(MODULE, action, FAILED, kind="file", phase="verify", path=str(change.target),
                            message="read-back does not match")

@@ -24,6 +24,7 @@ from fai_linop.core.runner import CommandRunner
 
 MIN_FREE_GB = 10
 SLOW_KIB_S = 500
+SUDO_TIMEOUT = 120.0  # seconds the user has to type the sudo password
 NETWORK_HOSTS = (("archlinux.org", 443), ("deb.debian.org", 443), ("cloudflare.com", 443))
 SPEED_URL = "https://speed.cloudflare.com/__down?bytes=2000000"
 
@@ -80,8 +81,11 @@ def check_sudo(runner: CommandRunner) -> CheckResult:
     if runner.run(["sudo", "-n", "true"], mutating=False, timeout=15).ok:
         return CheckResult("sudo", True, "sudo available (cached credentials)")
     # interactive: sudo itself asks for the password on the terminal; FAI_LinOP never sees or stores it
-    if runner.run(["sudo", "-v"], mutating=False, timeout=120).ok:
+    res = runner.run(["sudo", "-v"], mutating=False, timeout=SUDO_TIMEOUT)
+    if res.ok:
         return CheckResult("sudo", True, "sudo available")
+    if res.timed_out:  # v4.1.1 204: say why, not a generic "failed"
+        return CheckResult("sudo", False, f"sudo: no password entered within {round(SUDO_TIMEOUT)} s")
     return CheckResult("sudo", False, "sudo authentication failed or not permitted for this user")
 
 

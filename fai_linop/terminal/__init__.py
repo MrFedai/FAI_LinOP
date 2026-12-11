@@ -23,6 +23,7 @@ from typing import Any, ClassVar
 from fai_linop.core.errors import PlanError
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
 from fai_linop.core.profile import SHELL_HINTS
+from fai_linop.core.runner import failure_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.dotfiles.diff import FileChange, read_bytes
 from fai_linop.fonts.manager import (  # noqa: F401 - FileAction / file_action are re-exported for the modules
@@ -139,9 +140,13 @@ def clone_handler(ctx: Context, module_id: str, action: Action) -> StepOutcome:
         if not res.ok:
             if not ctx.dry_run:
                 shutil.rmtree(tmp, ignore_errors=True)
-            return StepOutcome(False, f"{' '.join(argv[:4])}… failed (exit code {res.returncode})")
+            return StepOutcome(False, f"{' '.join(argv[:4])}… failed ({failure_reason(res, timeout=CLONE_TIMEOUT)})")
     if not ctx.dry_run and tmp.exists():
-        tmp.rename(dest)
+        try:
+            tmp.rename(dest)
+        except OSError as exc:  # dest appeared meanwhile, read-only folder…: no half-made dest (v4.1.1 303)
+            shutil.rmtree(tmp, ignore_errors=True)
+            return StepOutcome(False, f"{dest}: not created — {exc.strerror or exc}")
     ctx.journal.record(module_id, f"{action.id}:checkout", COMPLETED, kind="git", phase="apply", repo=src.url,
                        commit=src.ref, path=str(dest), one_way=action.one_way or None, dry_run=ctx.dry_run or None)
     return StepOutcome(True)

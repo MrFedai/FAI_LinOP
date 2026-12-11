@@ -24,7 +24,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from fai_linop.core.errors import LinopError
 from fai_linop.core.module import Action, ModuleResult
+from fai_linop.core.runner import failure_reason, os_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 
 if TYPE_CHECKING:
@@ -409,27 +411,35 @@ def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> Modu
                            reversible=action.reversible, one_way=action.one_way or None)
         ok = True
         rc: int | None = None
+        reason = ""
         if isinstance(action, PathAction) and action.kind in ("backup", "file"):
             target = Path(action.path)
-            if action.kind == "backup":
-                if target.is_file():
-                    ctx.backup.backup(target)
-            else:
-                write_root_file(ctx, target, action.content or "", action.mode)
+            try:  # a failed backup / root write closes its step and stops the sequence (v4.1.1 303)
+                if action.kind == "backup":
+                    if target.is_file():
+                        ctx.backup.backup(target)
+                else:
+                    write_root_file(ctx, target, action.content or "", action.mode)
+            except (LinopError, OSError) as exc:
+                ok, reason = False, os_reason(exc)
         elif action.argv:
-            res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating,
-                                 timeout=INSTALL_TIMEOUT if action.kind == "package" else None)
+            timeout = INSTALL_TIMEOUT if action.kind == "package" else None
+            res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating, timeout=timeout)
             ok, rc = res.ok, res.returncode
+            if not ok:
+                reason = failure_reason(res, timeout=timeout or ctx.runner.default_timeout)
         else:
             ctx.journal.record(module_id, action.id, SKIPPED, kind=action.kind, phase="apply",
                                detail="nothing to execute")
             continue
         ctx.journal.record(module_id, action.id, COMPLETED if ok else FAILED, kind=action.kind, phase="apply",
-                           rc=rc, dry_run=ctx.dry_run or None)
+                           rc=rc, dry_run=ctx.dry_run or None, message=reason or None)
         if ok:
             result.done.append(action.id)
             result.needs_reboot = result.needs_reboot or action.needs_reboot
             continue
+        ctx.log.error(f"{action.id}: {reason}")
+        result.messages.append(f"{action.id}: {reason}")
         result.failed.append(action.id)
         stopped_by = stopped_by or action.id
     if result.failed:

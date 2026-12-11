@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from fai_linop.core.runner import CommandRunner
+from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.detect import ROOT, under
 
 PROBE_TIMEOUT = 15.0
@@ -250,10 +250,22 @@ def bluetooth_count(root: Path) -> int:
 
 # ------------------------------------------------------------------ detection
 def _probe(runner: CommandRunner, argv: list[str]) -> str | None:
+    return _probe_why(runner, argv)[0]
+
+
+def _probe_why(runner: CommandRunner, argv: list[str]) -> tuple[str | None, str]:
+    """(stdout, "") on success; (None, "missing") when the program is not installed; (None, <cause>) when it ran
+    and failed — "install pciutils" only for a really missing tool (v4.1.1 204)."""
     if runner.which(argv[0]) is None:
-        return None
+        return None, "missing"
     res = runner.run(argv, mutating=False, timeout=PROBE_TIMEOUT)
-    return res.stdout if res.ok else None
+    return (res.stdout, "") if res.ok else (None, failure_reason(res, timeout=PROBE_TIMEOUT))
+
+
+def _probe_problem(tool: str, package: str, what: str, why: str) -> str:
+    if why == "missing":
+        return f"{tool} is not available: {what} not checked (install {package})"
+    return f"{tool} failed: {why}; {what} not checked"
 
 
 def kernel_log(runner: CommandRunner) -> str | None:
@@ -277,20 +289,20 @@ def detect_driver_state(runner: CommandRunner, *, root: Path = ROOT, pci_classes
     problems: list[str] = []
     signals: list[Signal] = []
 
-    text = _probe(runner, ["lspci", "-k", "-nn", "-D"])
+    text, why = _probe_why(runner, ["lspci", "-k", "-nn", "-D"])
     pci = parse_lspci(text) if text is not None else []
     if text is None:
-        problems.append("lspci is not available: PCI devices not checked (install pciutils)")
+        problems.append(_probe_problem("lspci", "pciutils", "PCI devices", why))
     for dev in pci:
         if pci_classes and not dev.driver and dev.cls.startswith(pci_classes):
             hint = f"; kernel module(s) {', '.join(dev.modules)} not bound" if dev.modules else ""
             signals.append(Signal("unbound", dev.label, f"no kernel driver in use{hint}", "pci", dev.vendor, dev.cls))
 
     listing = _probe(runner, ["lsusb"])
-    tree = _probe(runner, ["lsusb", "-t"])
+    tree, why = _probe_why(runner, ["lsusb", "-t"])
     usb = parse_lsusb(listing or "", tree) if tree is not None else []
     if tree is None:
-        problems.append("lsusb is not available: USB devices not checked (install usbutils)")
+        problems.append(_probe_problem("lsusb", "usbutils", "USB devices", why))
     seen_usb: set[tuple[int, int]] = set()
     for iface in usb:
         if iface.driver or (iface.bus, iface.dev) in seen_usb:

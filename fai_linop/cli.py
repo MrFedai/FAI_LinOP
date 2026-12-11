@@ -38,7 +38,7 @@ from fai_linop.core.module import Context, Module
 from fai_linop.core.preflight import Preflight, ensure_linux, refuse_root
 from fai_linop.core.profile import Profile
 from fai_linop.core.registry import Registry, default_registry
-from fai_linop.core.runner import CommandRunner, RealRunner
+from fai_linop.core.runner import CommandRunner, RealRunner, os_reason
 from fai_linop.core.state import Paths, RunLock, new_run_id
 from fai_linop.detect.system import SystemInfo, detect_system
 from fai_linop.dotfiles import capture as dot_capture
@@ -240,6 +240,9 @@ def main(
     except LinopError as exc:
         log.error(str(exc))
         return int(exc.exit_code)
+    except OSError as exc:  # read-only folder, full disk outside a module: one clear line, no traceback (v4.1.1 303)
+        log.error(os_reason(exc))
+        return int(ExitCode.FAILURE)
     except (KeyboardInterrupt, EOFError):
         log.warning("Aborted.")
         return int(ExitCode.ABORTED)

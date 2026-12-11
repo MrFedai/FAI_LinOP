@@ -9,10 +9,12 @@ fails with a clear message and the background stays black. Nothing is downloaded
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
 from fai_linop.core.module import Action, Context, ModuleResult
+from fai_linop.core.runner import failure_reason
 from fai_linop.core.state import COMPLETED
 from fai_linop.fonts.manager import StepOutcome
 from fai_linop.require.resolver import home_of
@@ -21,6 +23,7 @@ WALL_DIR = "Pictures/wallp"  # v2.5 location (setup.sh:1208-1210)
 GIT_ENV = {"GIT_TERMINAL_PROMPT": "0"}
 TIMEOUT = 600.0
 REPO_PREFIXES = ("https://", "ssh://", "git@")  # nothing else: no options, ext:: helpers, file:// or local paths
+_AUTH_ERROR = re.compile(r"Authentication failed|could not read Username|Permission denied \(publickey")
 
 
 PICTURE_KEYS = ("/org/gnome/desktop/background/picture-uri", "/org/gnome/desktop/background/picture-uri-dark")
@@ -81,9 +84,12 @@ def handler(ctx: Context, module_id: str, action: Action) -> StepOutcome:
     dest = home_of() / WALL_DIR
     created = not dest.exists()
     res = ctx.runner.run(action.argv, env=GIT_ENV, timeout=TIMEOUT)
-    if not res.ok:
-        return StepOutcome(False, f"wallpaper repository not reachable with your git credentials (exit code "
-                                  f"{res.returncode}): the background stays solid black")
+    if not res.ok:  # credentials only for a real git auth error; otherwise the real cause (v4.1.1 204)
+        if res.returncode == 128 and _AUTH_ERROR.search(res.stderr):
+            why = "not reachable with your git credentials"
+        else:
+            why = failure_reason(res, timeout=TIMEOUT)
+        return StepOutcome(False, f"wallpaper repository: {why}; the background stays solid black")
     ctx.journal.record(module_id, "wallpaper:clone", COMPLETED, kind="git", phase="apply", path=str(dest),
                        created=created and "clone" in action.argv, dry_run=ctx.dry_run or None)
     return StepOutcome(True)

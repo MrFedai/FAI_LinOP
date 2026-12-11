@@ -45,6 +45,29 @@ class Result:
         return self.returncode == 0
 
 
+def failure_reason(res: Result, *, timeout: float | None = None) -> str:
+    """Why a command failed, in a few words (v4.1.1 204): the user sees the cause, not only a code.
+
+    timed out -> "timed out after N s" (``timeout`` = the limit the caller passed; else the measured duration);
+    rc 127 -> "<prog> not found"; otherwise "exit code N: <last stderr line>" (just "exit code N" without stderr).
+    """
+    if res.timed_out:
+        limit = timeout if timeout is not None else res.duration
+        return f"timed out after {round(limit)} s" if limit else "timed out"
+    argv = res.argv[2:] if res.argv[:2] == ("sudo", "--") else res.argv
+    if res.returncode == NOT_FOUND_RC:
+        return f"{os.path.basename(argv[0]) if argv else 'command'} not found"
+    lines = [line.strip() for line in res.stderr.splitlines() if line.strip()]
+    return f"exit code {res.returncode}: {lines[-1][:200]}" if lines else f"exit code {res.returncode}"
+
+
+def os_reason(exc: BaseException) -> str:
+    """A step that raised, in a few words: "<path>: <strerror>" for an OSError, the message otherwise."""
+    if isinstance(exc, OSError) and exc.strerror:
+        return f"{exc.filename}: {exc.strerror}" if exc.filename else exc.strerror
+    return str(exc)
+
+
 @dataclass(frozen=True)
 class Call:
     """One recorded call (both runners keep a history; tests assert on it)."""
@@ -111,7 +134,7 @@ class CommandRunner(ABC):
             stderr=result.stderr[-2000:],
         )
         if check and not result.ok:
-            reason = "timed out" if result.timed_out else f"exit code {result.returncode}"
+            reason = failure_reason(result, timeout=timeout or self.default_timeout)
             raise CommandFailed(f"command failed ({reason}): {shown}", result.returncode)
         return result
 
