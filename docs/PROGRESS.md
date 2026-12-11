@@ -1967,3 +1967,48 @@ No row added or dropped; `features.toml` not touched (outside the task's files).
 ### Questions for the owner
 
 - None.
+
+## v4.1.0 — 1.1 What FAI_LinOP really changed on the owner's machine (read-only inventory, 2026-12-11)
+
+Version 4.1.0 (in progress) · item 1.1 · machine: Ubuntu 26.04, kernel 7.0.0-44, GNOME on Wayland, NVIDIA. Read-only: files, `ls`, `stat`,
+journals and logs under `~/.local/state/linop/`, `/proc/cmdline`. No command that writes, no sudo. Label: NATIVE READ (an inventory, not a test).
+Owner's display corruption: the inventory finds no FAI_LinOP display, driver, kernel or sysctl change on this machine (see below); the cause stays NOT VERIFIED.
+
+### Real (non dry-run) runs and what is still in place
+
+| Run | Date (local) | Code | Module / step | Changed file / command | Still in place today |
+|---|---|---|---|---|---|
+| `20261128T044155.357330Z-63e0` | 2026-11-28 08:02 | old v3.1 (`archive/kademeli-kurulum`) | system.upgrade · packages.native · packages.flathub · packages.flatpak | apt full upgrade; repo + Flathub apps (btop, fastfetch, neovim, …, VS Code, Chrome, …) | packages: not checked one by one (outside a read-only inventory) |
+| same | same | old v3.1 | gnome.settings · dotfiles.terminator · shell.ohmyzsh / zshrc / chsh · wallpaper.repo | dconf load of gno.conf; `~/.config/terminator/config`; `~/.zshrc` (backup kept); login shell | overwritten later by the v4 runs below |
+| same | same | old v3.1 | optimization.bluetooth-conf | `/etc/bluetooth/main.conf` "power on at boot" | no: today's file is identical to the run's backup (`diff` of the non-comment lines is empty) |
+| same | same | old v3.1 | optimization.zram | create `/etc/systemd/zram-generator.conf` | no: the file does not exist (`ls`: No such file or directory) |
+| same | same | old v3.1 | cleanup.orphans · cleanup.cache | removed orphan packages (libflashrom1, libftdi1-2, …); apt cache | one-way (packages removed) |
+| `20261129-174242-9fac`, `20261129-182356-b715` | 2026-11-29 17:42 / 18:23 | v4.0.0 | fonts.manager | `~/.config/fontconfig/conf.d/50-linop-fallback.conf` + `fc-cache` | yes (file dated Nov 29 18:24) |
+| `20261129-174242-9fac`, `20261129-184242-cc78` | 2026-11-29 | v4.0.0 | terminal.terminator | `~/.config/terminator/config` (verified byte-identical to `configs/terminator/config`) | yes |
+| `20261129-174449-a17c` | 2026-11-29 17:44 | v4.0.0 | terminal.zsh · terminal.gnome_terminal | `~/.zshrc`; `apt-get install -y gnome-terminal` | yes |
+| `20261129-184242-cc78` | 2026-11-29 18:42 | v4.0.0 | terminal.fish | `apt-get install -y fish`; `~/.config/fish/config.fish` | yes |
+| `20261130-132708-3f86` | 2026-11-30 13:27 | v4.0.0 | desktop.gnome | `dconf reset -f /org/gnome/desktop/app-folders/` + `dconf load /` of gno.conf (90 of 93 keys changed; `dconf dump /` backup in the run's `backup/dconf-dump.ini`) | yes |
+| `20261130-140840-6b1d` | 2026-11-30 14:08 | v4.0.1 dev | desktop.gnome | same load (1 of 93 keys changed); `~/.local/share/nautilus/scripts/Trash`, `~/.config/nautilus/scripts-accels` | yes (both files dated Nov 30 14:08) |
+
+Every other run and log is a dry run (`--dry-run` in its argv / `dry_run: true`) or read-only (`linop -m list`, 2026-12-08, v4.0.1).
+
+### The nine modules D38 takes out of the flow
+
+None of them changed this machine. Evidence: no journal entry of `gaming.*`, `display.monitors`, `desktop.hyprland` or `security.*` with a real apply;
+the security / scan logs (2026-11-30 13:25–13:28) are `--dry-run` runs whose only privileged command is the read-only `sudo -- env LC_ALL=C ufw status verbose`.
+Files these modules would leave are absent: `ls /etc/modprobe.d | grep linop` and `ls /etc/sysctl.d | grep linop` are empty, `find /etc/systemd -name '*linop*'`
+is empty, `~/.config/hypr/linop-colors.conf` does not exist. Kernel command line: `BOOT_IMAGE=/boot/vmlinuz-7.0.0-44-generic root=UUID=… ro quiet splash crashkernel=…`
+(no `nvidia-drm.modeset`, nothing from FAI_LinOP). No undo command is needed for them.
+
+`~/.config/monitors.xml` (modified 2026-12-07 12:36, 2694 bytes) was not written by FAI_LinOP: no run touched `display.monitors` and no FAI_LinOP run is
+dated 2026-12-07; GNOME Settings / Mutter writes this file itself.
+
+### Not tested / risks
+
+- Package state after the 2026-11-28 v3.1 run (upgrade, installs, orphan removal) was not compared one by one. Undoing it is not offered (package changes are one-way, D6).
+- Observation outside FAI_LinOP: `/etc/bluetooth/main.conf` is owned by the user (`mrxc4`), not root, with mtime 2026-06-22; the v3.1 backup carries the same
+  owner and mtime, so it predates FAI_LinOP. Left as is.
+
+### Questions for the owner
+
+- None.
