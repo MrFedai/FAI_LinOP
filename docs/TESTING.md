@@ -13,6 +13,8 @@ highest level that **actually ran** (CLAUDE.md rule 3) — never more.
 
 Containers never validate GPU drivers, monitors / EDID, a desktop session (GNOME, Hyprland, KDE, XFCE), gaming or
 system services (firewall, sysctl, sshd, USBGuard): those cells stay **NOT TESTED (container)** with the reason.
+Gaming, the Hyprland and monitor modules and the security services are Deferred (D38 a, c, e): out of the flow, code
+and unit tests kept.
 
 ## 1. Unit tests (any Linux, changes nothing)
 
@@ -68,6 +70,8 @@ What runs in each container (`tests/integration/container_check.py`, test-only, 
 and files under the container user's `$HOME`, so a second run and a rollback can be checked exactly. Left out on
 purpose: `desktop.*`, `display.monitors`, `gaming.*`, `security.*`, `optimize.*`, `debloat.*`, Flatpak (needs the
 system helper). The owner profile still runs as a dry-run plan in every container.
+(`display.monitors`, `gaming.*` and the `security.*` firewall / hardening / SSH / scan modules are also Deferred, D38 e:
+out of the flow.)
 
 Safety: the helper refuses to run unless `LINOP_REAL_RUN=1` is set **and** it is inside a container (`/.dockerenv`,
 `/run/.containerenv`, `/run/systemd/container` or `$container`) **and** it is not root. Never run it on a real machine.
@@ -142,7 +146,7 @@ rows that passed.
 | 7 | Dotfiles byte-identical except D18 | `./setup.sh --profile profiles/mrfedai.toml dotfiles diff` and `cmp configs/terminator/config ~/.config/terminator/config` | diff shows only D18 substitutions (user name, wallpaper keys, Hyprland monitor block); `cmp` prints nothing |
 | 8 | Shell | open a new terminal: `echo $SHELL; grep -A4 '# >>> linop >>>' ~/.zshrc` | zsh, agnoster theme, plugins git / zsh-autosuggestions / zsh-syntax-highlighting; lines outside the block unchanged |
 | 9 | Fonts | `fc-match monospace` and `cat ~/.config/fontconfig/conf.d/50-linop-fallback.conf` | the font your dotfiles ask for, or the profile fallback order |
-| 10 | Gaming / NVIDIA (only if selected) | menu → Gaming; then `cat /sys/module/nvidia_drm/parameters/modeset` and `nvidia-smi` | modeset `Y` after reboot; driver loaded; Vulkan / 32-bit lines in the compatibility report |
+| 10 | Gaming / NVIDIA — **Deferred (D38 a, c)**: skip | menu → Gaming; read-only: `cat /sys/module/nvidia_drm/parameters/modeset` | the entry says it is deferred (D38); nothing runs, no driver is installed or changed (the modeset value is the same as before) |
 | 10a | Missing drivers (D38 b) | `./setup.sh --dry-run -m missing-drivers -v`; compare with `lspci -k`, `lsusb -t`, `journalctl -k -b \| grep -i firmware` | every device with a driver bound (the NVIDIA GPU too): "skipped — no missing driver", nothing asked; otherwise each finding named with its package from the Arch repositories, or "no package known, reported"; dry run installs nothing |
 | 11 | Idempotency | `./setup.sh --profile profiles/mrfedai.toml apply` | "Nothing to do" (no module changes anything) |
 | 12 | Runs + rollback | `./setup.sh runs` then `./setup.sh rollback <run id>` (preview first, confirm) | files and settings of that run back; package installs and ONE-WAY steps listed as not undone (D6, D16) |

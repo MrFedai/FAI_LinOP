@@ -1,4 +1,4 @@
-# Release notes — FAI_LinOP 4.0.0 (unreleased)
+# Release notes — FAI_LinOP 4.0.0
 
 FAI_LinOP 4.0 is a rebuild (D32): Python, object-oriented, modular, testable, Linux only. It keeps the intent of ArCoN v2.5
 and the owner's dotfiles and drops the bugs. Full list: [`../CHANGELOG.md`](../CHANGELOG.md); evidence: [`PROGRESS.md`](PROGRESS.md).
@@ -16,6 +16,7 @@ and the owner's dotfiles and drops the bugs. Full list: [`../CHANGELOG.md`](../C
 - **Monitors (D13):** best mode per monitor matched by EDID identity, your layout kept, verified after applying.
 - **Configuration dependencies (D35):** fonts / themes your dotfiles need are installed, replaced by a fontconfig fallback, or reported.
 - **Opt-in security, gaming, debloat, optimisation**; Smart Factory Reset with explicit lists and a verified backup (D19, D23).
+  (Since 4.1.0 gaming and the security firewall / hardening / SSH / scan modules are Deferred, D38.)
 - **Feature registry (D36):** 224 rows in `fai_linop/data/features.toml`; nothing from ArCoN F01–F33 or v3.1.0 silently dropped.
 
 ## Breaking changes (vs ArCoN v2.5 and FAI_LinOP v3.1.0)
@@ -52,6 +53,7 @@ profile runs as a dry-run plan. Every other module is UNIT TESTED only.
 - **NOT TESTED (needs the owner's machine, D20):** GPU / NVIDIA paths, monitor detection and modes, GNOME / Hyprland / KDE /
   XFCE sessions, gaming, security services (firewall, sysctl, sshd, OpenSnitch, USBGuard), resume after a real interruption,
   snapshot tools, Debloat. Containers cannot show them; the native checklist is in [`TESTING.md`](TESTING.md). No VM run exists.
+  (Since 4.1.0 the driver, gaming, monitor, Hyprland and security service modules are Deferred, D38: out of the flow.)
 - Packages not in a distro's repositories are `unavailable` or Flatpak; Hyprland packages are Arch-only (Fedora needs COPR,
   never added automatically).
 - Appearance dependencies are never downloaded from outside (D35): fallback + report.

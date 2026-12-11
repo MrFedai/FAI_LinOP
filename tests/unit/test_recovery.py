@@ -19,14 +19,15 @@ from fai_linop.core.errors import BackupError, ExitCode
 from fai_linop.core.flow import BatchFlow, StagedFlow
 from fai_linop.core.journal import Journal, read_journal
 from fai_linop.core.module import Action, Module, ModuleResult, Plan
-from fai_linop.core.registry import Registry
+from fai_linop.core.registry import DEFERRED, Registry, default_registry
 from fai_linop.core.runner import FakeRunner, Result
 from fai_linop.core.state import COMPLETED, STARTED
 from fai_linop.recovery import snapshot as snap
+from fai_linop.recovery.commands import run_resume
 from fai_linop.recovery.resume import find_interrupted, resume_point
 from fai_linop.recovery.rollback import one_way_steps, packages_installed, rollback_files, rollback_run
 from fai_linop.recovery.runs import INTERRUPTED, list_runs, load_run, run_info
-from fai_linop.ui.menu import ConsoleUI
+from fai_linop.ui.menu import MENU, ConsoleUI, entry_modules
 from helpers import output
 from test_flow import ok_preflight
 
@@ -317,6 +318,35 @@ def test_interrupted_between_modules_resumes_with_the_next_module(make_ctx, tmp_
     ]
     point = resume_point(run_info("r1", entries))
     assert point.remaining == ["demo.commands"] and point.current == "" and point.step == ""
+
+
+def test_resume_warns_about_a_deferred_module_and_does_not_run_it(make_ctx, tmp_path, console):
+    ctx = make_ctx()
+    enable(ctx, "demo.files", "demo.commands")
+    first = new_run(ctx, "20261129-100000-0001")
+    first.journal.record("", "run", STARTED, phase="start", flow="batch", modules=["demo.commands", "demo.files"])
+    first.journal.close()
+    out = tmp_path / "out"
+    registry = registry_of(Files(out, {"a": "1"}), Commands())
+    registry._deferred["demo.commands"] = "test"  # deferred after the run was interrupted
+
+    second = new_run(ctx, "20261129-100500-0002")
+    ui = ConsoleUI(second.log, stream=io.StringIO(""))
+    code = run_resume(second, registry, ui, ok_preflight(second), None, yes=True)
+    second.journal.close()
+
+    assert code == 0 and (out / "a").read_text() == "1"
+    text = output(console)
+    assert "demo.commands: deferred (D38), not resumed" in text
+    assert "demo.files: deferred" not in text
+    assert second.runner.executed_mutating == []  # Commands would have run `echo`
+    assert not any(e["module"] == "demo.commands" for e in read_journal(second.journal.path))
+
+
+def test_menu_entries_list_no_deferred_module():
+    registry = default_registry()
+    listed = {m.id for entry in MENU for m in entry_modules(entry, registry)}
+    assert listed and not listed & set(DEFERRED)
 
 
 def test_failed_step_is_tried_again_on_resume():

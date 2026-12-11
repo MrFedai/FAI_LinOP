@@ -2309,7 +2309,7 @@ reversible = "one-way (D16)"
 module = "desktop/hyprland.py"
 tests = "none in v4.0"
 reason = "D24: v4.0 ships FAI_LinOP's own Hyprland config only; installers would be ONE-WAY (D16)"
-replacement = "DSK-004 (FAI_LinOP's own Hyprland config)"
+replacement = "GNOME Settings (manual): GNOME is the primary desktop (D12); DSK-004 (own Hyprland config) is Deferred too (D38 e)"
 
 [[feature]]
 id = "DSK-006"

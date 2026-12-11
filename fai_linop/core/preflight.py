@@ -2,8 +2,8 @@
 
 Startup guards run on every invocation: Linux only (D31) and refuse root (D15).
 Preflight (disk, network, sudo, informational speed test) runs ONCE, right before the first module that
-really changes something (D30); the flow calls ``Preflight.run``. Live-system detection joins in M2
-(SYS-005, ``detect/virt.py``). Probes are injectable so unit tests never touch the network or sudo.
+really changes something (D30); the flow calls ``Preflight.run``. Live-system detection lives in
+``detect/virt.py`` (SYS-005). Probes are injectable so unit tests never touch the network or sudo.
 """
 
 from __future__ import annotations

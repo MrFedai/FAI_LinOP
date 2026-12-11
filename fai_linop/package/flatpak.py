@@ -14,7 +14,6 @@ from collections.abc import Sequence
 from fai_linop.package.base import Impact, PackageInfo, PackageProvider, SearchHit, parse_key_values, parse_size
 
 REMOTE = "flathub"
-REMOTE_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 
 
 def parse_remote_info(text: str, *, installed: bool = False) -> PackageInfo | None:

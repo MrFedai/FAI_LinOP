@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -224,10 +225,15 @@ def test_ci_container_matrix_runs_every_stage(helper):
     assert "yaml.safe_load" in text  # the lint job proves the workflow parses
 
 
-def test_ci_workflow_structure_when_yaml_is_available():
-    yaml = pytest.importorskip("yaml")
-    jobs = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
-    include = jobs["containers"]["strategy"]["matrix"]["include"]
-    assert tuple(entry["image"] for entry in include) == IMAGES
-    allowed = [entry["image"] for entry in include if entry.get("allow_failure")]
-    assert allowed == ["ubuntu:26.04"] and all(entry.get("reason") for entry in include if entry.get("allow_failure"))
+def test_ci_matrix_allows_failure_only_with_a_reason():
+    """Text based (no YAML dependency): one block per matrix entry, from its ``- name:`` line to the next one."""
+    text = CI.read_text(encoding="utf-8")
+    include = text[text.index("        include:\n"):text.index("\n    env:\n")]
+    entries = re.split(r"^          - name: ", include, flags=re.M)[1:]
+    images = [re.search(r"^            image: (\S+)$", e, re.M).group(1) for e in entries]
+    assert tuple(images) == IMAGES
+    flags = [re.search(r"^            allow_failure: (true|false)$", e, re.M).group(1) for e in entries]
+    assert [image for image, flag in zip(images, flags) if flag == "true"] == ["ubuntu:26.04"]
+    for entry, flag in zip(entries, flags):
+        if flag == "true":
+            assert re.search(r"^            reason: >-\n              \S", entry, re.M)

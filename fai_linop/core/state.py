@@ -111,7 +111,7 @@ class RunLock:
 
 
 # Journal statuses used by the flows
-STARTED, COMPLETED, FAILED, SKIPPED, PENDING = "started", "completed", "failed", "skipped", "pending"
+STARTED, COMPLETED, FAILED, SKIPPED = "started", "completed", "failed", "skipped"
 MODULE = "module"  # journal `action` value of module-level entries
 RUN = "run"  # journal `action` value of run-level entries
 

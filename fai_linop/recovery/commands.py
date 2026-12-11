@@ -170,6 +170,10 @@ def run_resume(ctx: Context, registry: Registry, ui: Interaction, preflight: Pre
         return int(ExitCode.OK)
     log.warning(f"Resuming: {point.describe()}")
     modules = [m for m in registry.modules() if m.id in point.modules]
+    in_flow = {m.id for m in modules}
+    for module_id in point.modules:
+        if module_id not in in_flow:
+            log.warning(f"{module_id}: deferred (D38), not resumed")
     flow = BatchFlow(ctx, ui, preflight, snapshot=take_snapshot, resume=point)
     if ctx.dry_run:
         return int(flow.run(modules).exit_code)

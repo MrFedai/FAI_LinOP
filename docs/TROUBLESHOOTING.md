@@ -31,3 +31,4 @@ First look at the log of the failing run: `~/.local/state/linop/logs/<run-id>.js
 
 Monitors, GPU, desktop settings and gaming are NOT TESTED outside the owner's machine ([`COMPATIBILITY_MATRIX.md`](COMPATIBILITY_MATRIX.md));
 if one misbehaves, `linop rollback` restores the files and `linop check -v` shows what was detected. Report with the run id and the log file.
+Gaming, monitor setup, Hyprland and the security modules (firewall, hardening, SSH, scans) are Deferred (D38): `linop` does not run them.

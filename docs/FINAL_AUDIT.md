@@ -4,6 +4,9 @@ Checklist of brief `docs/SPEC.md` "PHASE 12 — STABLE RELEASE" (line 1150): the
 "Create" items. Labels per rule 3 / 7: **PASS** (evidence run), **PARTIAL** (part run, part NOT TESTED), **FAIL**,
 **NOT TESTED**. Nothing is upgraded: a UNIT TESTED area is not claimed as tested on hardware, desktop or any distribution.
 
+**All counts and results below are the state at 4.0.0 (2026-11-29).** Later changes (D38: Deferred modules) are not
+reflected here; current feature statuses: [`FEATURE_REGISTRY.md`](FEATURE_REGISTRY.md).
+
 CI evidence: GitHub Actions run **46255446750** (commit 0f2dd73): lint success; unit 3.11 / 3.12 / 3.13 failed on one
 host-dependent `--check` test (fixed in f991dc0); containers: every stage green on Arch, Debian 13, Ubuntu 24.04, Ubuntu 26.04,
 Fedora; `verify_catalog` green on Arch, red elsewhere (mapping fixed in ed4c97e). Run **46262262007** (commit 22d86ae, after the

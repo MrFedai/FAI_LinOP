@@ -15,8 +15,8 @@ Everything goes through ``xfconf-query`` (the CommandRunner), read first, writte
     knows, ``mode = "file"`` -> that image (zoomed).
 
 Every write journals the previous value (rollback restores it or removes a property that did not exist).
-Monitors are not this module's: ``display.monitors`` drives them on X11 through its xrandr back-end
-(``display/xrandr.py``; X11 keeps no monitor configuration, the plan says so).
+Monitors are not this module's: ``display.monitors`` is Deferred (D38 e), set them in the desktop's display
+settings (GNOME Settings on the primary desktop); the xrandr back-end is kept (``display/xrandr.py``).
 """
 
 from __future__ import annotations

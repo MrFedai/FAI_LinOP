@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from fai_linop.core.profile import APP_GROUPS, PLANNED_MODULES, SCHEMA, Profile, validate_profile
+from fai_linop.core.registry import DEFERRED, default_registry
 from fai_linop.package.mapping import GROUPS, Catalog
 
 REPO = Path(__file__).resolve().parents[2]
@@ -151,6 +152,23 @@ def test_template_documents_every_key_and_module_id():
                     assert re.search(rf"^#\s+{sub} = ", text, re.M), f"{section}.{key}.{sub}"
     for module_id in PLANNED_MODULES:
         assert module_id in text, module_id
+
+
+def test_template_module_list_is_the_flow_plus_the_deferred_set():
+    text = TEMPLATE.read_text(encoding="utf-8")
+    block = text[text.index("# `linop apply` runs."):text.index("# A table named after a module id")]
+    flow_part, deferred_part = block.split("# Deferred, read and ignored (D38 e):")
+    ids = re.compile(r"\b[a-z]+\.[a-z_]+\b")
+    registry = default_registry()
+    deferred = set(DEFERRED) | {"security.tools"}  # owner 2026-12-11 (D38 h)
+    assert set(ids.findall(flow_part)) == {m.id for m in registry.modules()} - deferred
+    assert set(ids.findall(deferred_part)) == deferred
+
+
+def test_new_module_ids_are_accepted_without_known_modules(tmp_path):
+    path = tmp_path / "p.toml"
+    path.write_text('[modules]\n"debloat.review" = true\n"hardware.drivers" = true\n')
+    assert Profile.load(path).validate() == []
 
 
 # ------------------------------------------------------------------ owner profile (D26)

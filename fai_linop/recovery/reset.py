@@ -37,7 +37,7 @@ import json
 import os
 import shutil
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -545,8 +545,3 @@ class ResetModule(Module):
         ctx.journal.record(self.id, "reset.dconf", FAILED if failed else COMPLETED, kind="dconf", phase="apply",
                            keys=len(plan.dconf_keys), failed_keys=failed or None)
         return not failed, f"dconf reset failed for {len(failed)} key(s)" if failed else ""
-
-
-def plan_dict(plan: ResetPlan) -> dict[str, Any]:
-    """The explicit reset plan as data (journal / tests)."""
-    return {k: v for k, v in asdict(plan).items() if k not in ("actions", "notes", "module_id")}

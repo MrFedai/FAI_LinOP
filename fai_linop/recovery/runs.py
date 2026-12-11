@@ -15,7 +15,7 @@ from fai_linop.core.journal import read_journal
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED, Paths, RunState
 
 INTERRUPTED, ABORTED, EMPTY = "interrupted", "aborted", "empty"
-ROLLBACK, RESET = "rollback", "reset"  # `flow` values of the recovery runs
+ROLLBACK = "rollback"  # `flow` value of a rollback run
 
 
 @dataclass

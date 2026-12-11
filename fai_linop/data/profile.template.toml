@@ -18,13 +18,14 @@ name = ""                 # free text: whose profile this is
 description = ""
 
 # On / off per module: the default answer of "Configure <module>?" in the staged flow (D30) and what
-# `linop apply` runs. A module that is not listed is off. Module ids of the v4.0 plan:
-#   system.base · apps.install · desktop.gnome · desktop.hyprland · desktop.kde · desktop.xfce · display.monitors ·
-#   terminal.terminator · terminal.kitty · terminal.alacritty · terminal.gnome_terminal · terminal.zsh ·
-#   terminal.fish · terminal.bash ·
-#   terminal.starship · fonts.manager · security.tools · security.scan · security.firewall ·
-#   security.hardening · security.ssh · security.hardened · security.blackarch · gaming.setup · gaming.drivers ·
-#   optimize.steps · optimize.cleanup · debloat.gnome
+# `linop apply` runs. A module that is not listed is off. Module ids in the v4.1 flow:
+#   system.base · hardware.drivers · fonts.manager · terminal.terminator · terminal.kitty · terminal.alacritty ·
+#   terminal.gnome_terminal · terminal.starship · terminal.zsh · terminal.fish · terminal.bash ·
+#   desktop.gnome · desktop.kde · desktop.xfce · desktop.generic · apps.install · security.blackarch ·
+#   debloat.review · debloat.gnome · optimize.steps · optimize.cleanup
+# Deferred, read and ignored (D38 e):
+#   desktop.hyprland · display.monitors · security.tools · security.firewall · security.hardening · security.ssh ·
+#   security.hardened · security.scan · gaming.drivers · gaming.setup
 # A table named after a module id (e.g. ["terminal.zsh"]) holds that module's saved answers (SYS-016).
 [modules]
 
@@ -32,7 +33,8 @@ description = ""
 groups = ["base"]         # D28: base (always) · essentials · media · cyber · remote · privacy · power
 extra = []                # more logical ids from fai_linop/data/packages.toml (never distro names)
 custom_file = ""          # optional text file, one logical id per line
-flatpak_fallback = true   # D22: a package missing from the distro repos is installed from Flathub
+flatpak_fallback = true   # D22: a package missing from the distro repos comes from Flathub, which is added only
+                          # after one yes, shared by every module (D38 g)
 aur_helper = "yay"        # Arch only: yay | paru
 
 [apps]                    # preferred applications (logical ids of data/packages.toml; "" = no preference)
@@ -65,12 +67,13 @@ sans = ["Noto Sans", "DejaVu Sans"]
 monospace = ["JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono"]
 
 [desktop]
-primary = "gnome"         # gnome | hyprland | kde | xfce | none (D12: GNOME primary, Hyprland optional)
+primary = "gnome"         # gnome | hyprland | kde | xfce | none (D12: GNOME primary; hyprland: Deferred / ignored, D38)
 
 [display]
 tie_break = "resolution"  # D13: resolution | refresh — when the maximum resolution and refresh cannot coexist
 # Layout of your monitors, one [[display.monitors]] table each, matched by EDID identity (D13). The mode
 # (resolution + refresh) is NOT stored: it is detected and the maximum supported one is chosen.
+# Deferred / ignored (D38): set your monitors in GNOME Settings.
 # Example (keys of one entry):
 #   [[display.monitors]]
 #   vendor = "SAM"        # EDID manufacturer PNP id (required)
@@ -100,11 +103,11 @@ options = "zoom"          # GNOME picture-options when mode = "file": none wallp
 repo = "https://github.com/MrFedai/wallp"   # optional private wallpaper repo, cloned with your git credentials (D25)
 
 [security]
-items = []                # D23, all opt-in: tools scans sysctl firewall ssh opensnitch usbguard firejail
+items = []                # Deferred / ignored (D38). D23: tools scans sysctl firewall ssh opensnitch usbguard firejail
 
 [gaming]
-items = []                # steam lutris heroic wine gamemode mangohud
+items = []                # Deferred / ignored (D38): steam lutris heroic wine gamemode mangohud
 
 [cleanup]
-orphans = true
+orphans = true            # Deferred / ignored (D38 f): orphans are not removed
 cache = "trim"            # trim keeps the last package versions (never pacman -Scc) | keep

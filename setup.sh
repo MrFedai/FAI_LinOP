@@ -2,7 +2,7 @@
 # FAI_LinOP bootstrap (D1, D5): make sure `uv` exists, sync the environment, hand over to `linop`.
 # No business logic lives here. Run it as your normal user, NOT with sudo (D15).
 #
-#   ./setup.sh             staged flow (main menu)
+#   ./setup.sh             staged flow (D37; `linop menu` for the menu)
 #   ./setup.sh plan        dry run: show what would change, write nothing
 #   ./setup.sh --help      every command
 set -euo pipefail
