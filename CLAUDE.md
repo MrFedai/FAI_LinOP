@@ -1,7 +1,7 @@
 # FAI_LinOP v4.0 — Project Rules (persistent, read every session)
 
 ## Mission
-Rebuild FAI_LinOP from scratch as v4.0.0 (D32, D33) from ArCoN v2.5 (the project formerly called "ArCoN v3", renamed on 2026-11-27 — D29): Python, object-oriented, modular, testable, portable across distributions. The owner's full brief: `docs/SPEC.md`. Old code (tag `v3.1.0`, branch `archive/kademeli-kurulum`, ArCoN `v3.0`) is reference only: `docs/REFERENCE.md`.
+Rebuild FAI_LinOP from scratch as v4.0.0 (D32, D33) from ArCoN v2.5 (the project formerly called "ArCoN v3", renamed on 2026-11-27 — D29): Python, object-oriented, modular, testable, portable across distributions. The owner's full brief: `docs/SPEC.md`. Old code (tag `v3.1.0`, tag `archive-kademeli-kurulum`, ArCoN `v3.0`) is reference only: `docs/REFERENCE.md`.
 Primary user today: the owner, on ONE machine. Later: all users. Design for one machine, do not block multi-user later.
 Order of priority: 1) protect the owner's configuration, 2) preserve v2.5 intent, 3) improve architecture, 4) add new features.
 This is a rebuild that preserves v2.5 intent and the owner's dotfiles (D8), NOT a blind rewrite: every ArCoN feature is tracked in the feature registry (D36).
@@ -76,7 +76,7 @@ If you find a strong technical reason to deviate, STOP, explain the reason and w
 7. Report facts with evidence (command + output). If something was not run, say NOT TESTED.
 
 ## Status (2026-12-11)
-v4.0.0, v4.0.1 and v4.1.0 released (main 883dc32, tag v4.1.0). v4.1.1 closed on `dev` (2026-12-11: audit fixes, short questions and output, one application list, configs cleanup, private state). Native checklist (`docs/TESTING.md`, D20), tags and `dev` → `main` are the owner's. Old v3 code: tag `v3.1.0`, branch `archive/kademeli-kurulum`.
+v4.0.0, v4.0.1 and v4.1.0 released (main 883dc32, tag v4.1.0). v4.1.1 closed on `dev` (2026-12-11: audit fixes, short questions and output, one application list, configs cleanup, private state). Native checklist (`docs/TESTING.md`, D20), tags and `dev` → `main` are the owner's. Old v3 code: tag `v3.1.0`, tag `archive-kademeli-kurulum`.
 
 ## Milestone roadmap (v4.0.0, continuous mode)
 Work through the milestones without waiting for approval between them. STOP only when a decision is genuinely the owner's (a new trade-off not covered by D1–D36). One Conventional commit per milestone (`feat(mN): …`). After every milestone: append the report to `docs/PROGRESS.md`.
