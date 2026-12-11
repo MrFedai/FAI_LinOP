@@ -286,6 +286,8 @@ def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
 class KdeModule(GeneratedDesktop):
     id = "desktop.kde"
     title = "KDE Plasma"
+    ask = "Apply your KDE Plasma settings"
+    summary = "colour mode, your shortcuts, fonts and icons"
     features = ("DSK-026", "DSK-029", "DSK-030", "DSK-031")
     order = 420
     desktop = "kde"

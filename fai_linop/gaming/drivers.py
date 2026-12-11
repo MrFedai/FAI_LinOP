@@ -59,11 +59,19 @@ def select_drivers(ctx: Context, pm: PackageManager) -> DriverProvider | None:
     return None
 
 
+VENDOR_NAMES = {"nvidia": "NVIDIA", "amd": "AMD", "intel": "Intel"}  # DriverStep.key -> the short question
+
+
 def repo_prompt(repo_id: str, ids: list[str]) -> str:
     repo = repo_for(repo_id)
-    what = f" (for {', '.join(ids)})" if ids else ""
     verb = "Use" if repo_id.startswith("debian-") else "Enable"
-    return f"{verb} {repo.title}{what}? Third-party / optional source, separate from the driver"
+    prompt = f"{verb} {repo.title}?"
+    return prompt if len(prompt) <= 50 else f"{verb} this extra source?"
+
+
+def repo_detail(repo_id: str, ids: list[str]) -> str:
+    what = f"for {', '.join(ids)}; " if ids else ""
+    return f"{repo_for(repo_id).title}: {what}a third-party / optional source, separate from the driver"
 
 
 @dataclass
@@ -130,6 +138,8 @@ def survey(ctx: Context, *, fresh: bool = False) -> Survey | None:
 class DriversModule(GamingModule):
     id = "gaming.drivers"
     title = "Gaming: GPU drivers"
+    ask = "Install graphics drivers for gaming"
+    summary = "GPU driver and 32-bit libraries, each step after its own yes"
     order = 700
     features = ("GAM-001", "GAM-003", "GAM-004", "GAM-005", "GAM-008", "GAM-010")
 
@@ -152,16 +162,19 @@ class DriversModule(GamingModule):
         found = survey(ctx)
         if found is None:
             return []
-        sb_note = (" Secure Boot is ON: at the next boot a blue 'Enroll MOK' screen may appear — choose 'Enroll MOK'"
+        sb_note = ("Secure Boot is ON: at the next boot a blue 'Enroll MOK' screen may appear — choose 'Enroll MOK'"
                    " and type the password you set, otherwise the NVIDIA driver does not load (screen stays on the"
                    " fallback driver)") if found.report.secure_boot == "enabled" else ""
-        out: list[Question] = [approval_question(ctx, step.key, f"Install {step.title}?"
-                                                 + (sb_note if step.key == "nvidia" else ""))
-                               for _, step in found.steps if step.installs]
-        out += [approval_question(ctx, repo_id, repo_prompt(repo_id, ids)) for repo_id, ids in found.ask_repos.items()]
+        out: list[Question] = [
+            approval_question(ctx, step.key, f"Install the {VENDOR_NAMES.get(step.key, step.key)} graphics driver?",
+                              detail=step.title + (f". {sb_note}" if sb_note and step.key == "nvidia" else ""))
+            for _, step in found.steps if step.installs]
+        out += [approval_question(ctx, repo_id, repo_prompt(repo_id, ids), detail=repo_detail(repo_id, ids))
+                for repo_id, ids in found.ask_repos.items()]
         if found.modeset is not None and found.modeset.wants_change:
-            out.append(approval_question(ctx, "modeset", f"Set nvidia_drm.modeset=1 ({DROPIN} + initramfs "
-                                                         "rebuild; the bootloader is not touched)?"))
+            out.append(approval_question(ctx, "modeset", "Turn on NVIDIA kernel modesetting?",
+                                         detail=f"nvidia_drm.modeset=1 in {DROPIN}, initramfs rebuilt; "
+                                                "the bootloader is not touched"))
         return out
 
     # ------------------------------------------------------------------ plan

@@ -29,7 +29,7 @@ def _is_arch(ctx: Context) -> bool:
 class BaseSystemModule(Module):
     id = "system.base"
     title = "Base system"
-    ask = "Update the base system"
+    ask = "Update the system"
     summary = "full upgrade, git and build tools"
     default_on = True  # v2.5 asked it first on every run
     features = ("SYS-042", "SYS-043", "SYS-044")
@@ -39,18 +39,18 @@ class BaseSystemModule(Module):
     mirrorlist = pacman.MIRRORLIST
     pacman_conf = pacman.PACMAN_CONF
 
-    def ask_prompt(self, ctx: Context | None = None) -> str:
+    def ask_detail(self, ctx: Context | None = None) -> str:
         extra = ", fastest mirrors" if ctx is not None and _is_arch(ctx) else ""
-        return f"{self.ask} ({self.summary}{extra})?"
+        return f"{self.summary}{extra}"
 
     def questions(self, ctx: Context) -> list[Question]:
         if not _is_arch(ctx):
             return []
         return [
-            Question("mirrors", "Rank the fastest HTTPS mirrors with reflector (old mirrorlist backed up)?",
-                     default=True),
-            Question("keyring", "Repair the pacman keyring? Only needed when package signatures fail "
-                     "(keeps existing keys, never deletes /etc/pacman.d/gnupg)", default=False),
+            Question("mirrors", "Use the fastest mirrors?", default=True,
+                     detail="ranks the fastest HTTPS mirrors; the old mirror list is backed up"),
+            Question("keyring", "Repair the package keyring?", default=False,
+                     detail="only needed when package signatures fail; existing keys are kept"),
         ]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:

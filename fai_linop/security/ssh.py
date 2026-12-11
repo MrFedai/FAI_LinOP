@@ -71,13 +71,16 @@ def effective(text: str) -> dict[str, str]:
 class SshModule(SecurityModule):
     id = "security.ssh"
     title = "SSH hardening"
+    ask = "Harden SSH"
+    summary = "root login and password login over SSH"
     order = 630
     features = ("SEC-010", "SEC-011")
 
     def questions(self, ctx: Context) -> list[Question]:
         return [
-            Question("root_login_off", "SSH: disable root login (PermitRootLogin no)?", default=wanted(ctx, "ssh")),
-            typed_question(ctx, "password_off", "SSH: disable password authentication (key-only access)?",
+            Question("root_login_off", "Block root login over SSH?", default=wanted(ctx, "ssh"),
+                     detail="sets PermitRootLogin no in an sshd drop-in"),
+            typed_question(ctx, "password_off", "Turn off SSH passwords?", detail="key-only access over SSH",
                            word=CONFIRM_WORD, default=False,
                            warning="Users without an authorized SSH key can no longer log in remotely. FAI_LinOP "
                                    "refuses this step when your account has no key in ~/.ssh/authorized_keys."),

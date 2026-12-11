@@ -68,6 +68,8 @@ def select_firewall(fam: str | None, runner: CommandRunner, root: Path | None = 
 class FirewallModule(SecurityModule):
     id = "security.firewall"
     title = "Firewall"
+    ask = "Turn on the firewall"
+    summary = "ufw or firewalld: incoming connections blocked, outgoing allowed"
     order = 610
     features = ("SEC-003",)
 

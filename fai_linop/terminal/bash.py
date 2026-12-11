@@ -20,8 +20,8 @@ STARSHIP_INIT = ["if command -v starship >/dev/null 2>&1; then", '    eval "$(st
 
 
 def starship_question(ctx: Context, rc: str) -> Question:
-    return Question("starship", f"Start the Starship prompt from {rc} (only when starship is installed)?",
-                    default=ctx.profile.setting("shell", "starship"))
+    return Question("starship", f"Start Starship in {rc}?", default=ctx.profile.setting("shell", "starship"),
+                    detail="a colourful prompt; it starts only when starship is installed")
 
 
 def starship_note(ctx: Context) -> str:

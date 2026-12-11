@@ -23,12 +23,18 @@ _SEQUENCES = {"\x1b[A": UP, "\x1bOA": UP, "\x1b[B": DOWN, "\x1bOB": DOWN, " ": S
 HELP_STYLE = "dim"
 QUESTION = "bold yellow"  # v2.5 colours: questions bold yellow ">> …"; progress "[*]" green (ui/report.py)
 CURSOR_STYLE = "reverse"
+DETAIL_STYLE = "dim"  # D37: what a question does, one line printed before it
 
 KeySource = Callable[[], str]
 
 
 def question_text(prompt: str) -> str:
     return f"[{QUESTION}]>> {escape(prompt)}[/]"
+
+
+def detail_text(text: str) -> Text:
+    """The dim line before a question (D37: what it does), indented under the question text after ">> "."""
+    return Text(f"   {text}", style=DETAIL_STYLE)
 
 
 def interactive(console: Console, stream: Any) -> bool:

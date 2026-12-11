@@ -17,7 +17,7 @@ from fai_linop.core.log import RunLog
 from fai_linop.core.module import Module, ModuleResult, Plan, Question
 from fai_linop.core.registry import Registry
 from fai_linop.ui import keys
-from fai_linop.ui.keys import question_text
+from fai_linop.ui.keys import detail_text, question_text
 from fai_linop.ui.report import Reporter
 
 
@@ -71,12 +71,19 @@ class ConsoleUI:
         self.reporter = Reporter(log)
 
     # prompts --------------------------------------------------------------
+    def detail(self, text: str) -> None:
+        """What the next question does, one dim line before it (D37); the same in the ↑/↓ and numbered modes."""
+        if text:
+            self.console.print(detail_text(text))
+            self.log.record("info", text)
+
     def confirm(self, prompt: str, default: bool) -> bool:
         answer = Confirm.ask(question_text(prompt), default=default, console=self.console, stream=self.stream)
         self.log.record("info", f"{prompt} -> {'yes' if answer else 'no'}")
         return answer
 
     def ask(self, question: Question, default: Any) -> Any:
+        self.detail(question.detail)
         picker = getattr(question, "picker", None)
         if picker is not None:  # a module's own rich checklist (M7 apps: apps/install.py PickerQuestion)
             answer = picker(self.console, self.stream, default)

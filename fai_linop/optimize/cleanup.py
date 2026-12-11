@@ -36,6 +36,8 @@ def staging_dirs(ctx: Context) -> list[Path]:
 class CleanupModule(OptimizeModule):
     id = "optimize.cleanup"
     title = "System cleanup"
+    ask = "Clean up the system"
+    summary = "the package cache and staging files of earlier runs"
     order = 990  # last: after debloat and the other modules
     reversible = False
     features = ("OPT-004", "OPT-007", "OPT-008")

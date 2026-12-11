@@ -74,16 +74,20 @@ def scan_step(step_id: str, description: str, argv: tuple[str, ...], *, sudo: bo
 class ScanModule(SecurityModule):
     id = "security.scan"
     title = "Security scans"
+    ask = "Run security scans"
+    summary = "viruses, rootkits, a system audit and known flaws; read-only"
     order = 690  # after the tools and the hardening: scans the result
     features = ("SEC-004", "SEC-005", "SEC-007")
 
     def questions(self, ctx: Context) -> list[Question]:
         on = wanted(ctx, "scans")
         return [
-            Question("clamav", "Scan your home folder with ClamAV (updates the signatures first)?", default=on),
-            Question("rkhunter", "Check for rootkits with rkhunter?", default=on),
-            Question("lynis", "Run a lynis system audit?", default=on),
-            Question("cve", "List packages with known vulnerabilities (CVE audit)?", default=on),
+            Question("clamav", "Scan your home folder for viruses?", default=on,
+                     detail="ClamAV; its signatures are updated first"),
+            Question("rkhunter", "Check for rootkits?", default=on, detail="rkhunter"),
+            Question("lynis", "Run a system audit?", default=on, detail="lynis"),
+            Question("cve", "List packages with known flaws?", default=on,
+                     detail="a CVE audit of the installed packages"),
         ]
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:

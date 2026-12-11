@@ -91,17 +91,23 @@ class BlackArchModule(SecurityModule):
     order = 140  # before Applications: its answer decides whether the cyber preset is skipped (APP-004)
     reversible = False  # D16
     features = ("SEC-014", "SEC-015", "SEC-016", "SEC-017", "SEC-018")
+    ask = "Set up BlackArch"
+    summary = "the BlackArch repository of security tools: add it or take it away"
 
     def questions(self, ctx: Context) -> list[Question]:
+        def installing(answers: dict[str, Any]) -> bool:  # remove needs neither (D37)
+            return answers.get("action") != "remove"
+
         return [
-            Question("action", "BlackArch: install or remove?", kind="choice", default="install",
+            Question("action", "Add or remove BlackArch?", kind="choice", default="install",
                      choices=("install", "remove"),
                      hints={"install": "add the BlackArch repository", "remove": "take the repository away again"}),
-            Question("tools", "BlackArch tools: none, core (webapp, networking, wireless) or full (20 GB+)?",
-                     kind="choice", default="none", choices=("none", "core", "full"),
-                     hints={"none": "repository only", "core": "webapp, networking, wireless", "full": "every tool, 20 GB+"}),
-            Question("strap_checksum", "Pinned strap.sh checksum (sha256 or sha1 from blackarch.org/downloads.html; "
-                     "empty = do not enable)", kind="text", default=""),
+            Question("tools", "Which BlackArch tools?", kind="choice", default="none", choices=("none", "core", "full"),
+                     hints={"none": "repository only", "core": "webapp, networking, wireless", "full": "every tool, 20 GB+"},
+                     when=installing),
+            Question("strap_checksum", "Paste the BlackArch installer checksum", kind="text", default="",
+                     when=installing,
+                     detail="strap.sh sha256 or sha1 from blackarch.org/downloads.html; empty = do not enable"),
         ]
 
     def skip_reason(self, ctx: Context) -> str:

@@ -99,14 +99,14 @@ class ApprovalQuestion(Question):
     picker: Callable[[Any, Any, Any], Any] | None = field(default=None, compare=False)
 
 
-def approval_question(ctx: Context, key: str, prompt: str) -> ApprovalQuestion:
+def approval_question(ctx: Context, key: str, prompt: str, detail: str = "") -> ApprovalQuestion:
     def pick(console: Any, stream: Any, previous: Any) -> bool:
         answer = Confirm.ask(question_text(prompt), default=bool(previous), console=console, stream=stream)
         ctx.facts.setdefault(APPROVED, {})[key] = answer
         ctx.log.record("info", f"{prompt} -> {'yes' if answer else 'no'}", key=key, approval=True)
         return answer
 
-    return ApprovalQuestion(key, prompt, kind="bool", default=False, picker=pick)
+    return ApprovalQuestion(key, prompt, kind="bool", default=False, picker=pick, detail=detail)
 
 
 def approve(ctx: Context, key: str, value: bool = True) -> None:

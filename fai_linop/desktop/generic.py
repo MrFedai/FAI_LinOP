@@ -74,6 +74,8 @@ def instructions(ctx: Context, desktop: str, name: str) -> tuple[list[Action], l
 class GenericDesktopModule(Module):
     id = "desktop.generic"
     title = "Other desktop (manual instructions)"
+    ask = "Show the desktop setup steps"
+    summary = "how to set theme, fonts and shortcuts by hand here; nothing is changed"
     features = ("DSK-028",)
     reversible = True  # nothing is changed
     order = 440

@@ -374,7 +374,8 @@ def test_compatibility_report_before_install(make_ctx, tmp_path):
     yes(ctx, "nvidia", "multilib")
     assert "Secure Boot is enabled: sign the NVIDIA module" in notes(module.plan(ctx, answers("nvidia", "multilib")))
     nvidia_q = next(q for q in module.questions(ctx) if q.key == "nvidia")  # owner 2026-11-30: warn before the yes
-    assert "Secure Boot is ON" in nvidia_q.prompt and "Enroll MOK" in nvidia_q.prompt
+    assert "Secure Boot is ON" in nvidia_q.detail and "Enroll MOK" in nvidia_q.detail
+    assert nvidia_q.prompt == "Install the NVIDIA graphics driver?"
 
 
 def test_report_on_fedora_names_rpm_fusion_and_32_bit(make_ctx, tmp_path):

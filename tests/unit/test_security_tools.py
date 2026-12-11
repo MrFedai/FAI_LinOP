@@ -67,7 +67,7 @@ def test_categories_cover_the_brief_and_map_to_the_table():
 def test_nothing_selected_by_default(make_ctx, tmp_path):
     ctx, runner = sec_ctx(make_ctx, tmp_path)
     module = ToolsModule()
-    assert module.default_answers(ctx) == {"categories": [], "third_party": False}
+    assert module.default_answers(ctx) == {"categories": []}  # no selection: no third-party question (D37)
     plan = plan_of(module, ctx)
     assert plan.empty and "no tool category selected" in notes(plan)
 

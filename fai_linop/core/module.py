@@ -12,6 +12,7 @@ never hidden; ``rollback()`` is honest about what it cannot undo (D6).
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -39,7 +40,10 @@ class Problem:
 
 @dataclass(frozen=True)
 class Question:
-    """A module's own question (D30): asked only when the module's turn comes. Default comes from the profile."""
+    """A module's own question (D30): asked only when the module's turn comes. Default comes from the profile.
+
+    Short questions (D37, owner 2026-12-11): ``prompt`` is at most 50 characters, one verb, no brackets, no command
+    names or decision codes; what it does goes in ``detail``, printed as one dim line before the question."""
 
     key: str
     prompt: str
@@ -48,6 +52,13 @@ class Question:
     choices: tuple[str, ...] = ()
     # choice: option -> short example shown in brackets after it, one option per line ("agnoster (user@host ▶ ~)")
     hints: dict[str, str] = field(default_factory=dict, compare=False, hash=False)
+    detail: str = field(default="", compare=False)
+    # asked only when this returns True for the answers given so far (a question whose answer cannot change the
+    # plan is not asked, D37); a question not asked keeps its saved profile value
+    when: Callable[[dict[str, Any]], bool] | None = field(default=None, compare=False, hash=False)
+
+    def wanted(self, answers: dict[str, Any]) -> bool:
+        return self.when is None or bool(self.when(answers))
 
 
 @dataclass
@@ -128,9 +139,9 @@ class Module(ABC):
     reversible: ClassVar[bool] = True  # False for one-way modules (D16)
     order: ClassVar[int] = 1000  # execution order in the staged flow
     menu: ClassVar[str] = ""  # main-menu entry key it belongs to (ui/menu.py)
-    # the module's one yes/no question (D30), v2.5 style ">> Update Base System (Mirrors/Keyrings)?":
-    ask: ClassVar[str] = ""  # verb phrase; empty = "Configure <title>"
-    summary: ClassVar[str] = ""  # what it does, shown in brackets after the question
+    # the module's one yes/no question (D30, short questions D37): a dim line with ``summary``, then ">> <ask>?"
+    ask: ClassVar[str] = ""  # short verb phrase, at most 49 characters; empty = "Set up <title>"
+    summary: ClassVar[str] = ""  # what it does: the dim line printed before the question
     default_on: ClassVar[bool] = False  # default answer when the profile does not list the module
     # one numbered pick for a group of alternatives instead of a yes/no each (v2.5 "Which terminal emulator?"):
     choice_group: ClassVar[str] = ""  # e.g. "terminal"; members share the group's prompt
@@ -143,9 +154,17 @@ class Module(ABC):
         return {}
 
     def ask_prompt(self, ctx: Context | None = None) -> str:
-        """The yes/no question; a module may word ``summary`` for the detected system by overriding this."""
-        text = self.ask or f"Configure {self.title}"
-        return f"{text} ({self.summary})?" if self.summary else f"{text}?"
+        """The short yes/no question (D37): one verb, no brackets."""
+        return f"{self.ask or f'Set up {self.title}'}?"
+
+    def ask_detail(self, ctx: Context | None = None) -> str:
+        """The dim line before the question; a module may word it for the detected system by overriding this."""
+        return self.summary
+
+    def nothing_to_do(self, ctx: Context) -> bool:
+        """True = the plan is empty whatever the answer (a module without questions that is already set up): the
+        staged flow says "<title>: nothing to do" and asks nothing (D37). Read-only."""
+        return False
 
     # ----------------------------------------------------------- lifecycle
     def skip_reason(self, ctx: Context) -> str:
@@ -208,4 +227,8 @@ class Module(ABC):
     def default_answers(self, ctx: Context) -> dict[str, Any]:
         """Answers for unattended runs: the saved profile values, else each question's default."""
         saved = ctx.profile.section(self.profile_section)
-        return {q.key: saved.get(q.key, q.default) for q in self.questions(ctx)}
+        answers: dict[str, Any] = {}
+        for q in self.questions(ctx):
+            if q.wanted(answers):
+                answers[q.key] = saved.get(q.key, q.default)
+        return answers

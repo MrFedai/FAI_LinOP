@@ -195,9 +195,9 @@ class GnomeModule(DesktopModule):
         method = self.clipboard_method(ctx)
         if method in ("unavailable", "unknown"):  # nothing to install here: not asked (owner 2026-11-30)
             return []
-        how = " (from the AUR, PKGBUILD review)" if method == "aur" else ""
-        return [Question("clipboard_indicator", f"Install the clipboard-indicator extension and turn it on?{how}",
-                         default=True)]
+        how = "; from the AUR, its PKGBUILD is reviewed first" if method == "aur" else ""
+        return [Question("clipboard_indicator", "Add the clipboard history extension?", default=True,
+                         detail=f"clipboard-indicator in the top bar, turned on{how}")]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         problems = super().validate(ctx, answers)

@@ -239,6 +239,8 @@ def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
 class XfceModule(GeneratedDesktop):
     id = "desktop.xfce"
     title = "Xfce"
+    ask = "Apply your Xfce settings"
+    summary = "colour mode, your shortcuts, fonts and icons"
     features = ("DSK-027", "DSK-029", "DSK-030", "DSK-031")
     order = 430
     desktop = "xfce"

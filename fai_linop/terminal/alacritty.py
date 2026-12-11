@@ -59,7 +59,7 @@ class AlacrittyModule(EmulatorModule):
         return "terminal"
 
     def questions(self, ctx: Context) -> list[Question]:
-        return [Question("alacritty_theme", "Alacritty theme", kind="choice",
+        return [Question("alacritty_theme", "Which Alacritty theme?", kind="choice",
                          default=ctx.profile.setting("terminal", "alacritty_theme"), choices=THEMES,
                          hints=ALACRITTY_THEME_HINTS)]
 

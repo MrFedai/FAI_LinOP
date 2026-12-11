@@ -132,7 +132,7 @@ def test_linop_starts_at_the_first_module_without_a_menu(console, paths):
                 preflight=_ok_preflight(runner, console))
     assert code == 0
     text = output(console)
-    assert "1. Personal Configuration" not in text and "Configure Demo?" in text
+    assert "1. Personal Configuration" not in text and "Set up Demo?" in text
     assert runner.executed_mutating[0].argv == ("echo", "hi")
 
 
@@ -141,7 +141,7 @@ def test_dry_run_walks_the_modules_and_changes_nothing(console, paths):
     code = main(["--dry-run"], console=console, runner=runner, registry=Registry([DemoModule]),
                 stdin=io.StringIO("y\nhi\ny\n"), system="Linux", euid=1000)
     assert code == 0
-    assert "Configure Demo?" in output(console) and runner.executed_mutating == []
+    assert "Set up Demo?" in output(console) and runner.executed_mutating == []
 
 
 def test_end_of_input_is_an_abort(console):
@@ -212,7 +212,7 @@ def test_module_option_walks_only_that_module(console, paths):
     runner = FakeRunner()
     code = main(["-m", "echo", "--dry-run"], console=console, runner=runner, registry=Registry([DemoModule]),
                 stdin=io.StringIO("y\nhi\ny\n"), system="Linux", euid=1000)
-    assert code == 0 and "Configure Demo?" in output(console) and runner.executed_mutating == []
+    assert code == 0 and "Set up Demo?" in output(console) and runner.executed_mutating == []
     assert main(["-m", "nosuch"], console=console, runner=runner, registry=Registry([DemoModule]),
                 system="Linux", euid=1000) == ExitCode.USAGE
     assert "Modules (linop -m NAME" in output(console)

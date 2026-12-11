@@ -409,10 +409,14 @@ class ShellModule(TerminalModule):
 
 
 def login_questions(ctx: Context, shell: str) -> list[Question]:
-    """The login-shell question of a shell module (saved in ``[shell]``); the shell itself is the group pick."""
+    """The login-shell question of a shell module (saved in ``[shell]``); the shell itself is the group pick.
+    Not asked when ``shell`` already is the login shell (same test as ``plan_chsh``): the answer could not change
+    the plan (D37); the saved ``[shell] set_default`` stays as it is."""
+    if os.path.basename(login_shell(ctx)) == shell:
+        return []
     return [
-        Question("set_default", f"Make {shell} your login shell (chsh; new terminals open with it)?",
-                 default=ctx.profile.setting("shell", "set_default")),
+        Question("set_default", f"Use {shell} as your shell?", default=ctx.profile.setting("shell", "set_default"),
+                 detail=f"new terminals open with {shell}"),
     ]
 
 

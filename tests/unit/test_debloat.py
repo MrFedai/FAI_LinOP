@@ -86,7 +86,7 @@ def test_nothing_selected_runs_no_command(make_ctx, tmp_path, console, pick):
     ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed={"gnome-maps", "gnome-tour"})
     staged(ctx, f"y\n{pick}\n")
     assert not mutating_argvs(runner)
-    assert "package(s) listed above" not in output(console)
+    assert "removed packages are not rolled back" not in output(console)
     assert ctx.profile.section("debloat.gnome")["remove"] == []
 
 
@@ -96,7 +96,7 @@ def test_two_numbers_plan_only_those_two_then_ask(make_ctx, tmp_path, console, c
                          installed={"gnome-tour", "gnome-weather", "gnome-maps"})
     apt_simulation(runner)
     staged(ctx, f"y\n1 3\n{confirm}\n")
-    assert "Remove the 2 package(s) listed above? (not rolled back, D6)" in output(console)
+    assert ">> Remove 2 packages? [y/n] (n)" in output(console)
     expected = ("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "gnome-tour", "gnome-maps")
     assert mutating_argvs(runner) == ([expected] if removed else [])
 
@@ -278,7 +278,8 @@ def test_staged_debloat_asks_before_removing_default_no(make_ctx, tmp_path, cons
     ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed={"gnome-maps"})
     runner.on(["apt-get", "-s", "remove"], prefix=True, stdout="Remv gnome-maps [46.0]\n")
     outcome = staged(ctx, f"y\n1\n{last}\n")
-    assert "Remove the 1 package(s) listed above? (not rolled back, D6)" in output(console)
+    assert ">> Remove gnome-maps? [y/n] (n)" in output(console)
+    assert "removed packages are not rolled back" in output(console)
     gone = [a for a in mutating_argvs(runner) if "remove" in a]
     assert bool(gone) is removed
     if not removed:

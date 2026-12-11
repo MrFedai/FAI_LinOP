@@ -97,7 +97,7 @@ class AppsModule(Module):
     id = MODULE_ID
     title = "Applications"
     ask = "Install applications"
-    summary = "pick by category; ★ = recommended presets"
+    summary = "pick by category; recommended apps are marked"
     menu = "apps"
     order = 150  # early: later modules clone with git / curl from the base apps
     features = ("APP-001", "APP-002", "APP-003", "APP-004", "APP-005", "APP-006", "APP-007",
@@ -112,9 +112,9 @@ class AppsModule(Module):
         session = _Session(ctx)
         p = ctx.profile
         return [
-            PickerQuestion("groups", "Applications: presets and single apps", kind="checklist",
+            PickerQuestion("groups", "Pick applications", kind="checklist",
                            default=p.setting("packages", "groups"), picker=session.pick),
-            PickerQuestion("extra", "Single applications (from the checklist)", kind="derived",
+            PickerQuestion("extra", "Pick single applications", kind="derived",
                            default=p.setting("packages", "extra"), picker=session.derived_extra),
         ]
 

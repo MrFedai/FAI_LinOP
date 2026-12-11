@@ -187,15 +187,14 @@ class MissingDriversModule(Module):
     menu = "apps"
     reversible = False  # package installs are not rolled back (D6)
 
-    def ask_prompt(self, ctx: Context | None = None) -> str:
+    def ask_detail(self, ctx: Context | None = None) -> str:
         if ctx is None:
-            return super().ask_prompt(ctx)
+            return super().ask_detail(ctx)
         found = survey(ctx)
         if not found.install:
-            return super().ask_prompt(ctx)
-        what = ", ".join(f"{pkg} for {len(labels)} device(s)" if len(labels) > 1 else f"{pkg} for {labels[0]}"
+            return super().ask_detail(ctx)
+        return ", ".join(f"{pkg} for {len(labels)} devices" if len(labels) > 1 else f"{pkg} for {labels[0]}"
                          for pkg, labels in found.install.items())
-        return f"{self.ask} ({what})?"
 
     def skip_reason(self, ctx: Context) -> str:
         found = survey(ctx)

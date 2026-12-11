@@ -107,6 +107,8 @@ def plan_dark(ctx: Context, mode: str) -> tuple[list[Action], list[str]]:
 class HyprlandModule(DesktopModule):
     id = "desktop.hyprland"
     title = "Hyprland"
+    ask = "Set up Hyprland"
+    summary = "your Hyprland config files and colour mode"
     features = (
         "DSK-003", "DSK-004", "DSK-006", "DSK-007", "DSK-008", "DSK-009", "DSK-010", "DSK-011", "DSK-012", "DSK-013",
         "DSK-014", "DSK-015", "DSK-016", "DSK-017", "DSK-018", "DSK-019", "DSK-020", "DSK-021", "DSK-022", "DSK-023",
@@ -120,9 +122,9 @@ class HyprlandModule(DesktopModule):
         return {"hyprctl": ctx.runner.which("hyprctl") is not None}
 
     def questions(self, ctx: Context) -> list[Question]:
-        return [Question("theme", "Colour mode for GTK / libadwaita apps under Hyprland (keep = leave it as it is)",
-                         kind="choice", default=ctx.profile.setting("theme", "mode"), choices=theme.MODES,
-                         hints=THEME_MODE_HINTS)]
+        return [Question("theme", "Which colour mode?", kind="choice", default=ctx.profile.setting("theme", "mode"),
+                         choices=theme.MODES, hints=THEME_MODE_HINTS,
+                         detail="for GTK / libadwaita apps under Hyprland; keep leaves it as it is")]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         problems = super().validate(ctx, answers)

@@ -88,17 +88,19 @@ def firecfg_applied(ctx: Context) -> bool:
 class HardeningModule(SecurityModule):
     id = "security.hardening"
     title = "System hardening"
+    ask = "Harden the system"
+    summary = "kernel and network settings, app sandboxing"
     order = 620
     features = ("SEC-006", "SEC-008", "SEC-009")
 
     def questions(self, ctx: Context) -> list[Question]:
         return [
-            Question("update", "Upgrade all packages before hardening (fixes known vulnerable versions)?",
-                     default=False),
-            Question("sysctl", "Apply kernel / network sysctl hardening (99-linop-security.conf)?",
-                     default=wanted(ctx, "sysctl")),
-            Question("firejail", "Sandbox supported apps with Firejail (firecfg; changes how apps start)?",
-                     default=wanted(ctx, "firejail")),
+            Question("update", "Upgrade all packages first?", default=False,
+                     detail="fixes known vulnerable versions before hardening"),
+            Question("sysctl", "Harden kernel and network settings?", default=wanted(ctx, "sysctl"),
+                     detail="sysctl values in /etc/sysctl.d/99-linop-security.conf"),
+            Question("firejail", "Sandbox supported apps?", default=wanted(ctx, "firejail"),
+                     detail="Firejail; changes how those apps start"),
         ]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:

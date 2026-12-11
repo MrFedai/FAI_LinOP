@@ -24,6 +24,7 @@ from rich.prompt import Prompt
 from fai_linop.apps.catalog import APPS_TOML, dedupe
 from fai_linop.apps.checklist import parse_numbers
 from fai_linop.apps.install import PickerQuestion
+from fai_linop.core.errors import UnsupportedSystem
 from fai_linop.core.module import Context, ModuleResult, Plan, Problem, Question
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package.mapping import Catalog
@@ -97,18 +98,36 @@ def category_picker(categories: dict[str, Category]):
 class ToolsModule(SecurityModule):
     id = "security.tools"
     title = "Security tools"
+    ask = "Install security tools"
+    summary = "pick categories such as network analysis, forensics, password audit"
     order = 600
     features = ("SEC-001", "SEC-002", "SEC-019", "SEC-020")  # SEC-020: dashboard.show_summary in `linop check`
 
     def questions(self, ctx: Context) -> list[Question]:
         categories = load_categories()
         default = list(DEFAULT_ITEMS) if wanted(ctx, "tools") else []
+
+        def needs_third_party(answers: dict[str, Any]) -> bool:  # asked only when the selection needs it (D37)
+            return bool(self.third_party(ctx, categories, answers))
+
         return [
-            PickerQuestion("categories", "Security tools: categories", kind="checklist", default=default,
+            PickerQuestion("categories", "Pick security tool categories", kind="checklist", default=default,
                            picker=category_picker(categories)),
-            Question("third_party", "Allow tools from third-party sources (e.g. the AUR) when a category needs one?",
-                     default=False),
+            Question("third_party", "Allow third-party sources?", default=False, when=needs_third_party,
+                     detail="some selected tools come only from a third-party source such as the AUR"),
         ]
+
+    def third_party(self, ctx: Context, categories: dict[str, Category], answers: dict[str, Any]) -> list[Any]:
+        """The selected tools whose only source is a third-party one (AUR, PPA, COPR)."""
+        keys = selected(categories, answers.get("categories"))
+        if not keys:
+            return []
+        ids = dedupe(t for k in keys for t in categories[k].tools)
+        try:
+            resolved = package_manager(ctx).resolve(ids)
+        except UnsupportedSystem:  # validate() reports it; nothing to ask
+            return []
+        return [r for r in resolved if r.method in THIRD_PARTY]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         problems = unsupported_family(ctx)

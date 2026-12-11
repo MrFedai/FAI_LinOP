@@ -20,8 +20,9 @@ def test_first_module_of_the_staged_run_with_a_described_question(make_ctx, tmp_
     assert first.id == "system.base" and first.default_on
     arch = context(make_ctx, tmp_path, family="arch", runner=runner_for("arch"))
     debian = context(make_ctx, tmp_path, family="debian", runner=runner_for("debian"))
-    assert first.ask_prompt(arch) == "Update the base system (full upgrade, git and build tools, fastest mirrors)?"
-    assert first.ask_prompt(debian) == "Update the base system (full upgrade, git and build tools)?"
+    assert first.ask_prompt(arch) == first.ask_prompt(debian) == "Update the system?"
+    assert first.ask_detail(arch) == "full upgrade, git and build tools, fastest mirrors"
+    assert first.ask_detail(debian) == "full upgrade, git and build tools"
 
 
 def test_debian_family_refresh_install_upgrade_no_questions(make_ctx, tmp_path):

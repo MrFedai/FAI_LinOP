@@ -95,11 +95,14 @@ Operating System: Ubuntu
 Version: 26.04
 Desktop: GNOME
 …
->> Update the base system (full upgrade, git and build tools)? [y/n] (y): n
+   full upgrade, git and build tools
+>> Update the system? [y/n] (y): n
 Missing drivers: skipped — no missing driver
 BlackArch: skipped — Arch only (pacman repository)
->> Install applications (pick by category; ★ = recommended presets)? [y/n] (n): n
->> Set up fonts (the fonts your terminal, prompt and desktop configs use; a fallback when one is missing)? [y/n] (y): n
+   pick by category; recommended apps are marked
+>> Install applications? [y/n] (n): n
+   the fonts your terminal, prompt and desktop use; a fallback when one is missing
+>> Set up fonts? [y/n] (y): n
 >> Which terminal emulator do you want to install / use?
    1) Terminator  (advanced tiling, your saved config)
    2) Kitty  (GPU accelerated, themes)

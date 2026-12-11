@@ -78,9 +78,11 @@ class ZshModule(ShellModule):
         p = ctx.profile
         return [
             *login_questions(ctx, "zsh"),
-            Question("ohmyzsh", "Install Oh-My-Zsh (pinned git commit, ONE-WAY)?", default=p.setting("shell", "ohmyzsh")),
-            Question("zsh_theme", "Zsh theme", kind="choice", default=p.setting("shell", "zsh_theme"), choices=THEMES,
-                     hints=ZSH_THEME_HINTS),
+            Question("ohmyzsh", "Install Oh-My-Zsh?", default=p.setting("shell", "ohmyzsh"),
+                     detail="themes and plugins for zsh; a pinned git checkout that rollback does not remove"),
+            # the theme is an Oh-My-Zsh setting: no question after "no" (D37)
+            Question("zsh_theme", "Which Zsh theme?", kind="choice", default=p.setting("shell", "zsh_theme"),
+                     choices=THEMES, hints=ZSH_THEME_HINTS, when=lambda answers: bool(answers.get("ohmyzsh"))),
         ]
 
     def package_ids(self, ctx: Context, answers: dict[str, Any]) -> list[str]:

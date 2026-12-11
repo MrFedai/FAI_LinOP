@@ -47,7 +47,7 @@ class KittyModule(EmulatorModule):
         return "terminal"
 
     def questions(self, ctx: Context) -> list[Question]:
-        return [Question("kitty_theme", "Kitty theme", kind="choice",
+        return [Question("kitty_theme", "Which Kitty theme?", kind="choice",
                          default=ctx.profile.setting("terminal", "kitty_theme"), choices=THEMES,
                          hints=KITTY_THEME_HINTS)]
 

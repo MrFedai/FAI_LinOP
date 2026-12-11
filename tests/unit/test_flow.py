@@ -53,7 +53,7 @@ def test_staged_flow_one_module_at_a_time_and_saves_answers(make_ctx, console):
     assert saved.module_enabled("demo.echo") and saved.module_enabled("demo.empty")
     assert ctx.profile.path.read_text().startswith("# mine")
     text = output(console)
-    assert text.index("Configure Demo?") < text.index("Which word?") < text.index("Configure Empty?")
+    assert text.index("Set up Demo?") < text.index("Which word?") < text.index("Set up Empty?")
     assert "say world" in text and "+vm.demo=1" in text  # summary line + diff always shown (D10)
     assert "vm.demo 0 -> 1" not in text  # details only with -v
     entries = read_journal(ctx.journal.path)
@@ -191,7 +191,7 @@ def test_choice_group_is_one_numbered_question_and_no_second_confirmation(make_c
     assert [c.argv for c in ctx.runner.executed_mutating] == [("echo", "b")]
     text = output(console)
     assert ">> Which demo?" in text and " 1) Alpha  (the first)" in text and " 3) Skip" in text
-    assert "Configure" not in text and "Apply" not in text
+    assert "Set up" not in text and "Overwrite" not in text
     assert ctx.profile.module_enabled("demo.b") and not ctx.profile.module_enabled("demo.a")
     assert ctx.facts["choice:demo"] == "demo.b"
 
@@ -205,7 +205,9 @@ def test_choice_group_skip_runs_none(make_ctx, console):
 def test_second_confirmation_only_before_a_file_overwrite(make_ctx, console):
     ctx = make_ctx()
     StagedFlow(ctx, ui_for(ctx, "y\nhi\nn\n"), ok_preflight(ctx)).run([DemoModule()])  # its plan carries a diff
-    assert "files above are overwritten" in output(console) and not ctx.runner.executed_mutating
+    text = output(console)
+    assert ">> Overwrite 1 file? [y/n] (y)" in text and not ctx.runner.executed_mutating
+    assert text.index("a backup is kept; linop rollback restores it") < text.index(">> Overwrite 1 file?")
 
 
 # ------------------------------------------------------------------ v4.0.1 1.1: package removal needs its own yes
@@ -226,7 +228,7 @@ class RemoveModule(DemoModule):
 def test_staged_flow_asks_before_removing_packages_default_no(make_ctx, console, answer, removed):
     ctx = make_ctx()
     outcome = StagedFlow(ctx, ui_for(ctx, f"y\n{answer}\n"), ok_preflight(ctx)).run([RemoveModule()])
-    assert "Remove the 2 package(s) listed above? (not rolled back, D6)" in output(console)
+    assert ">> Remove 2 packages? [y/n] (n)" in output(console)
     assert bool(ctx.runner.executed_mutating) is removed
     if not removed:
         assert outcome.results[0].status == "skipped" and ctx.runner.calls == []
@@ -236,7 +238,7 @@ def test_batch_flow_removal_needs_no_extra_confirmation(make_ctx, console):
     ctx = make_ctx(profile_text='[modules]\n"demo.remove" = true\n')
     BatchFlow(ctx, ui_for(ctx, ""), ok_preflight(ctx)).run([RemoveModule()], yes=True)
     assert [c.argv for c in ctx.runner.executed_mutating] == [("pkgrm", "libold", "fonts-old")]
-    assert "Remove the 2 package(s)" not in output(console)
+    assert "Remove 2 packages?" not in output(console)
 
 
 # ------------------------------------------------------------------ v4.0.1 1.3: no verify in a dry run

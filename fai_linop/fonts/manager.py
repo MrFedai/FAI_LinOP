@@ -163,7 +163,7 @@ class FontsModule(Module):
     id = "fonts.manager"
     title = "Fonts"
     ask = "Set up fonts"
-    summary = "the fonts your terminal, prompt and desktop configs use; a fallback when one is missing"
+    summary = "the fonts your terminal, prompt and desktop use; a fallback when one is missing"
     features = ("TRM-020", "TRM-021", "TRM-022", "CFG-016", "TRM-004")
     reversible = True  # the fontconfig file is restored / removed; font packages are never rolled back (D6)
     order = 200
@@ -182,6 +182,12 @@ class FontsModule(Module):
         if not problems and not FontInspector(ctx.runner).available():
             problems.append(Problem("fontconfig (fc-list) is not installed: it is installed first", blocking=False))
         return problems
+
+    def nothing_to_do(self, ctx: Context) -> bool:
+        """No questions, so an empty plan stays empty whatever is answered: "Fonts: nothing to do", no yes/no (D37)."""
+        if any(p.blocking for p in self.validate(ctx, {})):
+            return False
+        return self.plan(ctx, {}).empty
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         data = FontData.load()

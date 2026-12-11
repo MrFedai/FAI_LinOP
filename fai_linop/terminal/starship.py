@@ -43,7 +43,8 @@ def _sha(data: bytes) -> str:
 class StarshipModule(TerminalModule):
     id = "terminal.starship"
     title = "Starship prompt"
-    summary = "colourful prompt for Fish / Bash, pick a preset"
+    ask = "Use the Starship prompt"
+    summary = "colourful prompt for Fish / Bash, in a style you pick"
     features = ("TRM-019",)
     order = 435  # after the shell pick: asked only when Fish or Bash was chosen
     packages = ("starship",)
@@ -61,12 +62,14 @@ class StarshipModule(TerminalModule):
 
     def questions(self, ctx: Context) -> list[Question]:
         p = ctx.profile
-        qs = [Question("starship_preset", "Starship preset", kind="choice",
-                       default=p.setting("shell", "starship_preset"), choices=PRESETS, hints=STARSHIP_PRESET_HINTS)]
+        qs = [Question("starship_preset", "Which prompt style?", kind="choice",
+                       default=p.setting("shell", "starship_preset"), choices=PRESETS, hints=STARSHIP_PRESET_HINTS,
+                       detail="a Starship preset, written to ~/.config/starship.toml")]
         dist = distribution(ctx)
         if dist is not None and dist.family == "fedora" and ctx.runner.which("starship") is None:
-            qs.append(Question("starship_copr", "Starship is only in the third-party COPR atim/starship on Fedora. "
-                                                "Enable that repository?", default=p.setting("shell", "starship_copr")))
+            qs.append(Question("starship_copr", "Enable the Starship repository?",
+                               default=p.setting("shell", "starship_copr"),
+                               detail="Fedora has Starship only in the third-party COPR atim/starship"))
         return qs
 
     def approved_repos(self, ctx: Context, answers: dict[str, Any]) -> tuple[str, ...]:

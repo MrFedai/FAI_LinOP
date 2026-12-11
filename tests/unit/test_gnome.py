@@ -319,13 +319,15 @@ def test_clipboard_question_only_where_the_extension_can_be_installed(make_ctx, 
     """Owner 2026-11-30: no "Arch: AUR" question on Ubuntu, where no package exists; nothing is planned there."""
     module = module_for(tmp_path)
     arch, _ = gnome_ctx(make_ctx, tmp_path, family="arch")
-    assert [q.prompt for q in module.questions(arch)] == [
-        "Install the clipboard-indicator extension and turn it on? (from the AUR, PKGBUILD review)"]
+    assert [(q.prompt, q.detail) for q in module.questions(arch)] == [
+        ("Add the clipboard history extension?",
+         "clipboard-indicator in the top bar, turned on; from the AUR, its PKGBUILD is reviewed first")]
     ubuntu, _ = gnome_ctx(make_ctx, tmp_path, family="debian")  # Debian family (Ubuntu: same column state)
     assert module.questions(ubuntu) == []
     plan = module.plan(ubuntu, module.default_answers(ubuntu))
     assert not any("clipboard-indicator" in " ".join(a.argv) or a.id.startswith("extension:") for a in plan.actions)
-    assert module.ask_prompt(ubuntu).startswith("Apply your GNOME settings (dark theme, shortcuts")
+    assert module.ask_prompt(ubuntu) == "Apply your GNOME settings?"
+    assert module.ask_detail(ubuntu).startswith("dark theme, shortcuts")
 
 
 # ------------------------------------------------------------------ Ubuntu keeps its Yaru theme (owner 2026-11-30)

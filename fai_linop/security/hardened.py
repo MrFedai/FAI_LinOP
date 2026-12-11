@@ -47,15 +47,17 @@ def policy_rules(text: str) -> list[str]:
 class HardenedModule(SecurityModule):
     id = "security.hardened"
     title = "Hardened Mode (OpenSnitch, USBGuard)"
+    ask = "Turn on Hardened Mode"
+    summary = "OpenSnitch for network access, USBGuard for USB devices"
     order = 640
     features = ("SEC-012", "SEC-013")
 
     def questions(self, ctx: Context) -> list[Question]:
         return [
-            Question("opensnitch", "Enable OpenSnitch (asks before apps connect; many pop-ups at first)?",
-                     default=wanted(ctx, "opensnitch")),
-            typed_question(ctx, "usbguard", "Enable USBGuard (new USB devices blocked until you allow them)?",
-                           word=CONFIRM_WORD, default=wanted(ctx, "usbguard"),
+            Question("opensnitch", "Turn on OpenSnitch?", default=wanted(ctx, "opensnitch"),
+                     detail="asks before apps connect to the network; many pop-ups at first"),
+            typed_question(ctx, "usbguard", "Turn on USBGuard?", word=CONFIRM_WORD, default=wanted(ctx, "usbguard"),
+                           detail="new USB devices are blocked until you allow them",
                            warning="Devices connected now are allowed; any device plugged in later is BLOCKED until "
                                    "you allow it (usbguard list-devices / allow-device). Connect your keyboard and "
                                    "mouse before you confirm."),

@@ -37,10 +37,16 @@ class Item:
     risk: str
     reversible: str
     features: tuple[str, ...] = ()
+    note: str = ""  # [item.*] detail: what it does, shown dim before the question
 
     @property
     def prompt(self) -> str:
-        return f"[{self.level.capitalize()}] {self.question}"
+        """The short question (D37: one verb, no brackets); the level moved to ``detail``."""
+        return self.question
+
+    @property
+    def detail(self) -> str:
+        return f"{self.level}: {self.note}" if self.note else self.level
 
     def explain(self) -> list[str]:
         """The four explanation lines (plan details, shown with -v)."""
@@ -83,7 +89,8 @@ def parse(data: Mapping[str, Any]) -> dict[str, Item]:
     if found:
         raise CatalogError("data/optimizations.toml: " + "; ".join(found))
     return {iid: Item(iid, raw["module"], raw["level"], raw["default"], raw["title"], raw["question"], raw["what"],
-                      raw["why"], raw["risk"], raw["reversible"], tuple(raw.get("features", ())))
+                      raw["why"], raw["risk"], raw["reversible"], tuple(raw.get("features", ())),
+                      str(raw.get("detail", "")))
             for iid, raw in data["item"].items()}
 
 

@@ -48,7 +48,8 @@ def test_every_item_explains_what_why_risk_reversible_and_has_a_level():
         assert item.level in catalog.LEVELS
         assert item.reversible.startswith(catalog.REVERSIBLE)
         assert item.features and all(f.startswith("OPT-") for f in item.features)
-        assert item.prompt.startswith(f"[{item.level.capitalize()}] ")
+        assert item.detail.startswith(item.level)  # the level moved from the question to the dim line (D37)
+        assert len(item.prompt) <= 50 and "(" not in item.prompt and "[" not in item.prompt
         if item.default:
             assert item.level in ("safe", "recommended"), item.id
 

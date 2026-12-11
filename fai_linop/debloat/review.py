@@ -123,22 +123,30 @@ def review_startup(ctx: Context) -> tuple[str, list[str]]:
 
 
 REVIEWS: tuple[tuple[str, str, str, Review], ...] = (
-    ("packages", "Review explicitly installed packages nothing else needs?", "Installed packages", review_packages),
-    ("optional", "Review installed optional / debloat-catalogue packages?", "Optional packages", review_optional),
-    ("services", "Review enabled system services and failed units?", "Services", review_services),
-    ("startup", "Review startup programs (autostart entries, user units)?", "Startup programs", review_startup),
+    ("packages", "Review packages nothing else needs?", "Installed packages", review_packages),
+    ("optional", "Review optional packages?", "Optional packages", review_optional),
+    ("services", "Review services and failed units?", "Services", review_services),
+    ("startup", "Review startup programs?", "Startup programs", review_startup),
 )
+REVIEW_DETAILS = {  # the dim line before each question (D37)
+    "packages": "explicitly installed packages that nothing else depends on",
+    "optional": "installed packages from the optional / debloat catalogue",
+    "services": "enabled system services",
+    "startup": "autostart entries and user units",
+}
 
 
 class ReviewModule(SecurityModule):
     id = "debloat.review"
     title = "Package / service / startup review (read-only)"
+    ask = "Review packages and services"
+    summary = "lists what is installed, enabled and started; read-only"
     order = 740
     menu = "debloat"
     features = ("DBL-002",)
 
     def questions(self, ctx: Context) -> list[Question]:
-        return [Question(key, prompt, default=True) for key, prompt, _, _ in REVIEWS]
+        return [Question(key, prompt, default=True, detail=REVIEW_DETAILS[key]) for key, prompt, _, _ in REVIEWS]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         return unsupported_family(ctx)

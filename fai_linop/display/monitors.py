@@ -106,6 +106,8 @@ def block_change(targets: Sequence[Any], state: DisplayState | None, tie_break: 
 class MonitorsModule(Module):
     id = "display.monitors"
     title = "Monitors"
+    ask = "Set up your monitors"
+    summary = "the best mode for each monitor, your layout from the profile"
     features = ("DSP-002", "DSP-003", "DSP-004", "DSP-005", "DSP-006", "DSP-007", "DSP-008", "DSP-009")
     reversible = True
     order = 520  # after the desktops: the Hyprland module deploys hyprland.conf with the block markers first
@@ -148,9 +150,10 @@ class MonitorsModule(Module):
         return []
 
     def questions(self, ctx: Context) -> list[Question]:
-        return [Question("tie_break", "When the highest resolution and the highest refresh rate cannot be used "
-                         "together, prefer", kind="choice", default=ctx.profile.setting("display", "tie_break"),
-                         choices=TIE_BREAKS, hints=TIE_BREAK_HINTS)]
+        return [Question("tie_break", "Which comes first?", kind="choice",
+                         default=ctx.profile.setting("display", "tie_break"), choices=TIE_BREAKS,
+                         hints=TIE_BREAK_HINTS,
+                         detail="when the highest resolution and refresh rate cannot be used together")]
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         backend = self.backend(ctx)

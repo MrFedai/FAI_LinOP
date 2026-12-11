@@ -58,7 +58,8 @@ class OptimizeModule(RemovalModule):
         return item.default
 
     def questions(self, ctx: Context) -> list[Question]:
-        return [Question(item.id, item.prompt, default=self.item_default(ctx, item)) for item in self.items()]
+        return [Question(item.id, item.prompt, default=self.item_default(ctx, item), detail=item.detail)
+                for item in self.items()]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         return unsupported_family(ctx)

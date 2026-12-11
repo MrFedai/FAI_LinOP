@@ -43,7 +43,7 @@ from fai_linop.package.base import unified_diff
 from fai_linop.package.repos import repo_for
 from fai_linop.security.base import Step
 from fai_linop.ui import keys
-from fai_linop.ui.keys import question_text
+from fai_linop.ui.keys import detail_text, question_text
 
 ITEMS = ("steam", "lutris", "heroic", "wine", "gamemode", "mangohud")  # [gaming] items (core/profile.py)
 V25_ITEMS = ("steam", "gamemode")  # GAM-002: the v2.5 set
@@ -142,6 +142,8 @@ def selected(value: Any) -> list[str]:
 class SetupModule(GamingModule):
     id = "gaming.setup"
     title = "Gaming: applications and GameMode"
+    ask = "Set up gaming"
+    summary = "Steam, Lutris, Heroic, Wine, GameMode, MangoHud — pick what you want"
     order = 710
     features = ("GAM-001", "GAM-002", "GAM-006", "GAM-007", "GAM-009")
 
@@ -154,12 +156,16 @@ class SetupModule(GamingModule):
 
         def sources(console: Any, stream: Any, chosen: list[str]) -> None:
             for repo_id, users in self.sources_to_ask(ctx, catalog, chosen).items():
-                prompt = f"{'Allow' if repo_id == 'aur' else 'Enable'} {repo_for(repo_id).title} for " \
-                         f"{', '.join(users)}? Third-party / optional source (asked once per run)"
+                title = repo_for(repo_id).title
+                prompt = f"{'Allow' if repo_id == 'aur' else 'Enable'} {title}?"
+                if len(prompt) > 50:
+                    prompt = "Enable this extra source?"
+                console.print(detail_text(f"{title} for {', '.join(users)}: a third-party / optional source, "
+                                          "asked once per run"))
                 approval_question(ctx, repo_id, prompt).picker(console, stream, False)  # type: ignore[misc]
 
         # only "items" is answered (saved as [gaming] items); source approvals stay in this run (base.py)
-        return [PickerQuestion("items", "Gaming applications", kind="checklist", default=list(V25_ITEMS),
+        return [PickerQuestion("items", "Pick gaming applications", kind="checklist", default=list(V25_ITEMS),
                                picker=items_picker(catalog, sources))]
 
     @staticmethod

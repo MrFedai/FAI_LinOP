@@ -259,7 +259,8 @@ class TypedQuestion(Question):
     word: str = ""
 
 
-def typed_question(ctx: Context, key: str, prompt: str, *, word: str, warning: str, default: bool) -> TypedQuestion:
+def typed_question(ctx: Context, key: str, prompt: str, *, word: str, warning: str, default: bool,
+                   detail: str = "") -> TypedQuestion:
     """``key`` is saved in the profile as the wish; the confirmation itself is kept in ``ctx.facts`` for this run."""
 
     def pick(console: Any, stream: Any, previous: Any) -> bool:
@@ -278,7 +279,7 @@ def typed_question(ctx: Context, key: str, prompt: str, *, word: str, warning: s
         ctx.log.record("info", f"{prompt} -> typed confirmation given", key=key)
         return True
 
-    return TypedQuestion(key, prompt, kind="typed", default=default, picker=pick, word=word)
+    return TypedQuestion(key, prompt, kind="typed", default=default, picker=pick, word=word, detail=detail)
 
 
 def confirmed(ctx: Context, key: str) -> bool:

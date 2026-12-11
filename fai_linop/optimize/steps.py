@@ -86,6 +86,8 @@ def zram_active(ctx: Context) -> bool:
 class StepsModule(OptimizeModule):
     id = "optimize.steps"
     title = "System optimisation"
+    ask = "Optimize the system"
+    summary = "SSD TRIM, journal size, power profiles, ZRAM, Bluetooth, reports"
     order = 800
     features = ("OPT-001", "OPT-002", "OPT-003", "OPT-005", "OPT-009", "OPT-010")
 

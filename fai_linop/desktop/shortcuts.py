@@ -384,8 +384,8 @@ def conflicts_for(binding: Binding, target: str, owners: Mapping[str, Sequence[s
     return [Conflict(binding.id, binding.keys, ref) for ref in owners.get(binding.keys, ()) if ref != target]
 
 
-CONFLICT_QUESTION = ("A shortcut you already use conflicts with the portable model: replace it? "
-                     "(no = keep yours and skip that binding)")
+CONFLICT_QUESTION = "Replace shortcuts you already use?"
+CONFLICT_DETAIL = "when a key is already taken; no = keep yours and skip that one"
 
 
 def conflict_note(conflict: Conflict) -> str:
@@ -489,12 +489,13 @@ class GeneratedDesktop(Module):
 
     def questions(self, ctx: Context) -> list[Question]:
         return [
-            Question("theme", f"Colour mode for {self.title} (keep = leave it as it is)", kind="choice",
+            Question("theme", "Which colour mode?", kind="choice",
                      default=ctx.profile.setting("theme", "mode"), choices=("dark", "light", "keep"),
-                     hints=THEME_MODE_HINTS),
-            Question("shortcuts", f"Generate the portable shortcuts (Alt+W, Alt+Return, ...) for {self.title}?",
-                     default=ctx.profile.setting("shortcuts", "apply")),
-            Question("replace_conflicts", CONFLICT_QUESTION, default=False),
+                     hints=THEME_MODE_HINTS, detail=f"for {self.title}; keep leaves it as it is"),
+            Question("shortcuts", "Add your shortcuts?", default=ctx.profile.setting("shortcuts", "apply"),
+                     detail=f"Alt+W, Alt+Return, ... the same keys as on GNOME, for {self.title}"),
+            Question("replace_conflicts", CONFLICT_QUESTION, default=False, detail=CONFLICT_DETAIL,
+                     when=lambda answers: bool(answers.get("shortcuts"))),  # no shortcuts, no conflicts (D37)
         ]
 
     def skip_reason(self, ctx: Context) -> str:

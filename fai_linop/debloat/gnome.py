@@ -34,7 +34,7 @@ MODULE_ID = "debloat.gnome"
 GROUP = "debloat"
 REMOVABLE = ("repo", "ppa", "copr", "aur")  # resolution methods removed through the native package manager
 KEY = "remove"  # [debloat.gnome] remove = [logical ids]
-TITLE = "GNOME debloat: apps to remove"
+TITLE = "Pick GNOME apps to remove"
 NOTHING = "nothing to remove here"
 
 
@@ -105,6 +105,8 @@ def app_picker(apps: list[tuple[str, str]]) -> Callable[[Any, Any, Any], list[st
 class GnomeDebloatModule(RemovalModule):
     id = MODULE_ID
     title = "GNOME debloat"
+    ask = "Remove GNOME apps you do not use"
+    summary = "pick from the installed GNOME extras; removals are not rolled back"
     order = 750
     menu = "debloat"
     reversible = False  # package removals are not rolled back (D6)

@@ -100,8 +100,8 @@ class AurProvider(PackageProvider):
 
     @staticmethod
     def review_question(names: Sequence[str]) -> Question:
-        return Question("aur_review_ok", f"Reviewed the PKGBUILD of {', '.join(names)}. Build and install from the AUR?",
-                        default=False)
+        return Question("aur_review_ok", "Build and install from the AUR?", default=False,
+                        detail=f"after you reviewed the PKGBUILD of {', '.join(names)}")
 
 
 def bootstrap_actions(build_root: Path, helper: str = "yay", commit: str = "") -> list[Action]:

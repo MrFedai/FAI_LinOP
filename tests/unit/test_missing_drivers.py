@@ -196,7 +196,8 @@ def test_bluetooth_firmware_failure_plans_the_distro_package(make_ctx, tmp_path,
     assert m.skip_reason(ctx) == ""
     assert m.validate(ctx, {}) == []
     pkg = INTEL_BT[distro]
-    assert pkg in m.ask_prompt(ctx) and "intel/ibt-0040-0041.sfi" in m.ask_prompt(ctx)
+    assert m.ask_prompt(ctx) == "Install missing drivers?"
+    assert pkg in m.ask_detail(ctx) and "intel/ibt-0040-0041.sfi" in m.ask_detail(ctx)
     plan = m.plan(ctx, {})
     assert [a.id for a in plan.actions] == ["drivers.install"]
     action = plan.actions[0]
