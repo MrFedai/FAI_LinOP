@@ -16,7 +16,7 @@ from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan
 from fai_linop.fonts.manager import package_manager
-from fai_linop.optimize.base import OptimizeModule
+from fai_linop.optimize.base import OptimizeModule, describe
 from fai_linop.optimize.catalog import Item
 from fai_linop.package.pacman import PacmanProvider
 from fai_linop.security.base import Step, install_plan, resolvable
@@ -50,11 +50,10 @@ class CleanupModule(OptimizeModule):
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         plan = Plan(self.id)
-        items = {item.id: item for item in self.items()}
-        if answers.get("cache"):
-            self._cache(ctx, plan, items["cache"])
-        if answers.get("temp"):
-            self._temp(ctx, plan, items["temp"])
+        for item in self.selected(ctx, answers):
+            before = len(plan.actions)
+            {"cache": self._cache, "temp": self._temp}[item.id](ctx, plan, item)
+            describe(item, plan.actions[before:])
         return plan
 
     def _cache(self, ctx: Context, plan: Plan, item: Item) -> None:

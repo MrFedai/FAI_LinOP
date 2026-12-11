@@ -18,6 +18,7 @@ DEFAULT_LEVELS = ("safe", "recommended")  # only these may be on by default (D26
 EXPLAIN = ("what", "why", "risk", "reversible")
 REVERSIBLE = ("yes", "partial", "no", "read-only")
 MODULES = ("optimize.steps", "optimize.cleanup")
+SHORT_MAX = 70
 
 
 class CatalogError(LinopError):
@@ -36,6 +37,7 @@ class Item:
     why: str
     risk: str
     reversible: str
+    short: str  # what it does and why, on the plan line
     features: tuple[str, ...] = ()
     note: str = ""  # [item.*] detail: what it does, shown dim before the question
 
@@ -64,9 +66,11 @@ def problems(data: Mapping[str, Any]) -> list[str]:
         if not isinstance(raw, dict):
             out.append(f"{where}: not a table")
             continue
-        for key in ("title", "question", *EXPLAIN):
+        for key in ("title", "question", "short", *EXPLAIN):
             if not isinstance(raw.get(key), str) or not raw[key].strip():
                 out.append(f"{where}.{key}: required text missing")
+        if isinstance(raw.get("short"), str) and len(raw["short"]) > SHORT_MAX:
+            out.append(f"{where}.short: longer than {SHORT_MAX} characters")
         if raw.get("level") not in LEVELS:
             out.append(f"{where}.level: {raw.get('level')!r} is not one of {', '.join(LEVELS)}")
         if raw.get("module") not in MODULES:
@@ -89,7 +93,7 @@ def parse(data: Mapping[str, Any]) -> dict[str, Item]:
     if found:
         raise CatalogError("data/optimizations.toml: " + "; ".join(found))
     return {iid: Item(iid, raw["module"], raw["level"], raw["default"], raw["title"], raw["question"], raw["what"],
-                      raw["why"], raw["risk"], raw["reversible"], tuple(raw.get("features", ())),
+                      raw["why"], raw["risk"], raw["reversible"], raw["short"], tuple(raw.get("features", ())),
                       str(raw.get("detail", "")))
             for iid, raw in data["item"].items()}
 

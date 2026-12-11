@@ -1,6 +1,6 @@
 """Optimisation module ``optimize.steps`` (OPT-001, OPT-002, OPT-003, OPT-005, OPT-009, OPT-010; ArCoN F27).
 
-One question per catalogue item (``data/optimizations.toml``: level, what / why / risk / reversible). Every step
+No question per item (v4.1.1 405): the profile or the default of ``data/optimizations.toml`` picks them. Every step
 checks the current state first (idempotent: an enabled timer, an identical file, an installed package plan nothing),
 root files are written with a verified backup and restored by rollback, service changes carry their exact undo.
 
@@ -10,7 +10,8 @@ root files are written with a verified backup and restored by rollback, service 
   or the other daemon.
 - ZRAM: zram-generator (installed when missing; v2.5 skipped silently) + linop-owned
   ``/etc/systemd/zram-generator.conf.d/50-linop.conf``; skipped when ZRAM swap is already active (Fedora default).
-- Bluetooth: ``AutoEnable=true`` in ``[Policy]`` of ``/etc/bluetooth/main.conf`` (v2.5 used sed) + bluetooth.service.
+- Bluetooth: ``AutoEnable=true`` in ``[Policy]`` of ``/etc/bluetooth/main.conf`` (v2.5 used sed) + bluetooth.service;
+  the file is left alone when it has no active line and its comment says true is the default.
 - ananicy-cpp: Arch only; elsewhere the mapping's "unavailable" reason is reported as unsupported.
 - Reports (read-only): boot / services, network, storage health, memory (``optimize/reports.py``).
 """
@@ -22,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan
-from fai_linop.optimize.base import OptimizeModule, hardware, service_steps, sys_path, unit_exists
+from fai_linop.optimize.base import OptimizeModule, describe, hardware, service_steps, sys_path, unit_exists
 from fai_linop.optimize.catalog import Item
 from fai_linop.optimize.reports import boot_report, disk_report, memory_report, network_report, report_step
 from fai_linop.package.base import unified_diff
@@ -78,6 +79,27 @@ def autoenable(text: str) -> str:
     return "".join(lines)
 
 
+def autoenable_is_default(text: str) -> bool:
+    """No active ``AutoEnable`` in ``[Policy]`` and the comment above the commented one says it defaults to true."""
+    section, found = "", False
+    comment: list[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section, comment = stripped[1:-1].strip(), []
+        elif not stripped.startswith("#"):
+            if section == "Policy" and re.match(r"^AutoEnable\s*=", stripped):
+                return False
+            comment = []
+        elif section == "Policy":
+            if re.match(r"^#\s*AutoEnable\s*=", stripped):
+                found = found or "defaults to 'true'" in " ".join(" ".join(comment).split()).lower()
+                comment = []
+            else:
+                comment.append(stripped.lstrip("#"))
+    return found
+
+
 def zram_active(ctx: Context) -> bool:
     res = ctx.runner.run(["swapon", "--show=NAME", "--noheadings"], mutating=False)
     return res.ok and "zram" in res.stdout
@@ -93,13 +115,13 @@ class StepsModule(OptimizeModule):
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         plan = Plan(self.id)
-        for item in self.items():
-            if not answers.get(item.id):
-                continue
+        for item in self.selected(ctx, answers):
+            before = len(plan.actions)
             if item.id in REPORTS:
                 self._report(ctx, plan, item)
             else:
                 getattr(self, f"_{item.id}")(ctx, plan, item)
+            describe(item, plan.actions[before:])
         return plan
 
     # ---------------------------------------------------------------- items
@@ -199,14 +221,17 @@ class StepsModule(OptimizeModule):
         if current is None:
             plan.notes.append(f"Bluetooth: {BLUETOOTH_CONF} not found (bluez not installed) — nothing changed")
             return
-        new = autoenable(current)
+        default_on = autoenable_is_default(current)
+        new = current if default_on else autoenable(current)
+        if default_on:
+            plan.notes.append("Bluetooth AutoEnable: already the default")
         if new != current:
             plan.actions.append(Step(
                 "bluetooth.file", f"Set AutoEnable=true in {BLUETOOTH_CONF} (backup first)", kind="file",
                 path=str(path), content=new, diff=unified_diff(current, new, BLUETOOTH_CONF), details=item.explain()))
         steps = service_steps(ctx, "bluetooth", "bluetooth.service", "Bluetooth", item)
         plan.actions += steps
-        if new == current and not steps:
+        if new == current and not steps and not default_on:
             plan.notes.append("Bluetooth: AutoEnable already on and bluetooth.service running — nothing to do")
 
     def _ananicy(self, ctx: Context, plan: Plan, item: Item) -> None:

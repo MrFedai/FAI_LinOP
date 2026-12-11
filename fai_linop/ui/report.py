@@ -78,6 +78,21 @@ def system_details(info: SystemInfo) -> list[tuple[str, str]]:
     return rows
 
 
+def changes(plan: Plan) -> int:
+    """Actions that change something: read-only reports are not counted (v4.1.1 405)."""
+    return sum(a.kind != "report" for a in plan.actions)
+
+
+def plan_count(plan: Plan) -> str:
+    """"6 change(s), 3 report(s)"; a side that is zero is left out."""
+    changed = changes(plan)
+    reports = len(plan.actions) - changed
+    parts = [f"{changed} change(s)"] if changed or not reports else []
+    if reports:
+        parts.append(f"{reports} report(s)")
+    return ", ".join(parts)
+
+
 class Reporter:
     def __init__(self, log: RunLog) -> None:
         self.log = log
@@ -129,8 +144,9 @@ class Reporter:
             self.log.warning(problem)
 
     def show_plan(self, module: Module, plan: Plan, verbose: bool) -> None:
-        self.log.record("info", f"{module.title}: {len(plan.actions)} change(s)")
-        self.console.print(f"[*] {self.log.masker.mask(module.title)}: {len(plan.actions)} change(s)",
+        count = plan_count(plan)
+        self.log.record("info", f"{module.title}: {count}")
+        self.console.print(f"[*] {self.log.masker.mask(module.title)}: {count}",
                            style="bold green", markup=False, highlight=False)
         for action in plan.actions:
             marks = []
@@ -166,7 +182,7 @@ class Reporter:
             table.add_column("Reversible")
             for module, plan in items:
                 rev = "yes" if module.reversible and all(a.reversible for a in plan.actions) else "partial"
-                table.add_row(escape(module.title), str(len(plan.actions)), rev)
+                table.add_row(escape(module.title), str(changes(plan)), rev)
             self.console.print(table)
 
     def show_report(self, results: Sequence[ModuleResult], dry_run: bool) -> None:

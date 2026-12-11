@@ -51,6 +51,8 @@ Per-feature details: [`MIGRATION_MATRIX.md`](MIGRATION_MATRIX.md); registry: `fa
 | `[wallpaper] mode`, `repo` | same keys (`mode = "none"` is solid black) |
 | `[cleanup]`, `[terminal]`, `[shell]` | same names; v4 adds `[apps]`, `[theme]`, `[fonts]`, `[desktop]`, `[shortcuts]`, `[gaming]`, `[security]` |
 
+Since v4.1.1 optimisation / cleanup / review steps are no longer asked one by one; pick them in the profile (`["optimize.steps"] zram = false`, `["optimize.cleanup"] temp = false`, `["debloat.review"] services = false`).
+
 Start from `profiles/mrfedai.toml` or the template. An unknown module id or package fails validation and names the key.
 
 ## Removed, deferred, changed on purpose

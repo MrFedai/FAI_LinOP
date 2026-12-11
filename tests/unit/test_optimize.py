@@ -55,7 +55,7 @@ def test_every_item_explains_what_why_risk_reversible_and_has_a_level():
 
 
 def test_catalogue_validation_names_each_problem():
-    good = {"module": "optimize.steps", "level": "safe", "default": True, "title": "t", "question": "q",
+    good = {"module": "optimize.steps", "level": "safe", "default": True, "title": "t", "question": "q", "short": "s",
             "what": "w", "why": "y", "risk": "r", "reversible": "yes", "features": ["OPT-001"]}
     assert catalog.problems({"item": {"a": good}}) == []
     bad = {"item": {
@@ -75,14 +75,14 @@ def test_catalogue_validation_names_each_problem():
 
 def test_owner_profile_defaults_are_safe_and_recommended_only(make_ctx, tmp_path):
     ctx, _ = m9_ctx(make_ctx, tmp_path, profile=OWNER.read_text(encoding="utf-8"))
-    on = [k for k, v in steps().default_answers(ctx).items() if v]
+    on = [i.id for i in steps().selected(ctx, {})]
     assert on == ["trim", "journald", "power", "zram", "bluetooth", "boot", "disk", "memory"]
     levels = {i.id: i.level for i in catalog.load().values()}
     assert all(levels[k] in ("safe", "recommended") for k in on)
     assert "ananicy" not in on
-    assert CleanupModule().default_answers(ctx) == {"cache": True, "temp": True}
+    assert [i.id for i in CleanupModule().selected(ctx, {})] == ["cache", "temp"]
     ctx2, _ = m9_ctx(make_ctx, tmp_path / "keep", profile="[cleanup]\norphans = false\ncache = \"keep\"\n")
-    assert CleanupModule().default_answers(ctx2) == {"cache": False, "temp": True}
+    assert [i.id for i in CleanupModule().selected(ctx2, {})] == ["temp"]
 
 
 # ------------------------------------------------------------------ TRIM (OPT-001)
@@ -215,7 +215,7 @@ def test_bluetooth_needs_an_adapter_and_backs_up_main_conf(make_ctx, tmp_path):
 def test_there_is_no_update_question_and_a_saved_answer_plans_nothing(make_ctx, tmp_path):
     ctx, _ = m9_ctx(make_ctx, tmp_path)
     assert "update" not in [q.key for q in steps().questions(ctx)]
-    assert steps().plan(ctx, {"update": True}).empty
+    assert steps().plan(ctx, {**only(), "update": True}).empty  # every real step off: nothing from "update"
 
 
 def test_reports_are_read_only_and_summarise(make_ctx, tmp_path):
@@ -257,7 +257,7 @@ def test_cleanup_never_queries_or_removes_orphans(make_ctx, tmp_path, family):
     ctx, runner = m9_ctx(make_ctx, tmp_path, family=family, profile="[cleanup]\norphans = true\n",
                          programs={"paccache": "/usr/bin/paccache"})
     module = CleanupModule()
-    assert [q.key for q in module.questions(ctx)] == ["cache", "temp"]
+    assert module.questions(ctx) == []
     plan = module.plan(ctx, {"orphans": True, "cache": True, "temp": True})
     words = {w for a in plan.actions for w in a.argv}
     assert not words & {"remove", "autoremove", "-R", "-Rs", "-Rns"}

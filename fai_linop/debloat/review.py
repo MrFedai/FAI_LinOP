@@ -1,6 +1,8 @@
 """Package / service / startup review ``debloat.review`` (DBL-002; brief phase 9 "Allow users to inspect").
 
-Read-only: nothing is removed, disabled or changed. Each review prints one line and writes the full list to the log
+Read-only: nothing is removed, disabled or changed. All reviews run unless the profile turns one off
+(``["debloat.review"] services = false``; no question per review, v4.1.1 405).
+Each review prints one line and writes the full list to the log
 file (``-v`` shows it on screen too); protected packages and essential services are marked so the list is not read
 as a removal suggestion. Removing something stays an explicit choice (GNOME debloat catalogue or the package
 manager); disabling a service is not offered here ("do not disable services without understanding their purpose").
@@ -122,18 +124,12 @@ def review_startup(ctx: Context) -> tuple[str, list[str]]:
             f"{len(units)} enabled user unit(s)"), listing
 
 
-REVIEWS: tuple[tuple[str, str, str, Review], ...] = (
-    ("packages", "Review packages nothing else needs?", "Installed packages", review_packages),
-    ("optional", "Review optional packages?", "Optional packages", review_optional),
-    ("services", "Review services and failed units?", "Services", review_services),
-    ("startup", "Review startup programs?", "Startup programs", review_startup),
+REVIEWS: tuple[tuple[str, str, Review], ...] = (
+    ("packages", "Installed packages", review_packages),
+    ("optional", "Optional packages", review_optional),
+    ("services", "Services", review_services),
+    ("startup", "Startup programs", review_startup),
 )
-REVIEW_DETAILS = {  # the dim line before each question (D37)
-    "packages": "explicitly installed packages that nothing else depends on",
-    "optional": "installed packages from the optional / debloat catalogue",
-    "services": "enabled system services",
-    "startup": "autostart entries and user units",
-}
 
 
 class ReviewModule(SecurityModule):
@@ -146,15 +142,16 @@ class ReviewModule(SecurityModule):
     features = ("DBL-002",)
 
     def questions(self, ctx: Context) -> list[Question]:
-        return [Question(key, prompt, default=True, detail=REVIEW_DETAILS[key]) for key, prompt, _, _ in REVIEWS]
+        return []  # the module's yes/no is enough: every review is read-only (v4.1.1 405)
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         return unsupported_family(ctx)
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         plan = Plan(self.id)
-        for key, _, title, review in REVIEWS:
-            if answers.get(key):
+        saved = ctx.profile.section(self.profile_section)
+        for key, title, review in REVIEWS:
+            if answers.get(key, saved.get(key, True)):
                 plan.actions.append(review_step(f"review.{key}", f"{title} (read-only)", review))
         if plan.actions:
             plan.notes.append("review only: nothing is removed or disabled; remove with the GNOME debloat catalogue "

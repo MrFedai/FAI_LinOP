@@ -4,7 +4,9 @@
   ``tmp_path``). Root-owned files are written by ``security/base.py`` ``write_file`` (verified backup first, then
   ``sudo install`` through the CommandRunner) and restored by its rollback.
 - ``OptimizeModule``: the ordered step runner of ``security/base.py`` (journal, undo commands, first failure stops),
-  questions generated from ``data/optimizations.toml`` (one per item, the level in front, the catalogue default).
+  no questions of its own (v4.1.1 405): the items of ``data/optimizations.toml`` that run are the saved profile
+  answers (``["optimize.steps"] zram = false``), else the default; each item's first plan line says what it does
+  and why (``<title>: <short> [Level]``).
 - ``service_steps``: enable / start a unit only when it is not already, with the exact undo of what was changed.
 """
 
@@ -13,7 +15,7 @@ from __future__ import annotations
 from functools import partial
 from typing import Any
 
-from fai_linop.core.module import Context, Problem, Question
+from fai_linop.core.module import Action, Context, Problem, Question
 from fai_linop.core.paths import sys_path as _sys_path
 from fai_linop.debloat.base import RemovalModule
 from fai_linop.fonts.manager import unsupported_family
@@ -46,6 +48,17 @@ def service_steps(ctx: Context, step_id: str, unit: str, label: str, item: Item 
     return []
 
 
+def describe(item: Item, actions: list[Action]) -> None:
+    """The item's first plan line states its purpose; the technical line and the explanation stay in -v."""
+    if not actions:
+        return
+    first = actions[0]
+    explain = [line for line in item.explain() if line not in first.details]
+    first.details = [first.description, *first.details, *explain]
+    suffix = " (read-only)" if first.kind == "report" else ""
+    first.description = f"{item.title}: {item.short} [{item.level.capitalize()}]{suffix}"
+
+
 class OptimizeModule(RemovalModule):
     menu = "optimize"
 
@@ -56,8 +69,13 @@ class OptimizeModule(RemovalModule):
         return item.default
 
     def questions(self, ctx: Context) -> list[Question]:
-        return [Question(item.id, item.prompt, default=self.item_default(ctx, item), detail=item.detail)
-                for item in self.items()]
+        return []  # the module's yes/no is enough: its items are already approved (v4.1.1 405)
+
+    def selected(self, ctx: Context, answers: dict[str, Any]) -> list[Item]:
+        """The items to run: ``answers``, else the saved profile value, else the default."""
+        saved = ctx.profile.section(self.profile_section)
+        return [item for item in self.items()
+                if answers.get(item.id, saved.get(item.id, self.item_default(ctx, item)))]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         return unsupported_family(ctx)
