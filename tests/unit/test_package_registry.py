@@ -6,7 +6,7 @@ import re
 
 from fai_linop.core import features as F
 
-M3_IDS = ("SYS-001", "SYS-008", *(f"SYS-0{n}" for n in range(34, 47)))
+M3_IDS = ("SYS-001", "SYS-008", *(f"SYS-0{n}" for n in range(34, 47)), "SYS-052")  # SYS-052: v4.1.0 1.3 (package/drivers.py)
 DONE = ("Implemented", "Tested", "Verified")
 
 
