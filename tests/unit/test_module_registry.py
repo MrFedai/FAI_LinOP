@@ -43,7 +43,8 @@ def test_registry_lists_the_m5_modules_explicitly():
 
 
 D38_DEFERRED = {"gaming.setup", "gaming.drivers", "desktop.hyprland", "display.monitors", "security.firewall",
-                "security.hardening", "security.ssh", "security.hardened", "security.scan"}
+                "security.hardening", "security.ssh", "security.hardened", "security.scan",
+                "security.tools"}  # D38 h (v4.1.1)
 
 
 def test_d38_deferred_modules_leave_the_flow_but_stay_registered():
@@ -51,13 +52,13 @@ def test_d38_deferred_modules_leave_the_flow_but_stay_registered():
     them (rollback of an older run) and every one carries a reason."""
     reg = default_registry()
     active = {m.id for m in reg.modules()}
-    assert len(reg.all_modules()) == 31 and len(active) == 22 and len(reg) == 22
+    assert len(reg.all_modules()) == 31 and len(active) == 21 and len(reg) == 21
     assert {m.id for m, _ in reg.deferred()} == D38_DEFERRED and not (active & D38_DEFERRED)
     for module_id in D38_DEFERRED:
         assert reg.get(module_id) is not None and reg.deferred_reason(module_id)
     assert reg.for_menu("gaming") == [] and {m.id for m, _ in reg.deferred_for_menu("gaming")} == {
         "gaming.setup", "gaming.drivers"}
-    assert {"desktop.gnome", "system.base", "debloat.review", "security.tools"} <= active
+    assert {"desktop.gnome", "system.base", "debloat.review", "apps.install"} <= active
 
 
 def test_deferred_id_must_be_registered():

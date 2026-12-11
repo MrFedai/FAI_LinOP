@@ -125,7 +125,7 @@ def test_arch_name_missing_from_repos_is_reported_not_sent_to_aur(tmp_path):
 
 def test_fedora_flatpak_fallback_labelled_and_flathub_line(tmp_path):
     runner = fake("fedora", offered={"flatpak"})  # vlc missing from the repos here
-    plan = manager("fedora", runner, tmp_path).plan_install(["code", "vlc", "gobuster"])
+    plan = manager("fedora", runner, tmp_path).plan_install(["code", "vlc", "gobuster"], approved={"flathub"})
     assert ids(plan) == ["repo.flathub", "dnf.install", "flatpak.install"]
     assert plan.actions[1].argv[-1] == "flatpak"  # flatpak itself first
     flat = plan.actions[2]
@@ -143,15 +143,27 @@ def test_fedora_without_flatpak_fallback(tmp_path):
     assert any("code" in n and "flathub" in n for n in plan.notes)
 
 
-def test_ask_flathub_needs_the_explicit_yes(tmp_path):
-    """D38 g (apps.install): the D22 setting alone no longer adds the remote."""
+def test_flathub_needs_the_one_yes(tmp_path):
+    """D38 g: the D22 setting alone never adds the remote; the shared yes (profile approved_repos) or an explicit
+    approval does."""
     runner = fake("fedora", offered={"flatpak"})
     pm = manager("fedora", runner, tmp_path)
-    plan = pm.plan_install(["code", "vlc"], ask_flathub=True)
+    plan = pm.plan_install(["code", "vlc"])
     assert plan.actions == [] and plan.refused_repos == ["flathub"]
-    approved = pm.plan_install(["code", "vlc"], approved=["flathub"], ask_flathub=True)
+    assert plan.report.needs_repo == ["com.visualstudio.code (flathub)", "org.videolan.VLC (flathub)"]
+    assert any("needs your yes" in n for n in plan.notes)
+    approved = pm.plan_install(["code", "vlc"], approved=["flathub"])
     assert ids(approved) == ["repo.flathub", "dnf.install", "flatpak.install"]
+    shared = manager("fedora", runner, tmp_path, approvals=lambda: ["flathub", "aur"])
+    assert ids(shared.plan_install(["code", "vlc"])) == ["repo.flathub", "dnf.install", "flatpak.install"]
     assert only_reads(runner)
+
+
+def test_shared_approvals_carry_only_flathub(tmp_path):
+    """The shared yes is Flathub's alone: an AUR yes given in Applications does not approve AUR elsewhere."""
+    runner = fake("arch", offered={"zsh"})
+    pm = manager("arch", runner, tmp_path, approvals=lambda: ["aur"])
+    assert pm.plan_install(["zsh", "google-chrome"]).refused_repos == ["aur"]
 
 
 def test_fedora_copr_needs_approval(tmp_path):

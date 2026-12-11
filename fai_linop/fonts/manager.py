@@ -24,7 +24,7 @@ from typing import Any
 
 from fai_linop.core.errors import LinopError, UnsupportedSystem
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem
-from fai_linop.core.profile import Profile
+from fai_linop.core.profile import Profile, approved_repos
 from fai_linop.core.runner import CommandRunner, failure_reason, os_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.dotfiles.deploy import DeployPlan, sha256, write_changes
@@ -454,6 +454,7 @@ def package_manager(ctx: Context) -> PackageManager:
                             version=getattr(dist, "package_version", dist.version_id) or None,
                             aur_helper=profile.setting("packages", "aur_helper"),
                             flatpak_fallback=profile.setting("packages", "flatpak_fallback"),
-                            state_dir=ctx.paths.state_dir)
+                            state_dir=ctx.paths.state_dir,
+                            approvals=lambda: approved_repos(ctx.profile))  # D38 g: one Flathub yes, every module
         ctx.facts["package_manager"] = pm
     return pm

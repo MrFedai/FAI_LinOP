@@ -6,13 +6,15 @@ Ubuntu variant of the one apt provider (D4).
 
 ``PackageManager`` turns logical ids (data/packages.toml) into a plan:
 native repo installs (one batch), AUR installs (PKGBUILD review list), Flathub installs labelled "Flatpak" (D22),
-and third-party repositories as separate, approval-gated lines (repos.py). Installed packages are skipped
+and third-party repositories as separate, approval-gated lines (repos.py). The Flathub remote is added only after
+the one shared yes (D38 g: ``approvals`` reads the profile's ``[apps.install] approved_repos``); without it the
+Flatpak packages are reported as needing that yes. Installed packages are skipped
 (idempotent); unknown / unavailable ids and names missing from the repositories are reported, never guessed.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,7 @@ NATIVE_PROVIDERS: tuple[type[PackageProvider], ...] = (PacmanProvider, UbuntuApt
 # SYS-044 (v2.5: bc git base-devel reflector / build-essential). bc is no longer needed (registry, M0) and stays
 # in the table only as a mapped name; reflector is added on Arch.
 BASE_IDS = ("git", "base-devel")
+FLATHUB = "flathub"  # the one shared approval (D38 g)
 
 
 def select_provider(family: str, runner: CommandRunner, distro_id: str | None = None) -> PackageProvider:
@@ -72,6 +75,7 @@ class PackageManager:
         flatpak_fallback: bool = True,
         state_dir: Path | None = None,
         repo_state: RepoState | None = None,
+        approvals: Callable[[], Collection[str]] | None = None,
     ) -> None:
         self.runner = runner
         self.family = family
@@ -86,6 +90,7 @@ class PackageManager:
         self.flatpak_fallback = flatpak_fallback
         self.state_dir = state_dir or Paths.from_env().state_dir
         self.repos = repo_state or RepoState(runner)
+        self.approvals = approvals  # D38 g: the sources the user allowed once, read at plan time (shared yes)
 
     # ------------------------------------------------------------ resolve
     def resolve(self, ids: Iterable[str]) -> list[Resolution]:
@@ -97,9 +102,9 @@ class PackageManager:
 
     # ------------------------------------------------------------ install
     def plan_install(self, ids: Iterable[str] = (), *, custom: Sequence[str] = (), approved: Collection[str] = (),
-                     module_id: str = "packages", ask_flathub: bool = False) -> PackagePlan:
-        """``ask_flathub``: a missing Flathub remote is added only when "flathub" is in ``approved`` (apps.install,
-        D38 g); without it the D22 fallback setting approves it."""
+                     module_id: str = "packages") -> PackagePlan:
+        """A missing Flathub remote is added only when "flathub" is in ``approved`` or in the shared ``approvals``
+        (D38 g, one yes for every module); the D22 ``flatpak_fallback`` setting alone never adds it."""
         plan = PackagePlan(module_id)
         report = plan.report
         native: list[tuple[str, str, str]] = []  # (id, name, required repo)
@@ -143,8 +148,9 @@ class PackageManager:
                 report.unknown.append(f"{name}: not in the {self.column} repositories (custom list; not sent to the AUR)")
 
         # third-party / optional repositories: separate lines, only with approval (SYS-041)
-        allowed = set(approved) | ({"flathub"} if self.flatpak_fallback and not ask_flathub else set())
-        needed = [repo for _, _, repo in kept if repo] + (["aur"] if aur else []) + (["flathub"] if flat else [])
+        shared = set(self.approvals()) if self.approvals is not None else set()
+        allowed = set(approved) | ({FLATHUB} & shared)
+        needed = [repo for _, _, repo in kept if repo] + (["aur"] if aur else []) + ([FLATHUB] if flat else [])
         gated = gate(needed, allowed, self.repos, distro=self.column, state_dir=self.state_dir, version=self.version,
                      aur_helper=self.aur.helper if self.aur else "yay", aur_commit=self.aur_commit)
         plan.refused_repos = gated.refused
@@ -155,8 +161,9 @@ class PackageManager:
         if "aur" in refused:
             report.needs_repo += [f"{n} (aur)" for n in aur]
             aur = []
-        if "flathub" in refused:
+        if FLATHUB in refused:
             report.needs_repo += [f"{n} (flathub)" for n in flat]
+            gated.messages.append(f"Flatpak needs your yes to Flathub (asked once in Applications): {', '.join(flat)}")
             flat = []
         native_names = [name for _, name, repo in kept if repo not in refused]
         if flat and not self.flatpak.present():

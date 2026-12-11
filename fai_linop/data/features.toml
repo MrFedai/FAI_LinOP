@@ -867,7 +867,7 @@ migration = "new"
 reversible = "n/a"
 module = "package/repos.py"
 tests = "unit (FakeRunner, tmp_path)"
-notes = "Rule 4. M3: repos.gate() keeps a repository's Actions (kind 'repo', separate summary lines) only when its id is approved; otherwise the packages that need it are reported and skipped (plan.refused_repos for the question). Covers AUR, multilib, BlackArch (ONE-WAY, Arch only, pacman.conf backup), Flathub (apps.install: only with the one-time yes saved in approved_repos, D38 g; other callers: the D22 fallback setting), PPA, COPR, RPM Fusion; Debian contrib / non-free are reported, never edited. UNIT TESTED incl. a scan of every planned argv"
+notes = "Rule 4. M3: repos.gate() keeps a repository's Actions (kind 'repo', separate summary lines) only when its id is approved; otherwise the packages that need it are reported and skipped (plan.refused_repos for the question). Covers AUR, multilib, BlackArch (ONE-WAY, Arch only, pacman.conf backup), Flathub (only with the one-time yes saved in [apps.install] approved_repos, shared by every module through PackageManager approvals, D38 g; the D22 fallback setting alone never adds it, v4.1.1), PPA, COPR, RPM Fusion; Debian contrib / non-free are reported, never edited. UNIT TESTED incl. a scan of every planned argv"
 
 [[feature]]
 id = "SYS-042"
@@ -3433,7 +3433,7 @@ migration = "replace (v2.5: all-or-nothing groups; brief §6 phase 7 categories)
 reversible = "n/a"
 module = "apps/catalog.py + apps/checklist.py + data/apps.toml"
 tests = "unit (FakeRunner, tmp_path)"
-notes = "data/apps.toml: the brief's 12 categories, id = the first logical package id of data/packages.toml (one source of per-distro names and methods); validation: every app resolves on arch / debian / ubuntu / fedora or is unavailable there with a reason, every package of a D28 group belongs to exactly one app. apps/checklist.py (D37: ↑/↓ + Space on a terminal, numbered rich prompts otherwise, works over SSH; the checklist lives in apps/ next to its data, ui/menu.py only calls it): presets, category screen with selection / method on this distro / installed / description (apps this distro does not package are not listed nor installed, log file only; a missing mapping stays reported), single toggle, a / n, i <n> details (packages, sizes, dependencies), selection view; base apps locked (D28). Answers saved as packages.groups (fully selected presets) + packages.extra (single apps); each third-party source asked once, saved in [apps.install] approved_repos. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py."
+notes = "data/apps.toml: the brief's 12 categories, id = the first logical package id of data/packages.toml (one source of per-distro names and methods); validation: every app resolves on arch / debian / ubuntu / fedora or is unavailable there with a reason, every package of a D28 group belongs to exactly one app. apps/checklist.py (D37: ↑/↓ + Space on a terminal, numbered rich prompts otherwise, works over SSH; the checklist lives in apps/ next to its data, ui/menu.py only calls it): presets, category screen with selection / method on this distro / installed / description (apps this distro does not package are not listed nor installed, log file only; a missing mapping stays reported), single toggle, a / n, i <n> details (packages, sizes, dependencies), selection view; base apps locked (D28). Answers saved as packages.groups (fully selected presets) + packages.extra (single apps); each third-party source asked once, saved in [apps.install] approved_repos. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. v4.1.1 (V411 403): '[ ] preset all' above the presets and a three-state box (all / some / none) on every category row: Space ticks the whole category (all ticked → untick, base stays), Enter opens it; numbered mode: p all, t <category number>; data field default = true (Google Chrome) ticks an app while the profile has no saved selection (removable, not base; a saved selection wins); the Flathub yes is shared by every module (D38 g, PackageManager approvals). V411 408: the security.tools categories are optional apps of Cybersecurity (D38 h). UNIT TESTED: tests/unit/test_apps_presets.py, tests/unit/test_flathub_yes.py."
 
 [[feature]]
 id = "APP-017"
@@ -3505,7 +3505,7 @@ notes = "apps/install.py: one batch per source (native repositories, AUR, Flatpa
 id = "SEC-001"
 name = "Security tools install"
 status = "Tested"
-notes = "M8a: security.tools installs the chosen categories through PackageManager.plan_install (data/packages.toml names per distro; installed skipped; unavailable reported with the reason, e.g. arch-audit off Arch, debsecan off Debian / Ubuntu); nothing selected by default (D23), [security] items = ['tools'] preselects Defence + System audit (the v2.5 set). UNIT TESTED (M8a): tests/unit/test_security_tools.py. NOT TESTED on a real system (rule 3)."
+notes = "M8a: security.tools installs the chosen categories through PackageManager.plan_install (data/packages.toml names per distro; installed skipped; unavailable reported with the reason, e.g. arch-audit off Arch, debsecan off Debian / Ubuntu); nothing selected by default (D23), [security] items = ['tools'] preselects Defence + System audit (the v2.5 set). UNIT TESTED (M8a): tests/unit/test_security_tools.py. NOT TESTED on a real system (rule 3). v4.1.1 (D38 h): security.tools is Deferred; the v2.5 set (arch-audit clamav rkhunter lynis firejail nethogs) is picked as apps of the Cybersecurity category (apps.install), unticked."
 milestone = "M8a"
 arcon = "F26 · setup.sh:1481-1489"
 v3 = "F26"
@@ -3904,7 +3904,9 @@ tests = "unit (FakeRunner, tmp_path)"
 [[feature]]
 id = "SEC-019"
 name = "Security tool categories"
-status = "Tested"
+status = "Deferred"
+reason = "D38 h (owner 2026-12-11, v4.1.1): security.tools is out of the flow, picked in the application list (Cybersecurity); code and unit tests kept, profile [security] tools read and ignored, never deleted"
+replacement = "apps.install: every [security_tools] tool is an unticked app of the Cybersecurity category (data/apps.toml)"
 milestone = "M8a"
 arcon = "new"
 original_file = "docs/SPEC.md §6 phase 8"
@@ -3919,7 +3921,7 @@ migration = "new"
 reversible = "n/a"
 module = "security/tools.py + data/apps.toml"
 tests = "unit (FakeRunner, tmp_path)"
-notes = "Tools needing external repos are listed separately. M8a: nine categories in data/apps.toml [security_tools] (logical ids only; 10 new ids in data/packages.toml, NOT VERIFIED like the table), chosen with a numbered rich list; a tool that needs a third-party source (AUR …) is listed separately and installs only after the 'third-party sources' yes (Flathub per D22). UNIT TESTED (M8a): tests/unit/test_security_tools.py. NOT TESTED on a real system (rule 3)."
+notes = "Tools needing external repos are listed separately. M8a: nine categories in data/apps.toml [security_tools] (logical ids only; 10 new ids in data/packages.toml, NOT VERIFIED like the table), chosen with a numbered rich list; a tool that needs a third-party source (AUR …) is listed separately and installs only after the 'third-party sources' yes (Flathub per D22). UNIT TESTED (M8a): tests/unit/test_security_tools.py. NOT TESTED on a real system (rule 3). v4.1.1 (V411 408, D38 h): security.tools Deferred; every category tool is an optional app of the Cybersecurity category (16 apps added, ClamAV carries clamav + clamav-freshclam; a tool the distro does not package is not listed, D37). UNIT TESTED: tests/unit/test_apps_presets.py (each tool exactly once in the catalog), tests/unit/test_d38_deferred.py."
 
 [[feature]]
 id = "SEC-020"

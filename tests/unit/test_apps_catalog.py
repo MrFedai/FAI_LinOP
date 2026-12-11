@@ -29,7 +29,7 @@ def test_the_eleven_categories_each_with_apps(catalog):
     """D37: the brief's 12 categories regrouped into 11 (Networking -> VPN & Privacy, Personal -> Internet)."""
     assert list(catalog.categories.values()) == CATEGORIES
     assert all(catalog.in_category(key) for key in catalog.categories)
-    assert len(catalog.apps) == 76  # M8b: GameMode, MangoHud; D37: Ollama
+    assert len(catalog.apps) == 92  # M8b: GameMode, MangoHud; D37: Ollama; V411 408: 16 security tools
 
 
 def test_every_app_resolves_on_all_four_distros_or_is_unavailable_with_a_reason(catalog):

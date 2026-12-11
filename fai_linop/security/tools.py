@@ -1,5 +1,8 @@
 """Security tools module ``security.tools`` (SEC-001, SEC-019; dashboard SEC-002 in ``dashboard.py``).
 
+Deferred since v4.1.1 (D38 h, core/registry.py DEFERRED): every tool below is an app of the Cybersecurity category
+of the application list, where it is picked now; this code and its tests are kept.
+
 The brief's categories (network analysis, web testing, OSINT, forensics, reverse engineering, defence, system
 audit, wireless, password audit) are tables of ``data/apps.toml`` ``[security_tools.<key>]``; each lists logical
 ids of ``data/packages.toml``, the one source of per-distro names (v2.5 called pacman on every distro, SEC-001).
@@ -7,7 +10,7 @@ Nothing is selected by default (D23); ``[security] items = ["tools"]`` preselect
 set: arch-audit clamav rkhunter lynis firejail nethogs → nethogs is under Network analysis).
 
 The plan goes through ``PackageManager.plan_install``: installed tools skipped, unavailable ones reported with the
-reason, Flathub per the D22 setting, and tools that need another third-party source (AUR …) listed SEPARATELY —
+reason, Flathub only after the one shared yes (D38 g), and tools that need another third-party source (AUR …) listed SEPARATELY —
 they install only when the "third-party sources" question was answered yes (rule 4, package/repos.py).
 """
 
@@ -33,7 +36,7 @@ from fai_linop.ui.keys import question_text
 from fai_linop.ui.pick import pick_numbers
 
 DEFAULT_ITEMS = ("defence", "audit")  # [security] items = ["tools"] (v2.5 SEC-001 set)
-THIRD_PARTY = ("aur", "ppa", "copr")  # methods whose source needs the explicit yes (Flathub: D22 setting)
+THIRD_PARTY = ("aur", "ppa", "copr")  # methods whose source needs the explicit yes (Flathub: the shared yes, D38 g)
 
 
 @dataclass(frozen=True)

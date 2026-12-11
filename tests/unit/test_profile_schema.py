@@ -160,7 +160,7 @@ def test_template_module_list_is_the_flow_plus_the_deferred_set():
     flow_part, deferred_part = block.split("# Deferred, read and ignored (D38 e):")
     ids = re.compile(r"\b[a-z]+\.[a-z_]+\b")
     registry = default_registry()
-    deferred = set(DEFERRED) | {"security.tools"}  # owner 2026-12-11 (D38 h)
+    deferred = set(DEFERRED)  # D38 e + h (security.tools, owner 2026-12-11)
     assert set(ids.findall(flow_part)) == {m.id for m in registry.modules()} - deferred
     assert set(ids.findall(deferred_part)) == deferred
 

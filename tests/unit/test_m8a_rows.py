@@ -1,4 +1,4 @@
-"""M8a gate (D36): the 20 SEC rows are Tested (unit), say what was NOT tested live, are claimed by the security
+"""M8a gate (D36): the 20 SEC rows are Tested (unit) or Deferred with a reason (D38 e / h), say what was NOT tested live, are claimed by the security
 modules and name files that exist; APP-004 is closed (the BlackArch-full skip)."""
 
 from __future__ import annotations
@@ -29,6 +29,9 @@ def test_m8a_rows_are_tested(rows):
         if row["id"] in D38_DEFERRED:
             assert row["status"] == "Deferred", f"{row['id']} is {row['status']}"
             assert "D38" in row["reason"] and row["replacement"] == "manual", row["id"]
+        elif row["id"] == "SEC-019":  # D38 h (v4.1.1): the categories live on in the application list
+            assert row["status"] == "Deferred" and "D38 h" in row["reason"]
+            assert "Cybersecurity" in row["replacement"]
         else:
             assert row["status"] == "Tested", f"{row['id']} is {row['status']}"
         assert "UNIT TESTED (M8a)" in row.get("notes", ""), row["id"]

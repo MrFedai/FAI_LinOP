@@ -5,6 +5,8 @@ Main screen: the D28 presets and the 12 categories with "selected / total". A ca
 selection, install method on THIS distro (repo / AUR / Flatpak / PPA / COPR / unavailable + reason), installed
 status and description; numbers toggle single apps, ``i <n>`` shows details (packages, sizes and dependencies the
 package manager reports). Nothing forces a whole category; base apps are shown locked (D28).
+Three-state boxes (all / some / none, V411 403): "preset all" on top ticks every preset except base; each category
+row ticks the whole category with Space (Enter opens it); numbered: ``p all``, ``t <category number>``.
 When the selection is done, every third-party source it needs (AUR, multilib, PPA, COPR, Flathub, …) is asked one
 by one (repos.py: never enabled silently); a yes to Flathub is not asked again (D38 g).
 Every status query is read-only (``mutating=False``) and runs once per screen.
@@ -159,7 +161,8 @@ class Checklist:
         categories = list(self.catalog.categories)
         while True:
             self.main_screen()
-            cmd = self.ask("Category number, p <preset> to toggle a preset, s = show selection, Enter = done")
+            cmd = self.ask("Category number to open, t <number> = whole category, p <preset> or p all, "
+                           "s = show selection, Enter = done")
             low = cmd.lower()
             if not low:
                 return self.selection
@@ -167,45 +170,82 @@ class Checklist:
                 self.selection_screen()
             elif low.startswith("p"):
                 self.toggle_presets(low[1:].split())
+            elif low.startswith("t"):
+                numbers = parse_numbers(low[1:], len(categories))
+                if not numbers:
+                    self.say("Usage: t <category number>", "yellow")
+                for n in numbers or []:
+                    on = self.toggle_category(categories[n - 1])
+                    self.say(f"{self.catalog.categories[categories[n - 1]]}: "
+                             f"{'all selected' if on else 'deselected (base stays)'}")
             elif low.isdigit() and 1 <= int(low) <= len(categories):
                 self.category_screen(categories[int(low) - 1])
             else:
                 self.say(f"Unknown choice '{cmd}'", "yellow")
 
+    # ---------------------------------------------------------- three-state boxes (preset all, categories)
+    def tickable(self, key: str) -> list[App]:
+        """A category's apps its box selects: the shown ones that can install here (base apps stay locked)."""
+        return [a for a in self.shown(key) if a.locked or self.state(a.id).available]
+
+    def category_state(self, key: str) -> str:
+        return self.selection.state_of(a.id for a in self.tickable(key))
+
+    def toggle_category(self, key: str) -> bool:
+        return self.selection.toggle_apps(self.tickable(key))
+
+    def toggle_all_presets(self) -> bool:
+        return self.selection.toggle_apps(Selection.all_presets(self.catalog))
+
     # ---------------------------------------------------------- arrow keys (D37)
     def run_keys(self, key_source: keys.KeySource | None = None) -> Selection:
-        """Main screen with ↑/↓: Space / Enter toggles a preset or opens a category, s shows the selection,
-        Enter on "Done" (or Esc) finishes. ``key_source`` replaces the terminal in tests."""
+        """Main screen with ↑/↓: Space / Enter ticks "preset all" or a preset; on a category Space ticks the whole
+        category and Enter opens it; s shows the selection; Enter on "Done" (or Esc) finishes.
+        ``key_source`` replaces the terminal in tests."""
         cat = self.catalog
         presets = [g for g in PRESETS if g != BASE]
         categories = list(cat.categories)
-        count = len(presets) + len(categories) + 1
-        cursor = len(presets)
+        first = 1 + len(presets)  # row 0 = preset all
+        count = first + len(categories) + 1
+        cursor = first
         marks = {"all": "x", "some": "~", "none": " "}
 
         def render(pos: int) -> Any:
             rows: list[Any] = [Text.from_markup(f"[bold]Applications ({escape(self.pm.column)} mapping): "
                                                 f"{len(self.selection.apps)} selected[/]  [dim]base is always installed[/]")]
-            for i, g in enumerate(presets):
+            every = Selection.all_presets(cat)
+            mark = marks[self.selection.state_of(a.id for a in every)]
+            rows.append(keys.line(f"[{mark}] preset [bold]all[/] ({len(every)} apps)", pos == 0))
+            for i, g in enumerate(presets, start=1):
                 mark = marks[self.selection.preset_state(cat, g)]
                 rows.append(keys.line(f"[{mark}] preset [bold]{escape(g)}[/] ({len(cat.preset(g))} apps)", pos == i))
             for j, key in enumerate(categories):
                 apps = self.shown(key)
                 picked = sum(1 for a in apps if self.selection.is_selected(a.id))
-                rows.append(keys.line(f"    {escape(cat.categories[key]):<24} {picked}/{len(apps)}  ›",
-                                      pos == len(presets) + j))
+                mark = marks[self.category_state(key)]
+                rows.append(keys.line(f"[{mark}] {escape(cat.categories[key]):<24} {picked}/{len(apps)}  ›",
+                                      pos == first + j))
             rows.append(keys.line("[bold green]✔ Done — continue[/]", pos == count - 1))
-            rows.append(Text("↑/↓ move · Space/Enter toggle preset or open category · s show selection · "
-                             "Esc done", style=keys.HELP_STYLE))
+            rows.append(Text("↑/↓ move · Space tick preset / whole category · Enter open category · "
+                             "s show selection · Esc done", style=keys.HELP_STYLE))
             return Group(*rows)
 
         def handle(key: str, pos: int) -> Any:
             if key in (keys.SPACE, keys.ENTER):
-                if pos < len(presets):
-                    g = presets[pos]
+                if pos == 0:
+                    self.toggle_all_presets()
+                    return None
+                if pos < first:
+                    g = presets[pos - 1]
                     self.selection.set_preset(cat, g, self.selection.preset_state(cat, g) != "all")
                     return None
-                return ("done",) if pos == count - 1 else ("open", categories[pos - len(presets)])
+                if pos == count - 1:
+                    return ("done",)
+                category = categories[pos - first]
+                if key == keys.SPACE:
+                    self.toggle_category(category)
+                    return None
+                return ("open", category)
             if key == "s":
                 return ("show",)
             if key in (keys.ESC, "q"):
@@ -222,7 +262,7 @@ class Checklist:
             if action[0] == "show":
                 self.selection_screen()
             else:
-                cursor = len(presets) + categories.index(action[1])
+                cursor = first + categories.index(action[1])
                 self.category_keys(action[1], key_source)
 
     def category_keys(self, key: str, key_source: keys.KeySource | None = None) -> None:
@@ -268,7 +308,8 @@ class Checklist:
     def main_screen(self) -> None:
         cat, sel = self.catalog, self.selection
         marks = {"all": "[x]", "some": "[~]", "none": "[ ]"}
-        presets = [f"{BASE} (always)"] + [
+        every = Selection.all_presets(cat)
+        presets = [f"{BASE} (always)", f"{marks[sel.state_of(a.id for a in every)]} all ({len(every)})"] + [
             f"{marks[sel.preset_state(cat, g)]} {g} ({len(cat.preset(g))})" for g in PRESETS if g != BASE]
         self.console.print()
         self.say(f"Applications ({self.pm.column} mapping): {len(sel.apps)} selected", "bold")
@@ -276,13 +317,16 @@ class Checklist:
         for number, (key, title) in enumerate(cat.categories.items(), start=1):
             apps = self.shown(key)
             picked = sum(1 for a in apps if sel.is_selected(a.id))
-            self.say(f"{number:>3}. {title:<24} {picked}/{len(apps)}")
+            self.say(f"{number:>3}. {marks[self.category_state(key)]} {title:<24} {picked}/{len(apps)}")
 
     def toggle_presets(self, names: list[str]) -> None:
         if not names:
-            self.say("Name a preset: " + ", ".join(g for g in PRESETS if g != BASE), "yellow")
+            self.say("Name a preset: all, " + ", ".join(g for g in PRESETS if g != BASE), "yellow")
         for name in names:
-            if name == BASE:
+            if name == "all":
+                on = self.toggle_all_presets()
+                self.say(f"every preset: {'selected' if on else 'deselected'} (every app stays changeable)")
+            elif name == BASE:
                 self.say("base is always installed (D28)", "yellow")
             elif name not in PRESETS:
                 self.say(f"Unknown preset '{name}' (presets: {', '.join(PRESETS)})", "yellow")

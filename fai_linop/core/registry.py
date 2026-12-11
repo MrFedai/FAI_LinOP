@@ -164,6 +164,8 @@ DEFERRED: dict[str, str] = {
     "gaming.drivers": ("FAI_LinOP does not install, change or remove drivers (NVIDIA modeset included); "
                        "missing drivers: hardware.drivers (no driver bound / firmware failed, D38 b)"),
     "gaming.setup": "gaming is deferred for now; the code is kept",
+    # D38 h (owner 2026-12-11, v4.1.1): every tool is an app of the Cybersecurity category (data/apps.toml)
+    "security.tools": "security tools are picked in the application list (Cybersecurity)",
 }
 
 

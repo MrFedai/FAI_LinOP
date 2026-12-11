@@ -11,6 +11,8 @@
 #   description = "…"                                (optional; default = the first package's description)
 #   optional    = true                               (the app is in no D28 preset: picked only one by one)
 #   services    = ["unit.service", …]                (APP-015: enabled after a NATIVE install, disabled by rollback)
+#   default     = true                               (ticked when the profile has no saved selection yet; it can
+#                                                     be unticked, it is not base, a saved selection wins)
 #
 # Presets = the D28 groups (base always, essentials, media, cyber, remote, privacy, power) = the RECOMMENDED apps
 # only (D37: one useful pick, not every alternative; e.g. remote = RustDesk). An app belongs to the
@@ -90,6 +92,7 @@ name = "Google Chrome"
 category = "essential"
 packages = ["google-chrome"]
 description = "Web browser by Google"
+default = true
 
 # ======================================================================= Office
 
@@ -238,12 +241,111 @@ category = "cyber"
 packages = ["bettercap"]
 optional = true
 
+# The security.tools categories below, picked here since v4.1.1 (D38 h: security.tools is Deferred). Unticked;
+# an app this distro does not package is not listed (D37).
+
+[app.tcpdump]
+name = "tcpdump"
+category = "cyber"
+packages = ["tcpdump"]
+optional = true
+
+[app.nethogs]
+name = "NetHogs"
+category = "cyber"
+packages = ["nethogs"]
+optional = true
+
+[app.whois]
+name = "whois"
+category = "cyber"
+packages = ["whois"]
+optional = true
+
+[app.dnsutils]
+name = "DNS utilities"
+category = "cyber"
+packages = ["dnsutils"]
+optional = true
+
+[app.theharvester]
+name = "theHarvester"
+category = "cyber"
+packages = ["theharvester"]
+optional = true
+
+[app.sleuthkit]
+name = "The Sleuth Kit"
+category = "cyber"
+packages = ["sleuthkit"]
+optional = true
+
+[app.binwalk]
+name = "Binwalk"
+category = "cyber"
+packages = ["binwalk"]
+optional = true
+
+[app.testdisk]
+name = "TestDisk"
+category = "cyber"
+packages = ["testdisk"]
+optional = true
+
+[app.gdb]
+name = "GDB"
+category = "cyber"
+packages = ["gdb"]
+optional = true
+
+[app.clamav]
+name = "ClamAV"
+category = "cyber"
+packages = ["clamav", "clamav-freshclam"]
+optional = true
+
+[app.rkhunter]
+name = "Rootkit Hunter"
+category = "cyber"
+packages = ["rkhunter"]
+optional = true
+
+[app.firejail]
+name = "Firejail"
+category = "cyber"
+packages = ["firejail"]
+optional = true
+
+[app.lynis]
+name = "Lynis"
+category = "cyber"
+packages = ["lynis"]
+optional = true
+
+[app.arch-audit]
+name = "arch-audit"
+category = "cyber"
+packages = ["arch-audit"]
+optional = true
+
+[app.debsecan]
+name = "debsecan"
+category = "cyber"
+packages = ["debsecan"]
+optional = true
+
+[app.kismet]
+name = "Kismet"
+category = "cyber"
+packages = ["kismet"]
+optional = true
+
 # ----------------------------------------------------------------------- security tool categories (M8a, SEC-019)
 #
-# Read by the security.tools module (fai_linop/security/tools.py), not by the Applications checklist: one table per
-# category, `tools` = logical ids of data/packages.toml (per-distro names, AUR / Flathub / unavailable live there
-# only). A tool may sit in a category and in the cyber preset above: it is installed once. Nothing is selected by
-# default (D23); the owner profile keeps security off (D26).
+# Read by the security.tools module (fai_linop/security/tools.py), which is Deferred (D38 h, v4.1.1): every tool
+# listed here is also an app of the Cybersecurity category above (tests/unit/test_apps_catalog.py), which is
+# where it is picked now. `tools` = logical ids of data/packages.toml (per-distro names, AUR / Flathub /
+# unavailable live there only). Nothing is selected by default (D23); the owner profile keeps security off (D26).
 
 [security_tools.network]
 name = "Network analysis"

@@ -121,6 +121,16 @@ class Profile:
 
 _MISSING = object()
 
+# D38 g: third-party sources the user allowed once ([apps.install] approved_repos); Flathub's yes is shared by
+# every module (PackageManager reads it through ``approved_repos``).
+APPROVED_SECTION = "apps.install"
+APPROVED_KEY = "approved_repos"
+
+
+def approved_repos(profile: Profile) -> list[str]:
+    value = profile.get(APPROVED_SECTION, APPROVED_KEY, [])
+    return [str(v) for v in value] if isinstance(value, list) else []
+
 
 # =================================================================== schema (M4, CFG-006, D9)
 #

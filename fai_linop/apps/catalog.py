@@ -25,7 +25,7 @@ from fai_linop.package.mapping import DISTROS, Catalog, Resolution
 APPS_TOML = Path(__file__).resolve().parent.parent / "data" / "apps.toml"
 BASE = "base"  # D28: always installed
 PRESETS = APP_GROUPS  # D28 groups in profile order
-APP_KEYS = {"name", "category", "packages", "description", "optional", "services"}
+APP_KEYS = {"name", "category", "packages", "description", "optional", "services", "default"}
 _UNIT = re.compile(r"^[A-Za-z0-9@_.:-]+\.service$")
 _TOKEN = re.compile(r"^[A-Za-z0-9@._+-]+$")
 
@@ -40,6 +40,7 @@ class App:
     optional: bool = False
     services: tuple[str, ...] = ()
     groups: tuple[str, ...] = ()  # D28 presets it belongs to (from its packages' groups)
+    default: bool = False  # ticked while the profile has no saved selection (data field, never an app name)
 
     @property
     def locked(self) -> bool:
@@ -74,6 +75,7 @@ class AppCatalog:
                 optional=bool(body.get("optional", False)),
                 services=tuple(str(s) for s in body.get("services", ())),
                 groups=tuple(g for g in PRESETS if g in groups),
+                default=bool(body.get("default", False)),
             )
         return cls(categories, apps, packages, data.get("app", {}))
 
@@ -187,15 +189,34 @@ class Selection:
         else:
             self.apps.discard(app.id)
 
-    def preset_state(self, catalog: AppCatalog, group: str) -> str:
-        """"all" | "some" | "none" — how much of a preset is selected."""
-        ids = catalog.preset(group)
+    def state_of(self, ids: Iterable[str]) -> str:
+        """"all" | "some" | "none" — how much of these apps is selected (the three-state box)."""
+        ids = list(ids)
         picked = sum(1 for i in ids if i in self.apps)
         return "all" if ids and picked == len(ids) else "some" if picked else "none"
 
+    def preset_state(self, catalog: AppCatalog, group: str) -> str:
+        """"all" | "some" | "none" — how much of a preset is selected."""
+        return self.state_of(catalog.preset(group))
+
     def set_preset(self, catalog: AppCatalog, group: str, on: bool) -> None:
-        for app_id in catalog.preset(group):
-            self.select(catalog.apps[app_id], on)
+        self.set_apps([catalog.apps[i] for i in catalog.preset(group)], on)
+
+    def set_apps(self, apps: Iterable[App], on: bool) -> None:
+        """Select / deselect these apps; base apps stay selected (D28)."""
+        for app in apps:
+            self.select(app, on)
+
+    def toggle_apps(self, apps: Sequence[App]) -> bool:
+        """The three-state box: all selected → deselect (base stays); otherwise select all. Returns the new state."""
+        on = self.state_of(a.id for a in apps) != "all"
+        self.set_apps(apps, on)
+        return on
+
+    @staticmethod
+    def all_presets(catalog: AppCatalog) -> list[App]:
+        """"preset all": every app of every preset except base, in catalog order."""
+        return [a for a in catalog.apps.values() if any(g != BASE for g in a.groups)]
 
     def to_profile(self, catalog: AppCatalog) -> tuple[list[str], list[str]]:
         """(``packages.groups``, ``packages.extra``): fully selected presets + the remaining single apps."""

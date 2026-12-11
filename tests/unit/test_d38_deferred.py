@@ -1,4 +1,4 @@
-"""D38 e (v4.1.0 1.2): nine modules leave the flow through ONE registry set (core/registry.py DEFERRED).
+"""D38 e (v4.1.0 1.2) + D38 h (v4.1.1, security.tools): ten modules leave the flow through ONE registry set (core/registry.py DEFERRED).
 
 Deferred modules are in no staged run, menu, `plan` / `apply` or `-m list`; `linop -m <name>` prints the reason and
 runs nothing; an older profile with their keys loads, the keys are ignored and a rewrite keeps them. FakeRunner and
@@ -22,7 +22,7 @@ from fai_linop.ui.menu import ConsoleUI
 from helpers import DemoModule, output
 
 D38 = ("gaming.setup", "gaming.drivers", "desktop.hyprland", "display.monitors", "security.firewall",
-       "security.hardening", "security.ssh", "security.hardened", "security.scan")
+       "security.hardening", "security.ssh", "security.hardened", "security.scan", "security.tools")  # + D38 h
 
 OLD_PROFILE = """\
 [modules]
@@ -36,6 +36,7 @@ OLD_PROFILE = """\
 "security.ssh" = true
 "security.hardened" = true
 "security.scan" = true
+"security.tools" = true
 
 [display]
 tie_break = "resolution"
@@ -73,7 +74,7 @@ def deferred_titles():
     return [reg.get(i).title for i in D38]
 
 
-def test_the_nine_modules_are_the_deferred_set_with_reasons():
+def test_the_ten_modules_are_the_deferred_set_with_reasons():
     reg = default_registry()
     assert set(DEFERRED) == set(D38) and all(DEFERRED[i] for i in D38)
     assert "missing drivers: hardware.drivers" in DEFERRED["gaming.drivers"]
@@ -81,11 +82,11 @@ def test_the_nine_modules_are_the_deferred_set_with_reasons():
     assert [m.id for m in reg.modules() if m.id in D38] == []
 
 
-def test_module_list_shows_the_22_modules_without_the_deferred_ones(console, paths):
+def test_module_list_shows_the_21_modules_without_the_deferred_ones(console, paths):
     assert main(["-m", "list"], console=console, runner=FakeRunner(), system="Linux", euid=1000) == 0
     text = output(console)
     active = [m.id for m in default_registry().modules()]
-    assert len(active) == 22 and all(i in text for i in active)
+    assert len(active) == 21 and all(i in text for i in active)
     assert not [i for i in D38 if i in text]
 
 
@@ -100,7 +101,7 @@ def test_dash_m_on_a_deferred_module_prints_the_reason_and_runs_nothing(console,
 
 
 def test_full_dry_run_asks_nothing_about_deferred_modules(console, paths, monkeypatch):
-    """`linop --dry-run` walks every module in order; the old profile enables all nine deferred ones."""
+    """`linop --dry-run` walks every module in order; the old profile enables all ten deferred ones."""
     write_profile(paths)
     prompts: list[str] = []
     walked: list[str] = []
@@ -124,7 +125,7 @@ def test_full_dry_run_asks_nothing_about_deferred_modules(console, paths, monkey
     runner = FakeRunner()
     code = main(["--dry-run"], console=console, runner=runner, system="Linux", euid=1000)
     assert code == 0, output(console)
-    assert walked == [m.id for m in default_registry().modules()] and len(walked) == 22
+    assert walked == [m.id for m in default_registry().modules()] and len(walked) == 21
     assert prompts and not [p for p in prompts for t in deferred_titles() if t in p]
     assert runner.executed_mutating == []
 

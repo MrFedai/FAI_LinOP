@@ -25,7 +25,7 @@ from fai_linop.apps.catalog import AppCatalog, Selection, dedupe, read_custom_li
 from fai_linop.apps.checklist import Checklist, inventory
 from fai_linop.apps.services import ServiceAction, is_enabled, plan_services, rollback_services, run_service
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
-from fai_linop.core.profile import Profile
+from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, Profile, approved_repos
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package import PackageManager
@@ -34,8 +34,7 @@ from fai_linop.package.flatpak import UNREACHABLE_NOTE
 from fai_linop.security.blackarch import blackarch_active, cyber_skipped
 from fai_linop.ui.progress import track
 
-MODULE_ID = "apps.install"
-APPROVED_KEY = "approved_repos"  # [apps.install] approved_repos: third-party sources the user allowed (asked once)
+MODULE_ID = APPROVED_SECTION  # [apps.install] approved_repos: third-party sources the user allowed (asked once)
 SOURCE_OF = {"repo.flathub": "flathub"}  # repository Action → source whose install Action depends on it
 INSTALL_SOURCE = {"aur.install": "aur", "flatpak.install": "flathub"}
 
@@ -48,9 +47,19 @@ class PickerQuestion(Question):
     picker: Callable[[Any, Any, Any], Any] | None = field(default=None, compare=False)
 
 
-def approved_repos(profile: Profile) -> list[str]:
-    value = profile.get(MODULE_ID, APPROVED_KEY, [])
-    return [str(v) for v in value] if isinstance(value, list) else []
+def saved_selection(profile: Profile) -> bool:
+    """The profile already holds an application selection (``packages.groups`` or ``packages.extra``)."""
+    return any(profile.get("packages", key) is not None for key in ("groups", "extra"))
+
+
+def default_extra(profile: Profile, catalog: AppCatalog | None = None) -> list[str]:
+    """``packages.extra``; with no saved selection yet, plus the apps marked ``default = true`` in data/apps.toml
+    (ticked, still removable, never base). A saved selection wins."""
+    extra = [str(e) for e in profile.setting("packages", "extra")]
+    if not saved_selection(profile):
+        catalog = catalog or AppCatalog.load()
+        extra += [a.id for a in catalog.apps.values() if a.default and a.id not in extra]
+    return extra
 
 
 class _Session:
@@ -64,7 +73,7 @@ class _Session:
         ctx = self.ctx
         catalog = AppCatalog.load()
         groups = list(default) if isinstance(default, list) else ctx.profile.setting("packages", "groups")
-        selection = Selection.from_profile(catalog, groups, ctx.profile.setting("packages", "extra"))
+        selection = Selection.from_profile(catalog, groups, default_extra(ctx.profile, catalog))
         checklist = Checklist(catalog, selection, package_manager(ctx), console, stream)
         checklist.run()
         previous = approved_repos(ctx.profile)
@@ -115,7 +124,7 @@ class AppsModule(Module):
             PickerQuestion("groups", "Pick applications", kind="checklist",
                            default=p.setting("packages", "groups"), picker=session.pick),
             PickerQuestion("extra", "Pick single applications", kind="derived",
-                           default=p.setting("packages", "extra"), picker=session.derived_extra),
+                           default=default_extra(p), picker=session.derived_extra),
         ]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
@@ -128,7 +137,7 @@ class AppsModule(Module):
         groups = answers.get("groups")
         extra = answers.get("extra")
         groups = groups if isinstance(groups, list) else ctx.profile.setting("packages", "groups")
-        extra = extra if isinstance(extra, list) else ctx.profile.setting("packages", "extra")
+        extra = extra if isinstance(extra, list) else default_extra(ctx.profile, catalog)
         return Selection.from_profile(catalog, groups, extra)
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
@@ -146,8 +155,7 @@ class AppsModule(Module):
         if absent:
             ctx.log.record("info", f"not packaged on {pm.column}, not installed: {', '.join(absent)}", apps=absent)
         queue = sorted((set(sel.queue(catalog)) - dropped) | set(custom.ids))  # APP-018: duplicates removed
-        pkg = pm.plan_install(queue, custom=custom.names, approved=approved_repos(ctx.profile), module_id=self.id,
-                              ask_flathub=True)
+        pkg = pm.plan_install(queue, custom=custom.names, approved=approved_repos(ctx.profile), module_id=self.id)
         plan = Plan(self.id, list(pkg.actions))
         providers = providers_of(pm)
         planned = {n for a in plan.actions if a.id in providers for n in install_names(a, providers[a.id])}

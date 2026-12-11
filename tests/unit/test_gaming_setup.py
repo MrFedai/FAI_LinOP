@@ -54,7 +54,10 @@ def test_heroic_on_arch_needs_the_aur_yes(make_ctx, tmp_path):
 @pytest.mark.parametrize("distro", ["debian", "ubuntu", "fedora"])
 def test_steam_and_heroic_fall_back_to_flathub_outside_arch(make_ctx, tmp_path, distro):
     module, ctx, _ = setup(make_ctx, tmp_path, distro, version="41" if distro == "fedora" else "")
-    plan = module.plan(ctx, {"items": ["steam", "heroic", "lutris", "wine", "gamemode", "mangohud"]})
+    items = {"items": ["steam", "heroic", "lutris", "wine", "gamemode", "mangohud"]}
+    assert "repo.flathub" not in ids(module.plan(ctx, items))  # D38 g: no Flathub without the one yes
+    ctx.facts["package_manager"].approvals = lambda: ["flathub"]  # the shared yes (apps.install approved_repos)
+    plan = module.plan(ctx, items)
     got = tokens(plan)
     assert {"com.valvesoftware.Steam", "com.heroicgameslauncher.hgl"} <= got  # D22, labelled Flatpak
     lutris = "net.lutris.Lutris" if distro == "debian" else "lutris"  # debian-13 has no lutris (CI run 46255446750)
