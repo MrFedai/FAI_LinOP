@@ -3,6 +3,17 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## Unreleased
+
+### Changed
+- **One application preset (owner 2026-12-11):** the apps screen shows one row, ★ `recommended` — exactly 8 apps
+  (Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop, Fastfetch, Proton VPN) — instead of
+  "preset all" and the six D28 presets; numbered mode uses `r`. Older profiles naming essentials / media / cyber /
+  remote / privacy / power load without error; the names stay in the file and are ignored; installed apps are never
+  removed. The owner profile selects base + recommended.
+- **Short GNOME key diff (owner 2026-12-11):** `desktop.gnome` prints one line per changed dconf key (a list shows only
+  the items it gains / loses); the full diff with `-v` and always in the log file. File diffs (D10) are unchanged.
+
 ## v4.1.1: short questions and output, one application list, safer writes (2026-12-11)
 
 Audit of v4.1.0 plus the owner's dry-run review (2026-12-11). Owner decisions: CLAUDE.md D37 (short questions), D18

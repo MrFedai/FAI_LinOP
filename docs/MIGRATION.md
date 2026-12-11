@@ -14,7 +14,7 @@ Per-feature details: [`MIGRATION_MATRIX.md`](MIGRATION_MATRIX.md); registry: `fa
 | no dry run | `linop plan` / `linop --dry-run` |
 | no undo | `linop runs`, `linop rollback [RUN]` |
 | `pacs.txt` | `[packages] extra` or `custom_file` in the profile |
-| five package groups in the wizard | `[packages] groups` (D28: base always, essentials, media, cyber, remote, privacy, power) |
+| five package groups in the wizard | `[packages] groups`: base (always) + `recommended` (8 starred apps, owner 2026-12-11); every other app picked one by one (`[packages] extra`); the former names essentials, media, cyber, remote, privacy, power are read and ignored |
 | wallpapers from the repo (`wallp/`) | none by default (solid black); optional private repo `MrFedai/wallp` (D25) |
 | v2.5 GNOME / Terminator / Hyprland files | `configs/` byte-identical; `linop dotfiles deploy` (diff + backup) |
 

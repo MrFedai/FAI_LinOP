@@ -1186,7 +1186,7 @@ status = "Tested"
 milestone = "M4"
 arcon = "new"
 original_file = "CLAUDE.md D26"
-purpose = "GNOME + Terminator + Zsh/OMZ, optimisation + cleanup on, groups base/essentials/media/cyber; gaming, BlackArch, hardening off"
+purpose = "GNOME + Terminator + Zsh/OMZ, optimisation + cleanup on, groups base + recommended (owner 2026-12-11); gaming, BlackArch, hardening off"
 dependencies = "none"
 distro = "Arch, Debian, Ubuntu, Fedora (D4, D34j); derivatives experimental (D31)"
 desktop = "none"
@@ -2221,7 +2221,7 @@ migration = "keep (D8; D18 wallpaper default solid black)"
 reversible = "yes (dconf dump)"
 module = "desktop/gnome.py"
 tests = "golden byte diff (only D18 substitutions, D8); VM / native desktop session (containers do not validate desktops, rule 3)"
-notes = "v2.5 wrote /tmp/gno_final.conf; v4 passes the rendering to dconf load / on stdin (no temp file). desktop/gnome.py: dconf dump / is saved in the run's backup folder first (no backup -> nothing loaded), the plan shows the key diff, then the scoped app-folders reset and the load; verify reads every key back; rollback restores the journaled previous values. Needs the user's D-Bus session (blocked otherwise) and the dconf command (Debian dconf-cli has no mapping yet: reported). UNIT TESTED (M6a): tests/unit/test_gnome.py. In a GNOME session: VM / NATIVE NOT TESTED"
+notes = "v2.5 wrote /tmp/gno_final.conf; v4 passes the rendering to dconf load / on stdin (no temp file). desktop/gnome.py: dconf dump / is saved in the run's backup folder first (no backup -> nothing loaded), the plan shows the key diff, then the scoped app-folders reset and the load; verify reads every key back; rollback restores the journaled previous values. Needs the user's D-Bus session (blocked otherwise) and the dconf command (Debian dconf-cli has no mapping yet: reported). UNIT TESTED (M6a): tests/unit/test_gnome.py. In a GNOME session: VM / NATIVE NOT TESTED Owner 2026-12-11: the key diff is short by default — one line per changed key (a list shows only the items it gains / loses, a scalar old → new, a removed app-folder key one line; a count when wider than the terminal); the full diff only with -v and always in the log file; file diffs (D10) unchanged. UNIT TESTED: tests/unit/test_gnome.py, tests/unit/test_short_output.py."
 
 [[feature]]
 id = "DSK-002"
@@ -3140,7 +3140,7 @@ migration = "replace (D28)"
 reversible = "partial"
 module = "apps/ + data/packages.toml"
 tests = "unit (FakeRunner, tmp_path); integration in distro containers (M11)"
-notes = "google-chrome, code, localsend are AUR / third-party on Arch; firefox moved here from media. M7: a preset of data/apps.toml (every package of the group belongs to one app); selectable whole or app by app, never forced; AUR only after the user allows it (asked once, saved in [apps.install] approved_repos). UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3)."
+notes = "google-chrome, code, localsend are AUR / third-party on Arch; firefox moved here from media. M7: a preset of data/apps.toml (every package of the group belongs to one app); selectable whole or app by app, never forced; AUR only after the user allows it (asked once, saved in [apps.install] approved_repos). UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3). Owner 2026-12-11: no longer a preset — the only presets are base and recommended (the 8 starred apps of data/apps.toml); the group stays a package group of data/packages.toml (factory reset targets, BlackArch overlap) and its apps stay in the list, unticked; the name in an older profile's packages.groups is read without error, kept and ignored. UNIT TESTED: tests/unit/test_apps_catalog.py, tests/unit/test_profile_schema.py."
 
 [[feature]]
 id = "APP-003"
@@ -3161,7 +3161,7 @@ migration = "replace (D28)"
 reversible = "partial"
 module = "apps/ + data/packages.toml"
 tests = "unit (FakeRunner, tmp_path); integration in distro containers (M11)"
-notes = "M7: a preset of data/apps.toml (apps spread over the Office, Media and Editing and Personal Applications categories); selectable whole or app by app, never forced; Flatpak where the table or the D22 fallback says so. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3)."
+notes = "M7: a preset of data/apps.toml (apps spread over the Office, Media and Editing and Personal Applications categories); selectable whole or app by app, never forced; Flatpak where the table or the D22 fallback says so. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3). Owner 2026-12-11: no longer a preset — the only presets are base and recommended (the 8 starred apps of data/apps.toml); the group stays a package group of data/packages.toml (factory reset targets, BlackArch overlap) and its apps stay in the list, unticked; the name in an older profile's packages.groups is read without error, kept and ignored. UNIT TESTED: tests/unit/test_apps_catalog.py, tests/unit/test_profile_schema.py."
 
 [[feature]]
 id = "APP-004"
@@ -3182,7 +3182,7 @@ migration = "replace (D28: remmina, freerdp moved to remote)"
 reversible = "partial"
 module = "apps/ + data/packages.toml"
 tests = "unit (FakeRunner, tmp_path); integration in distro containers (M11)"
-notes = "Skipped automatically when BlackArch full is selected (package review #11). M7: a preset of data/apps.toml, selectable whole or app by app; packages missing from Debian / Ubuntu / Fedora are reported with their reason, never installed by guess. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3). M8a: the skip is implemented — on Arch, when the profile enables security.blackarch with action install + tools full (saved before Applications: the BlackArch module runs first, order 140), the Applications plan leaves the cyber preset's apps to BlackArch and says so in a note; core groups or a disabled module keep the preset. UNIT TESTED (M8a): tests/unit/test_security_tools.py. v4.1.1: the skip also needs BlackArch really active ([blackarch] in pacman.conf, or set up successfully in this run); otherwise (no pin, failed download) the tools are installed from the repositories and the plan says so. UNIT TESTED."
+notes = "Skipped automatically when BlackArch full is selected (package review #11). M7: a preset of data/apps.toml, selectable whole or app by app; packages missing from Debian / Ubuntu / Fedora are reported with their reason, never installed by guess. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3). M8a: the skip is implemented — on Arch, when the profile enables security.blackarch with action install + tools full (saved before Applications: the BlackArch module runs first, order 140), the Applications plan leaves the cyber preset's apps to BlackArch and says so in a note; core groups or a disabled module keep the preset. UNIT TESTED (M8a): tests/unit/test_security_tools.py. v4.1.1: the skip also needs BlackArch really active ([blackarch] in pacman.conf, or set up successfully in this run); otherwise (no pin, failed download) the tools are installed from the repositories and the plan says so. UNIT TESTED. Owner 2026-12-11: no longer a preset — the only presets are base and recommended (the 8 starred apps of data/apps.toml); the group stays a package group of data/packages.toml (factory reset targets, BlackArch overlap) and its apps stay in the list, unticked; the name in an older profile's packages.groups is read without error, kept and ignored. UNIT TESTED: tests/unit/test_apps_catalog.py, tests/unit/test_profile_schema.py."
 
 [[feature]]
 id = "APP-005"
@@ -3203,7 +3203,7 @@ migration = "replace (D28)"
 reversible = "partial"
 module = "apps/ + data/packages.toml"
 tests = "unit (FakeRunner, tmp_path); integration in distro containers (M11)"
-notes = "M7: a preset of data/apps.toml (Remote Access category); anydesk.service is enabled after a native (AUR) AnyDesk only (APP-015). UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3)."
+notes = "M7: a preset of data/apps.toml (Remote Access category); anydesk.service is enabled after a native (AUR) AnyDesk only (APP-015). UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3). Owner 2026-12-11: no longer a preset — the only presets are base and recommended (the 8 starred apps of data/apps.toml); the group stays a package group of data/packages.toml (factory reset targets, BlackArch overlap) and its apps stay in the list, unticked; the name in an older profile's packages.groups is read without error, kept and ignored. UNIT TESTED: tests/unit/test_apps_catalog.py, tests/unit/test_profile_schema.py."
 
 [[feature]]
 id = "APP-006"
@@ -3224,7 +3224,7 @@ migration = "replace (D28: new group from remote + power + essentials)"
 reversible = "partial"
 module = "apps/ + data/packages.toml"
 tests = "unit (FakeRunner, tmp_path); integration in distro containers (M11)"
-notes = "M7: a preset of data/apps.toml (Networking and Privacy categories); torbrowser-launcher on Debian needs the contrib component, which FAI_LinOP reports and never edits. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3)."
+notes = "M7: a preset of data/apps.toml (Networking and Privacy categories); torbrowser-launcher on Debian needs the contrib component, which FAI_LinOP reports and never edits. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3). Owner 2026-12-11: no longer a preset — the only presets are base and recommended (the 8 starred apps of data/apps.toml); the group stays a package group of data/packages.toml (factory reset targets, BlackArch overlap) and its apps stay in the list, unticked; the name in an older profile's packages.groups is read without error, kept and ignored. UNIT TESTED: tests/unit/test_apps_catalog.py, tests/unit/test_profile_schema.py."
 
 [[feature]]
 id = "APP-007"
@@ -3245,7 +3245,7 @@ migration = "replace (D28)"
 reversible = "partial"
 module = "apps/ + data/packages.toml"
 tests = "unit (FakeRunner, tmp_path); integration in distro containers (M11)"
-notes = "M7: a preset of data/apps.toml (Virtualization, Development, System Utilities, Media categories); the virt-manager app also installs libvirt (new logical id) so libvirtd.service can be enabled (APP-015). UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3)."
+notes = "M7: a preset of data/apps.toml (Virtualization, Development, System Utilities, Media categories); the virt-manager app also installs libvirt (new logical id) so libvirtd.service can be enabled (APP-015). UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. NOT TESTED on a real system (rule 3). Owner 2026-12-11: no longer a preset — the only presets are base and recommended (the 8 starred apps of data/apps.toml); the group stays a package group of data/packages.toml (factory reset targets, BlackArch overlap) and its apps stay in the list, unticked; the name in an older profile's packages.groups is read without error, kept and ignored. UNIT TESTED: tests/unit/test_apps_catalog.py, tests/unit/test_profile_schema.py."
 
 [[feature]]
 id = "APP-008"
@@ -3433,7 +3433,7 @@ migration = "replace (v2.5: all-or-nothing groups; brief §6 phase 7 categories)
 reversible = "n/a"
 module = "apps/catalog.py + apps/checklist.py + data/apps.toml"
 tests = "unit (FakeRunner, tmp_path)"
-notes = "data/apps.toml: the brief's 12 categories, id = the first logical package id of data/packages.toml (one source of per-distro names and methods); validation: every app resolves on arch / debian / ubuntu / fedora or is unavailable there with a reason, every package of a D28 group belongs to exactly one app. apps/checklist.py (D37: ↑/↓ + Space on a terminal, numbered rich prompts otherwise, works over SSH; the checklist lives in apps/ next to its data, ui/menu.py only calls it): presets, category screen with selection / method on this distro / installed / description (apps this distro does not package are not listed nor installed, log file only; a missing mapping stays reported), single toggle, a / n, i <n> details (packages, sizes, dependencies), selection view; base apps locked (D28). Answers saved as packages.groups (fully selected presets) + packages.extra (single apps); each third-party source asked once, saved in [apps.install] approved_repos. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. v4.1.1 (V411 403): '[ ] preset all' above the presets and a three-state box (all / some / none) on every category row: Space ticks the whole category (all ticked → untick, base stays), Enter opens it; numbered mode: p all, t <category number>; data field default = true (Google Chrome) ticks an app while the profile has no saved selection (removable, not base; a saved selection wins); the Flathub yes is shared by every module (D38 g, PackageManager approvals). V411 408: the security.tools categories are optional apps of Cybersecurity (D38 h). UNIT TESTED: tests/unit/test_apps_presets.py, tests/unit/test_flathub_yes.py."
+notes = "data/apps.toml: the brief's 12 categories, id = the first logical package id of data/packages.toml (one source of per-distro names and methods); validation: every app resolves on arch / debian / ubuntu / fedora or is unavailable there with a reason, every package of a D28 group belongs to exactly one app. apps/checklist.py (D37: ↑/↓ + Space on a terminal, numbered rich prompts otherwise, works over SSH; the checklist lives in apps/ next to its data, ui/menu.py only calls it): presets, category screen with selection / method on this distro / installed / description (apps this distro does not package are not listed nor installed, log file only; a missing mapping stays reported), single toggle, a / n, i <n> details (packages, sizes, dependencies), selection view; base apps locked (D28). Answers saved as packages.groups (fully selected presets) + packages.extra (single apps); each third-party source asked once, saved in [apps.install] approved_repos. UNIT TESTED (M7): tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py. v4.1.1 (V411 403): '[ ] preset all' above the presets and a three-state box (all / some / none) on every category row: Space ticks the whole category (all ticked → untick, base stays), Enter opens it; numbered mode: p all, t <category number>; data field default = true (Google Chrome) ticks an app while the profile has no saved selection (removable, not base; a saved selection wins); the Flathub yes is shared by every module (D38 g, PackageManager approvals). V411 408: the security.tools categories are optional apps of Cybersecurity (D38 h). UNIT TESTED: tests/unit/test_apps_presets.py, tests/unit/test_flathub_yes.py. Owner 2026-12-11: one preset row, ★ recommended (exactly 8 apps: Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop, Fastfetch, Proton VPN; apps.toml recommended = true) replaces 'preset all' + the six D28 preset rows; numbered mode: r; packages.groups = base + recommended, former preset names read and ignored. UNIT TESTED: tests/unit/test_apps_presets.py, tests/unit/test_apps_catalog.py, tests/unit/test_apps_module.py."
 
 [[feature]]
 id = "APP-017"
