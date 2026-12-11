@@ -14,6 +14,8 @@ from fai_linop.desktop.gnome import (
     CLIPBOARD_UUID,
     GnomeModule,
     dconf_diff,
+    short_section,
+    value_change,
     gvariant_list,
     gvariant_strings,
     normalize,
@@ -126,6 +128,28 @@ def test_keyfile_helpers():
     current = {"s": {"k": "1"}, "org/gnome/desktop/app-folders/folders/x": {"a": "1"}}
     diff = dconf_diff({"s": {"k": "1", "n": "2"}}, current)
     assert [c[:2] for c in diff.changed] == [("s", "n")] and len(diff.removed_folders) == 1 and diff.total == 2
+
+
+def test_dconf_summary_is_one_line_per_key():
+    """Owner 2026-12-11: a list shows only what it gains / loses, a scalar old → new, a count when too wide."""
+    folder = "org/gnome/desktop/app-folders/folders/devtools"
+    current = {folder: {"apps": "['code.desktop', 'pinokio.desktop']", "name": "'Dev'"},
+               "org/gnome/desktop/app-folders/folders/old": {"apps": "['x.desktop']"}}
+    wanted = {folder: {"apps": "['code.desktop', 'com.visualstudio.code.desktop', 'org.localsend.localsend_app.desktop']",
+                       "name": "'Devtools'"},
+              "org/gnome/desktop/interface": {"color-scheme": "'prefer-dark'"}}
+    lines = dconf_diff(wanted, current).summary()
+    assert lines == [
+        ("folders/devtools apps: + com.visualstudio.code.desktop, org.localsend.localsend_app.desktop · − pinokio.desktop",
+         "folders/devtools apps: + 2 · − 1"),
+        ("folders/devtools name: 'Dev' → 'Devtools'", "folders/devtools name: 'Dev' → 'Devtools'"),
+        ("interface color-scheme: (default) → 'prefer-dark'", "interface color-scheme: (default) → 'prefer-dark'"),
+        ("folders/old apps: removed (scoped app-folders reset)", "folders/old apps: removed"),
+    ]
+    assert short_section("org/gnome/shell") == "shell" and short_section("ca/desrt/x") == "ca/desrt/x"
+    assert value_change(None, "['a', 'b']") == ("+ a, b", "+ 2")
+    assert value_change("['a', 'b']", "['b','a']") == ("reordered", "reordered")
+    assert value_change("@as []", "['a']") == ("+ a", "+ 1")
 
 
 # ------------------------------------------------------------------ D8 / D18 acceptance

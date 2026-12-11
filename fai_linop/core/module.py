@@ -64,7 +64,10 @@ class Question:
 @dataclass
 class Action:
     """One plan item. ``description`` is the single summary line (D30); ``details`` show only with -v;
-    ``diff`` is always shown (D10). ``argv`` makes it a plain command the default ``apply`` can run."""
+    ``diff`` is always shown (D10) and always written to the log file. ``diff_short`` (dconf keys only, owner
+    2026-12-11) replaces the printed diff without -v: one (full, compact) line pair per changed key, the compact
+    form when the full one is wider than the terminal. ``argv`` makes it a plain command the default ``apply`` can
+    run."""
 
     id: str
     description: str
@@ -78,6 +81,7 @@ class Action:
     sudo: bool = False
     details: list[str] = field(default_factory=list)
     diff: str | None = None
+    diff_short: list[tuple[str, str]] = field(default_factory=list)
     removes: tuple[str, ...] = ()  # package names this step removes: the staged flow asks first, default no
     helper: bool = False  # a supporting step of the action before it (restart, reload, chmod): its line only with -v
 

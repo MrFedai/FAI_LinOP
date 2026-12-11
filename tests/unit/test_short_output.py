@@ -207,6 +207,30 @@ def test_helper_step_shows_only_with_verbose(make_ctx, console, paths):
     assert "Restart systemd-journald" in output(verbose)
 
 
+def test_dconf_diff_is_one_line_per_key_full_diff_with_verbose_and_in_the_log(make_ctx, console, paths):
+    """Owner 2026-12-11: the dconf action prints one line per changed key; -v prints the full diff; the log file
+    always holds the full diff. A file overwrite keeps its full diff (D10)."""
+    full = "-[s] apps=['a', 'b']\n+[s] apps=['a', 'c']\n-[s] n=1\n+[s] n=2\n"
+    short = [("s apps: + c · − b", "s apps: + 1 · − 1"), ("s n: 1 → 2", "s n: 1 → 2")]
+    plan = Plan("demo.short", [Action("dconf:gno.conf", "Load gno.conf", kind="dconf", diff=full, diff_short=short),
+                               Action("file", "Write ~/.x", kind="file", diff="--- a\n+++ b\n-old\n+new\n")])
+    ctx = make_ctx()
+    Reporter(ctx.log).show_plan(Demo(), plan, False)
+    text = output(console)
+    assert "s apps: + c · − b" in text and "s n: 1 → 2" in text
+    assert "+[s] apps" not in text and "-[s] n=1" not in text
+    assert "-old" in text and "+new" in text  # D10: the file diff is unchanged
+    assert "+[s] apps=['a', 'c']" in paths.log_file("test-run").read_text(encoding="utf-8")
+    narrow = Console(file=io.StringIO(), width=30)
+    Reporter(RunLog(narrow)).show_plan(Demo(), Plan("demo.short", [Action(
+        "d", "Load", kind="dconf", diff=full, diff_short=[("folders/devtools apps: + aaaa, bbbb, cccc", "folders/d…: + 3")])]),
+        False)
+    assert "+ 3" in output(narrow) and "aaaa" not in output(narrow)
+    verbose = Console(file=io.StringIO(), width=200)
+    Reporter(RunLog(verbose, verbose=True)).show_plan(Demo(), plan, True)
+    assert "+[s] apps=['a', 'c']" in output(verbose) and "-[s] n=1" in output(verbose)
+
+
 def test_rollback_sentence_is_one_footnote_without_code(make_ctx, console):
     results = [ModuleResult("a", done=["x"], messages=["package installs are not rolled back automatically (D6)"]),
                ModuleResult("b", done=["y"], messages=["font packages are not rolled back automatically (D6)"])]

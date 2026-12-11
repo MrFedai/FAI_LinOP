@@ -167,14 +167,27 @@ class Reporter:
             show(line, action=action.id, kind=action.kind)
             for detail in action.details:
                 self.log.debug(f"      {detail}")
-            if action.diff:  # always shown (D10)
+            if action.diff:  # always shown (D10); the log file always gets the full diff
                 self.log.record("info", f"diff for {action.id}", diff=action.diff)
+                if action.diff_short and not self.verbose:  # dconf: one line per key, full diff with -v
+                    self.short_diff(action.diff_short)
+                    continue
                 for line in action.diff.splitlines():
                     style = "green" if line.startswith("+") else "red" if line.startswith("-") else "dim"
                     self.console.print(f"      {self.log.masker.mask(line)}", style=style, markup=False,
                                        highlight=False)
         for note in plan.notes:
             self.note(note)
+
+    def short_diff(self, pairs: Sequence[tuple[str, str]]) -> None:
+        """One line per changed key: the full line when it fits the terminal, else the compact one, cut with "…"."""
+        room = max(20, self.console.width - 7)
+        mask = self.log.masker.mask
+        for full, compact in pairs:
+            line = mask(full) if len(mask(full)) <= room else mask(compact)
+            if len(line) > room:
+                line = line[:room - 1] + "…"
+            self.console.print(f"      {line}", style="yellow", markup=False, highlight=False)
 
     def note(self, note: str) -> None:
         """Default output: only what the user must know, one line ≤ 100 characters, once per run (v4.1.1 406);

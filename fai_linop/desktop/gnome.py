@@ -133,6 +133,64 @@ class DconfDiff:
         lines += [f"-{item} (removed by the scoped app-folders reset)\n" for item in self.removed_folders]
         return "".join(lines)
 
+    def summary(self) -> list[tuple[str, str]]:
+        """One (full, compact) line per changed key (owner 2026-12-11): a list shows only the items it gains / loses,
+        a scalar ``old → new``; the compact form counts (``+ 7 · − 1``) for a line wider than the terminal."""
+        out = []
+        for section, key, old, new in self.changed:
+            name = f"{short_section(section)} {key}"
+            full, compact = value_change(old, new)
+            out.append((f"{name}: {full}", f"{name}: {compact}"))
+        for item in self.removed_folders:
+            section, _, key = item.partition("] ")
+            name = f"{short_section(section.lstrip('['))} {key}"
+            out.append((f"{name}: removed (scoped app-folders reset)", f"{name}: removed"))
+        return out
+
+
+SECTION_PREFIXES = (APP_FOLDERS + "/", "org/gnome/desktop/", "org/gnome/")
+
+
+def short_section(section: str) -> str:
+    """``org/gnome/desktop/app-folders/folders/devtools`` → ``folders/devtools``; ``org/gnome/desktop/interface``
+    → ``interface``."""
+    for prefix in SECTION_PREFIXES:
+        if section.startswith(prefix):
+            return section[len(prefix):]
+    return section
+
+
+def string_list(value: str | None) -> list[str] | None:
+    """A GVariant string array as a list; None when the value is not one."""
+    if value is None:
+        return None
+    text = value.strip()
+    if not (text.startswith("[") or text.startswith("@as")):
+        return None
+    try:
+        parsed = ast.literal_eval(text[3:].strip() if text.startswith("@as") else text)
+    except (ValueError, SyntaxError):
+        return None
+    return [str(v) for v in parsed] if isinstance(parsed, list) and all(isinstance(v, str) for v in parsed) else None
+
+
+def value_change(old: str | None, new: str) -> tuple[str, str]:
+    """(full, compact) text of one key's change."""
+    new_list = string_list(new)
+    old_list = [] if old is None else string_list(old)
+    if new_list is not None and old_list is not None:
+        added = [i for i in new_list if i not in old_list]
+        gone = [i for i in old_list if i not in new_list]
+        if not added and not gone:
+            return "reordered", "reordered"
+        full = " · ".join(part for part in (
+            f"+ {', '.join(added)}" if added else "", f"− {', '.join(gone)}" if gone else "") if part)
+        compact = " · ".join(part for part in (
+            f"+ {len(added)}" if added else "", f"− {len(gone)}" if gone else "") if part)
+        return full, compact
+    full = f"{old if old is not None else '(default)'} → {new}"
+    return full, full  # a scalar too wide for the terminal is cut with "…" where it is printed
+
 
 def dconf_diff(wanted: Keyfile, current: Keyfile) -> DconfDiff:
     diff = DconfDiff(total=sum(len(keys) for keys in wanted.values()))
@@ -282,7 +340,7 @@ class GnomeModule(DesktopModule):
                             " (dconf dump / backup first)",
                 details=[f"[{s}] {k}: {old if old is not None else '(default)'} → {new}"
                          for s, k, old, new in diff.changed],
-                diff=diff.text(), rendered=rendered, keys={s: list(k) for s, k in wanted.items()}))
+                diff=diff.text(), diff_short=diff.summary(), rendered=rendered, keys={s: list(k) for s, k in wanted.items()}))
 
         if clipboard:
             self._plan_extension(ctx, rows, plan)
