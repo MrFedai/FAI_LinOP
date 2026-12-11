@@ -175,6 +175,7 @@ class PathAction(Action):
     path: str = ""
     content: str | None = None
     mode: str = "0644"
+    always: bool = False  # restores a temporary change: ``run_actions`` runs it even after an earlier step failed
 
 
 # ---------------------------------------------------------------- provider
@@ -395,11 +396,15 @@ def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> Modu
     """Execute package / repo / file Actions in order, journaling each step (used by package-installing modules).
 
     ``PathAction`` kinds ``backup`` and ``file`` go through the BackupStore; every other Action runs its argv.
-    A failed step stops the sequence: later steps (e.g. "restore pacman.conf") are reported as not run.
+    A failed step stops the sequence: later steps are reported as not run, except ``PathAction(always=True)``
+    steps (they restore a temporary change, e.g. pacman.conf), which still run.
     """
     result = ModuleResult(module_id)
-    pending = list(actions)
-    for index, action in enumerate(pending):
+    stopped_by = ""
+    for action in actions:
+        if stopped_by and not getattr(action, "always", False):
+            result.messages.append(f"{action.id}: not run because {stopped_by} failed")
+            continue
         ctx.journal.record(module_id, action.id, "started", kind=action.kind, phase="apply",
                            reversible=action.reversible, one_way=action.one_way or None)
         ok = True
@@ -426,9 +431,7 @@ def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> Modu
             result.needs_reboot = result.needs_reboot or action.needs_reboot
             continue
         result.failed.append(action.id)
-        for later in pending[index + 1:]:
-            result.messages.append(f"{later.id}: not run because {action.id} failed")
-        break
+        stopped_by = stopped_by or action.id
     if result.failed:
         result.status = FAILED if not result.done else "partial"
     return result

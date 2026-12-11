@@ -5,15 +5,28 @@ mapping table marks ``flatpak`` — or whose native name is missing from the dis
 table has a Flathub id — is installed from Flathub and labelled "Flatpak" in the summary (no extra prompt, D22).
 Adding the Flathub remote itself is a separate, visible plan line (repos.py).
 Cache cleaning removes unused runtimes only (``flatpak uninstall --unused``).
+Sizes are one batch query (``remote-ls`` / ``list``), never one call per app. A network failure is not "not found":
+it sets ``unreachable`` and the plan says so (``UNREACHABLE_NOTE``).
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from fai_linop.package.base import Impact, PackageInfo, PackageProvider, SearchHit, parse_key_values, parse_size
 
+if TYPE_CHECKING:
+    from fai_linop.core.runner import Result
+
 REMOTE = "flathub"
+UNREACHABLE_NOTE = "Flathub not reachable — Flatpak apps not checked"
+_NETWORK_ERROR = re.compile(r"Could not resolve|Unable to load summary|Could not connect", re.IGNORECASE)
+
+
+def network_failure(res: Result) -> bool:
+    return res.timed_out or (not res.ok and _NETWORK_ERROR.search(res.stderr) is not None)
 
 
 def parse_remote_info(text: str, *, installed: bool = False) -> PackageInfo | None:
@@ -52,6 +65,7 @@ class FlatpakProvider(PackageProvider):
     def __init__(self, runner, remote: str = REMOTE) -> None:
         super().__init__(runner)
         self.remote = remote
+        self.unreachable = False  # the last remote query failed because Flathub could not be reached
 
     # --------------------------------------------------- command builders
     def refresh_argv(self) -> tuple[str, ...]:
@@ -85,9 +99,34 @@ class FlatpakProvider(PackageProvider):
         return {row[0] for row in parse_columns(res.stdout) if row} & set(names)
 
     def available(self, names: Sequence[str]) -> set[str]:
+        """Names the remote offers. When it cannot be reached the loop stops and ``unreachable`` is set: a name
+        missing from the result is then unchecked, not unavailable."""
+        self.unreachable = False
         if not self.present():
             return set()
-        return {n for n in names if self._query(["flatpak", "remote-info", self.remote, n]).ok}
+        found: set[str] = set()
+        for name in names:
+            res = self._query(["flatpak", "remote-info", self.remote, name])
+            if network_failure(res):
+                self.unreachable = True
+                break
+            if res.ok:
+                found.add(name)
+        return found
+
+    def sizes(self, names: Sequence[str]) -> dict[str, tuple[int | None, int | None]]:
+        """One ``remote-ls`` for all names."""
+        self.unreachable = False
+        if not names or not self.present():
+            return {}
+        res = self._query(["flatpak", "remote-ls", "--columns=application,download-size,installed-size", self.remote])
+        if network_failure(res):
+            self.unreachable = True
+        if not res.ok or res.timed_out:
+            return {}
+        wanted = set(names)
+        return {row[0]: (parse_size(row[1]), parse_size(row[2]))
+                for row in parse_columns(res.stdout) if len(row) > 2 and row[0] in wanted}
 
     def search(self, term: str) -> list[SearchHit]:
         if not self.present():
@@ -110,8 +149,12 @@ class FlatpakProvider(PackageProvider):
     def dependency_impact(self, names: Sequence[str]) -> Impact:
         """Removing an app removes only the app; shared runtimes go with ``clean_cache`` (unused)."""
         requested = tuple(names)
-        sizes = [self.info(n) for n in names]
-        freed = sum(i.installed_size or 0 for i in sizes if i) if all(i and i.installed_size for i in sizes) else None
+        sizes: dict[str, int | None] = {}
+        if requested and self.present():
+            res = self._query(["flatpak", "list", "--app", "--columns=application,size"])  # local, one call
+            sizes = {row[0]: parse_size(row[1]) for row in parse_columns(res.stdout) if len(row) > 1}
+        known = [sizes.get(n) for n in requested]
+        freed = sum(s for s in known if s) if all(known) else None
         return Impact(requested, requested, freed)
 
     def orphans(self) -> list[str]:

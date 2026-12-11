@@ -8,6 +8,7 @@ import io
 import tomllib
 from pathlib import Path
 
+import pytest
 from m5kit import context, mutating, runner_for
 
 from fai_linop.apps.catalog import AppCatalog
@@ -166,6 +167,21 @@ def test_sizes_and_dependencies_when_the_provider_reports_them(make_ctx, tmp_pat
 def test_sizes_not_reported_are_said_so(make_ctx, tmp_path):
     module, ctx, _ = setup(make_ctx, tmp_path)
     assert "size: the package managers do not report sizes for these 9 package(s)" in notes(plan_of(module, ctx))
+
+
+@pytest.mark.parametrize("unreachable", [False, True])
+def test_flatpak_sizes_are_one_query_and_an_unreachable_flathub_is_said(make_ctx, tmp_path, unreachable):
+    text = profile(["base", "essentials"], extra=["planify"], approved=["flathub"])
+    module, ctx, runner = setup(make_ctx, tmp_path, family="debian", text=text,
+                                programs={"flatpak": "/usr/bin/flatpak"})
+    if unreachable:
+        runner.on(["flatpak", "remote-ls"], prefix=True, returncode=1, stderr="error: Could not connect")
+    plan = plan_of(module, ctx)
+    assert len(action(plan, "flatpak.install").argv) >= 7  # command prefix + two apps
+    queries = [c.argv for c in runner.calls if c.argv[0] == "flatpak" and c.argv[1] in ("info", "remote-info",
+                                                                                       "remote-ls")]
+    assert len(queries) == 1 and queries[0][1] == "remote-ls"
+    assert ("Flathub not reachable — Flatpak apps not checked" in notes(plan)) is unreachable
 
 
 def test_unknown_distribution_is_blocked_not_crashed(make_ctx, tmp_path):

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-import pytest
+from pathlib import Path
 
-from fai_linop.core.runner import FakeRunner
+import pytest
+from m5kit import context, runner_for
+
+from fai_linop.core.runner import FakeRunner, Result
 from fai_linop.package.base import PathAction, run_actions
+from fai_linop.package.system import BaseSystemModule
 from fai_linop.package.pacman import (
     BLACKARCH_KEY,
     PACMAN_GNUPG,
@@ -236,6 +240,33 @@ def test_run_actions_stops_after_failure(make_ctx, tmp_path):
     assert result.failed == ["keyring.init"] and result.status == "partial"
     assert any("keyring.populate: not run" in m for m in result.messages)
     assert not any(c.argv[-2:] == ("--populate", "archlinux") for c in runner.calls)
+
+
+def test_failed_keyring_repair_still_restores_blackarch(make_ctx, tmp_path):
+    target = tmp_path / "pacman.conf"
+    target.write_text(BLACKARCH_CONF)
+
+    def install(argv):  # `sudo install -m MODE STAGING TARGET`
+        Path(argv[-1]).write_text(Path(argv[-2]).read_text())
+        return Result(argv, 0)
+
+    runner = FakeRunner()
+    runner.on(["install"], prefix=True, respond=install)
+    runner.on(["pacman", "-Sy", "--needed", "--noconfirm", "archlinux-keyring"], returncode=1)
+    ctx = make_ctx(runner=runner)
+    result = run_actions(ctx, "test.keyring", keyring_repair_actions(BLACKARCH_CONF, target))
+    assert result.failed == ["keyring.update"] and result.status == "partial"
+    assert "keyring.blackarch-on" in result.done and target.read_text() == BLACKARCH_CONF
+    assert "keyring.upgrade: not run because keyring.update failed" in result.messages
+    assert "keyring.blackarch-key: not run because keyring.update failed" in result.messages
+
+
+@pytest.mark.parametrize(("programs", "before"), [({"reflector": "/usr/bin/reflector"}, True), ({}, False)])
+def test_mirrors_are_ranked_before_the_upgrade_when_reflector_is_installed(make_ctx, tmp_path, programs, before):
+    ctx = context(make_ctx, tmp_path, runner=runner_for("arch", programs=programs))
+    order = [a.id for a in BaseSystemModule().plan(ctx, {"mirrors": True, "keyring": False}).actions]
+    assert (order.index("mirrors.rank") < order.index("pacman.upgrade")) is before
+    assert order.index("mirrors.backup") < order.index("mirrors.rank")
 
 
 def test_run_actions_dry_run_changes_nothing(make_ctx, tmp_path):

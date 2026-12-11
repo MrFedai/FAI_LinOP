@@ -30,7 +30,8 @@ from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package import PackageManager
 from fai_linop.package.base import INSTALL_TIMEOUT, PackageProvider, human_size, run_actions
-from fai_linop.security.blackarch import cyber_skipped
+from fai_linop.package.flatpak import UNREACHABLE_NOTE
+from fai_linop.security.blackarch import blackarch_active, cyber_skipped
 from fai_linop.ui.progress import track
 
 MODULE_ID = "apps.install"
@@ -166,6 +167,8 @@ class AppsModule(Module):
         if skipped:
             plan.notes.append(f"cyber preset skipped: BlackArch full is selected and carries these tools (APP-004): "
                               f"{', '.join(skipped)}")
+        elif pm.family == "arch" and cyber_skipped(ctx.profile) and set(catalog.preset("cyber")) & set(sel.apps):
+            plan.notes.append("BlackArch not active — cyber tools installed from the repositories")
         plan.notes += custom.notes + pkg.notes
         if "flathub" in pkg.refused_repos:
             flat = [n.removesuffix(" (flathub)") for n in pkg.report.needs_repo if n.endswith(" (flathub)")]
@@ -175,6 +178,8 @@ class AppsModule(Module):
         if pkg.refused_repos:
             plan.notes.append("choose 'Applications' in the menu to allow a source (asked once, saved in the profile)")
         plan.notes += self._sizes(plan, providers)
+        if pm.flatpak.unreachable:
+            plan.notes.append(UNREACHABLE_NOTE)
         if ctx.verbose:
             self._dependencies(plan, pm)
 
@@ -186,8 +191,9 @@ class AppsModule(Module):
 
     @staticmethod
     def _skip_cyber(ctx: Context, pm: PackageManager, sel: Selection, catalog: AppCatalog) -> list[str]:
-        """APP-004 (package review #11): with BlackArch full on Arch, the cyber preset's apps are left to BlackArch."""
-        if pm.family != "arch" or not cyber_skipped(ctx.profile):
+        """APP-004 (package review #11): with BlackArch full on Arch, the cyber preset's apps are left to BlackArch —
+        only when BlackArch is really active (a missing pin or a failed download must not lose the tools)."""
+        if pm.family != "arch" or not cyber_skipped(ctx.profile) or not blackarch_active(ctx, pm.repos.pacman_conf):
             return []
         cyber = [a for a in catalog.preset("cyber") if a in sel.apps]
         sel.apps.difference_update(cyber)

@@ -13,10 +13,11 @@ v2.5 menu (status / enable / install / remove) as the module's questions (D30):
   shown as its own plan line; choosing the BlackArch tools is the explicit intent rule 4 asks for.
 - Tools (SEC-017): the ``blackarch`` group (full) or webapp + networking + wireless (core), WITHOUT v2.5's
   ``--overwrite '*'``: a file conflict stops pacman instead of replacing files of other packages.
-  With "full", the Applications module skips the D28 cyber preset (APP-004, ``cyber_skipped``).
+  With "full", the Applications module skips the D28 cyber preset (APP-004, ``cyber_skipped``) — but only when
+  BlackArch is really active (``blackarch_active``); otherwise the tools come from the distro repositories.
 - Remove (SEC-018), every item listed in the plan: the keyring / mirrorlist packages when installed, the
-  ``[blackarch]`` section of pacman.conf (backed up, diff shown), the BlackArch key, a database refresh. Installed
-  BlackArch tools are NOT removed (listed as kept).
+  ``[blackarch]`` section of pacman.conf (backed up, diff shown), the BlackArch key (when it is in the keyring), a
+  database refresh. Installed BlackArch tools are NOT removed (listed as kept).
 """
 
 from __future__ import annotations
@@ -26,8 +27,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-from fai_linop.core.module import Check, Context, Plan, Problem, Question
+from fai_linop.core.module import Check, Context, ModuleResult, Plan, Problem, Question
 from fai_linop.core.profile import Profile
+from fai_linop.core.state import COMPLETED
 from fai_linop.fonts.manager import package_manager
 from fai_linop.package.base import unified_diff
 from fai_linop.package.pacman import BLACKARCH_KEY, blackarch_enabled
@@ -35,6 +37,7 @@ from fai_linop.package.repos import BLACKARCH_STRAP, gate
 from fai_linop.security.base import Outcome, SecurityModule, Step, family, install_plan
 
 MODULE_ID = "security.blackarch"
+ENABLED_NOW = "security.blackarch.enabled"  # ctx.facts: this run enabled BlackArch / installed its tools
 PREREQ_IDS = ("jdk17-openjdk", "jdk11-openjdk", "rust", "opencl-mesa")
 CORE_GROUPS = ("blackarch-webapp", "blackarch-networking", "blackarch-wireless")
 KEYRING_PACKAGES = ("blackarch-keyring", "blackarch-mirrorlist")
@@ -45,6 +48,13 @@ def cyber_skipped(profile: Profile) -> bool:
     """APP-004: the saved profile installs BlackArch full, which carries every tool of the D28 cyber preset."""
     return (profile.module_enabled(MODULE_ID) and profile.get(MODULE_ID, "action", "install") == "install"
             and profile.get(MODULE_ID, "tools", "none") == "full")
+
+
+def blackarch_active(ctx: Context, pacman_conf: Path) -> bool:
+    """``[blackarch]`` is active in pacman.conf, or this module set it up successfully earlier in this run."""
+    if ctx.facts.get(ENABLED_NOW):
+        return True
+    return pacman_conf.is_file() and blackarch_enabled(pacman_conf.read_text(encoding="utf-8"))
 
 
 def normalise_checksum(value: Any) -> str:
@@ -178,18 +188,27 @@ class BlackArchModule(SecurityModule):
             remove.id = "blackarch.remove-keyring"
             plan.actions.append(remove)
         new = remove_section(conf)
-        plan.actions += [
+        plan.actions.append(
             Step("blackarch.conf", f"Remove the [blackarch] section from {conf_path}", kind="file", path=str(conf_path),
-                 content=new, mode="0644", diff=unified_diff(conf, new, str(conf_path))),
-            Step("blackarch.key", f"Delete the BlackArch key {BLACKARCH_KEY} from the pacman keyring", kind="repo",
-                 reversible=False, argv=("pacman-key", "--delete", BLACKARCH_KEY), sudo=True),
-            Step("blackarch.refresh", "Refresh the package databases", kind="repo", reversible=False,
-                 needs_network=True, argv=("pacman", "-Syy"), sudo=True),
-        ]
+                 content=new, mode="0644", diff=unified_diff(conf, new, str(conf_path))))
+        if ctx.runner.run(["pacman-key", "--list-keys", BLACKARCH_KEY], mutating=False).ok:
+            plan.actions.append(Step(
+                "blackarch.key", f"Delete the BlackArch key {BLACKARCH_KEY} from the pacman keyring", kind="repo",
+                reversible=False, argv=("pacman-key", "--delete", BLACKARCH_KEY), sudo=True))
+        else:
+            plan.notes.append("the BlackArch key is not in the pacman keyring — nothing to delete")
+        plan.actions.append(Step("blackarch.refresh", "Refresh the package databases", kind="repo", reversible=False,
+                                 needs_network=True, argv=("pacman", "-Syy"), sudo=True))
         plan.notes.append("kept: installed BlackArch tools (remove them yourself; `pacman -Sl blackarch` lists them "
                           "before this step) and /etc/pacman.d/blackarch-mirrorlist if no package owns it")
 
     # --------------------------------------------------------- apply steps
+    def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
+        result = super().apply(ctx, plan)
+        if result.status == COMPLETED and {"blackarch.strap", "blackarch.tools"} & set(result.done):
+            ctx.facts[ENABLED_NOW] = True
+        return result
+
     def _download(self, ctx: Context, step: Step) -> Outcome:
         strap = Path(step.path)
         if not ctx.dry_run:

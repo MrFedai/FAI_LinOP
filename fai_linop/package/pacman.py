@@ -240,7 +240,8 @@ def disable_blackarch(conf_text: str) -> str:
 
 
 def keyring_repair_actions(conf_text: str, conf: Path = PACMAN_CONF) -> list[Action]:
-    """Repair a broken keyring on request (never on every run, never ``rm -rf`` of the keyring)."""
+    """Repair a broken keyring on request (never on every run, never ``rm -rf`` of the keyring).
+    ``[blackarch]`` is restored even when a step in between fails (``always``)."""
     actions: list[Action] = []
     blackarch = blackarch_enabled(conf_text)
     if blackarch:
@@ -263,7 +264,8 @@ def keyring_repair_actions(conf_text: str, conf: Path = PACMAN_CONF) -> list[Act
     if blackarch:
         actions += [
             PathAction("keyring.blackarch-on", "Restore [blackarch] in pacman.conf", kind="file", path=str(conf),
-                       content=conf_text, diff=unified_diff(disable_blackarch(conf_text), conf_text, str(conf))),
+                       content=conf_text, diff=unified_diff(disable_blackarch(conf_text), conf_text, str(conf)),
+                       always=True),
             Action("keyring.blackarch-key", "Locally sign the BlackArch key", reversible=False,
                    argv=("pacman-key", "--lsign-key", BLACKARCH_KEY), sudo=True),
         ]

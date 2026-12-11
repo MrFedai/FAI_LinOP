@@ -303,6 +303,40 @@ def test_flatpak_queries():
     assert mutating(runner) == []
 
 
+@pytest.mark.parametrize("failure", [
+    {"timed_out": True, "returncode": 124},
+    {"returncode": 1, "stderr": "error: Could not resolve hostname"},
+    {"returncode": 1, "stderr": "error: Unable to load summary from remote flathub"},
+])
+def test_flatpak_unreachable_stops_after_the_first_call(failure):
+    runner = FakeRunner(programs={"flatpak": "/usr/bin/flatpak"})
+    runner.on(["flatpak", "remote-info"], prefix=True, **failure)
+    p = FlatpakProvider(runner)
+    assert p.available(["a.b.One", "a.b.Two", "a.b.Three"]) == set()
+    assert p.unreachable and len(runner.calls) == 1
+
+
+def test_flatpak_not_found_is_unavailable_not_unreachable():
+    runner = FakeRunner(programs={"flatpak": "/usr/bin/flatpak"})
+    runner.on(["flatpak", "remote-info", "flathub", "org.ghost.App"], returncode=1,
+              stderr="error: Nothing matches org.ghost.App in remote flathub")
+    p = FlatpakProvider(runner)
+    assert p.available(["org.ghost.App", "org.gimp.GIMP"]) == {"org.gimp.GIMP"}
+    assert not p.unreachable and len(runner.calls) == 2
+
+
+def test_flatpak_sizes_and_impact_are_one_call_each():
+    runner = FakeRunner(programs={"flatpak": "/usr/bin/flatpak"})
+    runner.on(["flatpak", "remote-ls"], prefix=True,
+              stdout="a.b.One\t1.0 MB\t2.0 MB\na.b.Two\t3 MB\t4 MB\nx.y.Other\t1 MB\t1 MB\n")
+    runner.on(["flatpak", "list", "--app", "--columns=application,size"], stdout="a.b.One\t2 MB\na.b.Two\t4 MB\n")
+    p = FlatpakProvider(runner)
+    assert p.sizes(["a.b.One", "a.b.Two"]) == {"a.b.One": (1_000_000, 2_000_000), "a.b.Two": (3_000_000, 4_000_000)}
+    assert len(runner.calls) == 1
+    assert p.dependency_impact(["a.b.One", "a.b.Two"]).freed_bytes == 6_000_000
+    assert len(runner.calls) == 2
+
+
 def test_flatpak_absent_answers_without_running():
     runner = FakeRunner()
     p = FlatpakProvider(runner)

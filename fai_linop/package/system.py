@@ -4,6 +4,7 @@ The first module of the staged run, as in v2.5: refresh + full upgrade and the b
 build-essential / @development-tools) from ``PackageManager.plan_base()``. Arch adds two questions:
 
 - mirrors: rank the latest HTTPS mirrors with reflector (the old mirrorlist is backed up), then show the top 10;
+  before the upgrade when reflector is already installed, otherwise after the step that installs it;
 - keyring: repair the pacman keyring — opt-in, only when signatures fail (Rule 2: v2.5 wiped /etc/pacman.d/gnupg on
   every run; ``keyring_repair_actions()`` never removes it).
 
@@ -66,7 +67,9 @@ class BaseSystemModule(Module):
                 # the repair ends with a full upgrade (-Su): plan_base's own -Syu would only repeat it
                 actions = pacman.keyring_repair_actions(conf, self.pacman_conf) + actions[1:]
             if answers.get("mirrors"):
-                actions += pacman.mirror_actions(self.mirrorlist)
+                mirrors = pacman.mirror_actions(self.mirrorlist)
+                # reflector installed: rank first so the upgrade downloads from the new mirrors
+                actions = mirrors + actions if ctx.runner.which("reflector") else actions + mirrors
         plan.actions = actions
         return plan
 

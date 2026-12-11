@@ -7,6 +7,7 @@ import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from seckit import calls, ids, index, mutated, notes, picker_answer, put, question, root_of, sec_ctx
 
 from fai_linop.apps.catalog import AppCatalog
@@ -16,6 +17,7 @@ from fai_linop.core.registry import default_registry
 from fai_linop.core.runner import Result
 from fai_linop.core.state import FAILED
 from fai_linop.detect.distro import Distribution
+from fai_linop.package.pacman import BLACKARCH_KEY
 from fai_linop.security.blackarch import BlackArchModule, cyber_skipped, normalise_checksum, remove_section
 from fai_linop.security.dashboard import summary_rows, tool_rows
 from fai_linop.security.scan import ScanModule, clamscan_summary, lynis_summary
@@ -290,7 +292,10 @@ def test_blackarch_remove_lists_every_item(make_ctx, tmp_path):
     assert "#[multilib]\n#Include = /etc/pacman.d/mirrorlist\n" in new  # the next commented section is kept
     assert "kept: installed BlackArch tools" in notes(plan)
     assert remove_section("[blackarch]\nServer = x\n[core]\n") == "[core]\n"
-    gone = plan_of(module, ba_ctx(make_ctx, tmp_path / "x")[0], {"action": "remove", "tools": "none",
+    runner.on(["pacman-key", "--list-keys", BLACKARCH_KEY], returncode=2)
+    keyless = plan_of(module, ctx, {"action": "remove", "tools": "none", "strap_checksum": ""})
+    assert "blackarch.key" not in ids(keyless) and "blackarch.refresh" in ids(keyless)
+    gone = plan_of(module, ba_ctx(make_ctx, tmp_path / "x")[0],{"action": "remove", "tools": "none",
                                                                 "strap_checksum": ""})
     assert gone.empty and "not present" in notes(gone)
 
@@ -304,6 +309,7 @@ def apps_profile(tools: str, enabled=True) -> str:
 def test_cyber_preset_skipped_with_blackarch_full(make_ctx, tmp_path):
     module = AppsModule()
     ctx, _ = sec_ctx(make_ctx, tmp_path, profile=apps_profile("full"))
+    Path(ctx.facts["package_manager"].repos.pacman_conf).write_text(BA_CONF + "\n[blackarch]\nServer = x\n")
     assert cyber_skipped(ctx.profile)
     plan = plan_of(module, ctx)
     names = install_names(next(a for a in plan.actions if a.id == "pacman.install"), ctx.facts["package_manager"].native)
@@ -323,6 +329,23 @@ def test_cyber_preset_kept_without_blackarch_full(make_ctx, tmp_path):
         assert "nmap" in names and "cyber preset skipped" not in notes(plan)
     ctx, _ = sec_ctx(make_ctx, tmp_path / "deb", family="debian", profile=apps_profile("full"))
     assert "cyber preset skipped" not in notes(plan_of(module, ctx))  # BlackArch is Arch only
+
+
+def test_cyber_tools_installed_when_blackarch_is_not_active(make_ctx, tmp_path):
+    ctx, _ = sec_ctx(make_ctx, tmp_path, profile=apps_profile("full"))  # empty pin: BlackArch was never enabled
+    plan = plan_of(AppsModule(), ctx)
+    names = install_names(next(a for a in plan.actions if a.id == "pacman.install"), ctx.facts["package_manager"].native)
+    assert "nmap" in names and "cyber preset skipped" not in notes(plan)
+    assert "BlackArch not active — cyber tools installed from the repositories" in notes(plan)
+
+
+@pytest.mark.parametrize(("pin", "skipped"), [(hashlib.sha256(STRAP).hexdigest(), True), ("0" * 64, False)])
+def test_cyber_preset_follows_the_blackarch_result_of_this_run(make_ctx, tmp_path, pin, skipped):
+    ctx, runner = ba_ctx(make_ctx, tmp_path)
+    ctx.profile = sec_ctx(make_ctx, tmp_path / "p", profile=apps_profile("full"))[0].profile
+    module = BlackArchModule()
+    module.apply(ctx, plan_of(module, ctx, {"action": "install", "tools": "full", "strap_checksum": pin}))
+    assert ("cyber preset skipped" in notes(plan_of(AppsModule(), ctx))) is skipped
 
 
 # ===================================================================== check summary (SEC-020)
