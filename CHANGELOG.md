@@ -3,6 +3,37 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## v4.1.0: no driver changes, risky modules out of the flow, debloat as one list (2026-12-11)
+
+Owner decisions D38 (2026-12-08 / 2026-12-11): FAI_LinOP does not touch drivers, parts that could break the system leave the
+staged flow, and the remaining steps get narrower. Evidence: unit tests (FakeRunner, `tmp_path`), dry runs on the owner's
+Ubuntu 26.04 machine, CI container matrix; no real installs (rule 3). Per-item reports: `docs/PROGRESS.md`.
+
+### Added
+- **Missing drivers (`hardware.drivers`, D38 b):** right after Base system; finds devices with no kernel driver bound, firmware
+  load failures, Wi-Fi without a phy and Bluetooth without a controller, maps them through `data/drivers.toml` to the firmware
+  package of the distribution's own repository (Arch, Debian, Ubuntu, Fedora) and installs it after one yes. No driver is
+  changed or removed, no repository is added, no DKMS, nothing downloaded; a device without a known package is reported.
+  Passed over with "no missing driver" when nothing is missing. UNIT TESTED; native test is the owner's (D20).
+
+### Changed
+- **Nine modules are Deferred (D38 c / e):** `gaming.setup`, `gaming.drivers` (with the NVIDIA modeset step),
+  `desktop.hyprland`, `display.monitors`, `security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`,
+  `security.scan` leave the staged flow, `linop menu`, `plan` / `apply` and `-m list`; `linop -m <name>` prints the reason and
+  runs nothing. Code and tests are kept; saved profile answers are read, ignored and never deleted; `configs/hypr/` stays
+  byte-identical (D8).
+- **Debloat is one list (D38 d):** the installed, unprotected candidates in one checklist (↑/↓ + Space / Enter, numbered without
+  a terminal), nothing ticked by default; no candidate = passed over. The package-removal confirmation (default no) stays.
+- **No second upgrade, no orphan removal (D38 f):** `optimize.steps` drops its `update` step and `optimize.cleanup` its `orphans`
+  step; `[cleanup] orphans` in a profile is ignored. `linop reset` keeps its own orphan question.
+- **Flathub is asked once (D38 g):** `apps.install` adds the Flathub remote only after a yes (saved in `approved_repos`); without
+  it the Flatpak apps are skipped and reported, native installs go on.
+- **README:** "How a run works" — the flow chart in execution order, the per-module loop, real dry-run output, the Deferred table.
+
+### Notes
+- Read-only inventory of the owner's machine (item 1.1): FAI_LinOP's v4 runs changed fonts, terminal, shell and GNOME settings
+  only; none of the Deferred modules changed anything there, and `~/.config/monitors.xml` was written by GNOME.
+
 ## v4.0.1: cross-distribution safety fixes and the ArCoN flow (2026-11-30)
 
 Audit on Ubuntu 26.04.1 + NVIDIA 595 (owner, 2026-11-30): what works on Arch must not remove or break what Ubuntu, Debian or
