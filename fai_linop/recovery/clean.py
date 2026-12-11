@@ -125,7 +125,8 @@ def run_clean(ctx: Context, ui: Interaction, *, yes: bool = False) -> int:
     if ctx.dry_run:
         log.info(f"Dry run: nothing deleted ({megabytes(total)} would be freed).")
         return int(ExitCode.OK)
-    if not yes and not ui.confirm(f"Delete {len(stale)} old runs ({megabytes(total)})?", False):
+    log.info(f"{megabytes(total)} would be freed.")
+    if not yes and not ui.confirm(f"Delete {len(stale)} old runs?", False):  # D37: short, no brackets
         log.warning("Nothing deleted.")
         return int(ExitCode.OK)
     failed = 0
