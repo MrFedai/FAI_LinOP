@@ -24,7 +24,7 @@ Audit fixes. Evidence: unit tests (FakeRunner, `tmp_path`) and CI; no real insta
 - **Short questions:** the reset and Flathub confirmations follow D37 (short question, dim detail line).
 - **Robustness:** a broken backup manifest line is skipped; an unreadable journal does not stop reset; BlackArch cleanup
   runs even when the strap step is dropped; `pgrep` failures count as "unknown" and no lock is deleted.
-- **Packages:** the Flathub remote is added after Flatpak is installed; a failed dnf query is not "not in the
+- **Packages:** the Flathub remote is added after Flatpak is installed; Debian `non-free-firmware` alone no longer counts as the `non-free` component; a failed dnf query is not "not in the
   repository"; Flatpak availability is one `remote-ls`; the `gnome` metapackage is protected from cleanup; reflector
   failing no longer stops the upgrade; `powerline-fonts` and `drivers.toml` names are checked by `verify_catalog`.
 - **File permissions:** sudo restore uses one `install -m -o -g`; the dconf dump and reset backups are 0600.

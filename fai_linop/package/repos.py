@@ -150,7 +150,9 @@ class RepoState:
         if repo_id.startswith("debian-"):
             component = repo_id.split("-", 1)[1]
             text = _apt_sources_text(self.apt_root)
-            return re.search(rf"(?m)^(?:deb\s.*\s{component}(?:\s|$)|Components:.*\b{component}\b)", text) is not None
+            # a whole word only: "non-free" must not match "non-free-firmware" (Debian 13 default, v4.1.2)
+            word = rf"(?<![\w-]){re.escape(component)}(?![\w-])"
+            return re.search(rf"(?m)^(?:deb\s.*\s{word}|Components:.*{word})", text) is not None
         raise ValueError(f"unknown repository '{repo_id}'")
 
 

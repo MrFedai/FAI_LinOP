@@ -290,3 +290,16 @@ def test_run_actions_dry_run_changes_nothing(make_ctx, tmp_path):
     assert result.status == "completed"
     assert ctx.runner.executed_mutating == []
     assert target.read_text() == BLACKARCH_CONF and ctx.backup.records() == []
+
+
+@pytest.mark.parametrize("sources, enabled", [
+    ("Types: deb\nURIs: http://deb.debian.org/debian\nComponents: main non-free-firmware\n", False),  # Debian 13 default
+    ("Types: deb\nURIs: http://deb.debian.org/debian\nComponents: main non-free non-free-firmware\n", True),
+    ("deb http://deb.debian.org/debian trixie main non-free-firmware\n", False),
+    ("deb http://deb.debian.org/debian trixie main non-free\n", True),
+])
+def test_debian_non_free_is_a_whole_word(tmp_path, sources, enabled):
+    """v4.1.2: "non-free-firmware" alone is not the non-free component (nvidia-driver would be planned and fail)."""
+    (tmp_path / "sources.list.d").mkdir()
+    (tmp_path / "sources.list.d" / "debian.sources").write_text(sources)
+    assert RepoState(FakeRunner(), pacman_conf=tmp_path / "missing.conf", apt_root=tmp_path).enabled("debian-non-free") is enabled
