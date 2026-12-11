@@ -76,16 +76,16 @@ def deferred_titles():
 def test_the_nine_modules_are_the_deferred_set_with_reasons():
     reg = default_registry()
     assert set(DEFERRED) == set(D38) and all(DEFERRED[i] for i in D38)
-    assert "missing-driver module (v4.1.0 1.3)" in DEFERRED["gaming.drivers"]
+    assert "missing drivers: hardware.drivers" in DEFERRED["gaming.drivers"]
     assert "GNOME Settings" in DEFERRED["display.monitors"]
     assert [m.id for m in reg.modules() if m.id in D38] == []
 
 
-def test_module_list_shows_the_21_modules_without_the_deferred_ones(console, paths):
+def test_module_list_shows_the_22_modules_without_the_deferred_ones(console, paths):
     assert main(["-m", "list"], console=console, runner=FakeRunner(), system="Linux", euid=1000) == 0
     text = output(console)
     active = [m.id for m in default_registry().modules()]
-    assert len(active) == 21 and all(i in text for i in active)
+    assert len(active) == 22 and all(i in text for i in active)
     assert not [i for i in D38 if i in text]
 
 
@@ -124,7 +124,7 @@ def test_full_dry_run_asks_nothing_about_deferred_modules(console, paths, monkey
     runner = FakeRunner()
     code = main(["--dry-run"], console=console, runner=runner, system="Linux", euid=1000)
     assert code == 0, output(console)
-    assert walked == [m.id for m in default_registry().modules()] and len(walked) == 21
+    assert walked == [m.id for m in default_registry().modules()] and len(walked) == 22
     assert prompts and not [p for p in prompts for t in deferred_titles() if t in p]
     assert runner.executed_mutating == []
 

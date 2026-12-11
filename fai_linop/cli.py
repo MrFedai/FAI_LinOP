@@ -253,6 +253,7 @@ SHORT_NAMES = {
     "apps.install": "apps", "fonts.manager": "fonts", "desktop.gnome": "gnome", "debloat.gnome": "debloat",
     "debloat.review": "review", "gaming.setup": "gaming", "gaming.drivers": "drivers", "optimize.steps": "optimize",
     "optimize.cleanup": "cleanup", "security.tools": "security", "terminal.gnome_terminal": "gnome-terminal",
+    "hardware.drivers": "missing-drivers",  # "drivers" stays the deferred gaming.drivers (prints its D38 reason)
 }
 
 

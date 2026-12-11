@@ -143,6 +143,7 @@ rows that passed.
 | 8 | Shell | open a new terminal: `echo $SHELL; grep -A4 '# >>> linop >>>' ~/.zshrc` | zsh, agnoster theme, plugins git / zsh-autosuggestions / zsh-syntax-highlighting; lines outside the block unchanged |
 | 9 | Fonts | `fc-match monospace` and `cat ~/.config/fontconfig/conf.d/50-linop-fallback.conf` | the font your dotfiles ask for, or the profile fallback order |
 | 10 | Gaming / NVIDIA (only if selected) | menu → Gaming; then `cat /sys/module/nvidia_drm/parameters/modeset` and `nvidia-smi` | modeset `Y` after reboot; driver loaded; Vulkan / 32-bit lines in the compatibility report |
+| 10a | Missing drivers (D38 b) | `./setup.sh --dry-run -m missing-drivers -v`; compare with `lspci -k`, `lsusb -t`, `journalctl -k -b \| grep -i firmware` | every device with a driver bound (the NVIDIA GPU too): "skipped — no missing driver", nothing asked; otherwise each finding named with its package from the Arch repositories, or "no package known, reported"; dry run installs nothing |
 | 11 | Idempotency | `./setup.sh --profile profiles/mrfedai.toml apply` | "Nothing to do" (no module changes anything) |
 | 12 | Runs + rollback | `./setup.sh runs` then `./setup.sh rollback <run id>` (preview first, confirm) | files and settings of that run back; package installs and ONE-WAY steps listed as not undone (D6, D16) |
 | 13 | Reset, dry run only | `./setup.sh --dry-run reset` | every path and package listed by name, protected packages absent, "Dry run: nothing was deleted or removed" |

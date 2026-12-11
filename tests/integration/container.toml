@@ -13,6 +13,7 @@ description = "M11 container integration run: packages base + zsh + terminator +
 
 [modules]
 "system.base" = false          # a full upgrade inside every CI container would only add time
+"hardware.drivers" = false     # a container has no hardware of its own (D38 b; Rule 3)
 "apps.install" = true          # package groups below: base only (official repos on every distro)
 "terminal.terminator" = true   # package + configs/terminator/config, byte-identical (D8)
 "terminal.zsh" = true          # zsh + Oh-My-Zsh (pinned clones, ONE-WAY) + ~/.zshrc block + chsh

@@ -1,0 +1,150 @@
+# Missing-driver table (D38 b, v4.1.0 1.3) — read by fai_linop/package/drivers.py (module hardware.drivers).
+#
+# A device counts as missing only when NO kernel driver is bound to it, or a firmware file failed to load
+# (fai_linop/detect/drivers.py). A rule maps such a finding to ONE package per distribution column
+# (arch / debian / ubuntu / fedora — package/mapping.py column_for; Ubuntu derivatives use ubuntu).
+# Only packages of the distribution's own repositories: no external downloads, no repository is added,
+# no DKMS / out-of-tree module, never a GPU driver (D38 a: no proprietary NVIDIA over nouveau).
+# A column left out = "no package known for <distro>, reported" (never guessed). A package the repositories
+# do not offer (e.g. Debian without the non-free-firmware component) is reported, not installed.
+#
+# Matching, first rule wins:
+#   firmware = path prefixes under /lib/firmware the kernel failed to load
+#   pci      = ["vendor/class-prefix"]  hex, e.g. "8086/0280" (Intel, Wi-Fi) — unbound, or Wi-Fi without phy
+#   usb      = ["vendor/Class name"]    lsusb -t class, e.g. "8087/Wireless" — unbound, or Bluetooth without hci
+# No package rule exists for an unbound GPU on purpose: the open driver ships with the kernel (D38 b).
+# Package names: NATIVE NOT VERIFIED here; `available()` checks them against the repositories at plan time.
+
+[detect]
+# PCI classes whose unbound devices count: storage, network, display, multimedia, wireless / Bluetooth
+pci_classes = ["01", "02", "03", "04", "0d"]
+# USB interface classes that count whenever no driver is bound
+usb_classes = ["Wireless", "Audio", "Video"]
+# USB classes that count only for a vendor named by a usb rule (often driven from user space through libusb)
+usb_rule_classes = ["Vendor Specific Class"]
+
+[[rule]]
+id = "intel-wifi-dvm"
+title = "Intel Wi-Fi firmware (older DVM cards)"
+firmware = ["iwlwifi-1000-", "iwlwifi-100-", "iwlwifi-105-", "iwlwifi-135-", "iwlwifi-2000-", "iwlwifi-2030-",
+            "iwlwifi-5000-", "iwlwifi-5150-", "iwlwifi-6000-", "iwlwifi-6000g2a-", "iwlwifi-6000g2b-", "iwlwifi-6050-"]
+arch = "linux-firmware-intel"
+debian = "firmware-iwlwifi"
+ubuntu = "linux-firmware"
+fedora = "iwlwifi-dvm-firmware"
+
+[[rule]]
+id = "intel-wifi"
+title = "Intel Wi-Fi firmware"
+firmware = ["iwlwifi-"]
+pci = ["8086/0280"]
+arch = "linux-firmware-intel"
+debian = "firmware-iwlwifi"
+ubuntu = "linux-firmware"
+fedora = "iwlwifi-mvm-firmware"
+
+[[rule]]
+id = "intel-bluetooth"
+title = "Intel Bluetooth firmware"
+firmware = ["intel/ibt-"]
+usb = ["8087/Wireless"]
+arch = "linux-firmware-intel"
+debian = "firmware-iwlwifi"
+ubuntu = "linux-firmware"
+fedora = "linux-firmware"
+
+[[rule]]
+id = "intel-audio-sof"
+title = "Intel audio DSP firmware (SOF)"
+firmware = ["intel/sof", "intel/avs/"]
+arch = "sof-firmware"
+debian = "firmware-sof-signed"
+ubuntu = "firmware-sof-signed"
+fedora = "alsa-sof-firmware"
+
+[[rule]]
+id = "intel-graphics"
+title = "Intel graphics firmware (GuC / HuC / DMC)"
+firmware = ["i915/", "xe/"]
+arch = "linux-firmware-intel"
+debian = "firmware-intel-graphics"
+ubuntu = "linux-firmware"
+fedora = "intel-gpu-firmware"
+
+[[rule]]
+id = "realtek"
+title = "Realtek Wi-Fi / Bluetooth / Ethernet firmware"
+firmware = ["rtl_bt/", "rtw88/", "rtw89/", "rtlwifi/", "rtl_nic/"]
+pci = ["10ec/0280"]
+usb = ["0bda/Wireless"]
+arch = "linux-firmware-realtek"
+debian = "firmware-realtek"
+ubuntu = "linux-firmware"
+fedora = "realtek-firmware"
+
+[[rule]]
+id = "atheros"
+title = "Qualcomm Atheros Wi-Fi / Bluetooth firmware"
+firmware = ["ath9k_htc/", "ath10k/", "ath11k/", "ath12k/", "qca/", "ar3k/"]
+pci = ["168c/0280", "17cb/0280"]
+usb = ["0cf3/Wireless"]
+arch = "linux-firmware-atheros"
+debian = "firmware-atheros"
+ubuntu = "linux-firmware"
+fedora = "atheros-firmware"
+
+[[rule]]
+id = "mediatek"
+title = "MediaTek Wi-Fi / Bluetooth firmware"
+firmware = ["mediatek/"]
+pci = ["14c3/0280"]
+usb = ["0e8d/Wireless"]
+arch = "linux-firmware-mediatek"
+debian = "firmware-mediatek"
+ubuntu = "linux-firmware"
+fedora = "mt7xxx-firmware"
+
+[[rule]]
+id = "broadcom-wifi"
+title = "Broadcom Wi-Fi firmware (brcmfmac)"
+firmware = ["brcm/brcmfmac"]
+arch = "linux-firmware-broadcom"
+debian = "firmware-brcm80211"
+ubuntu = "linux-firmware"
+fedora = "brcmfmac-firmware"
+
+[[rule]]
+id = "amdgpu"
+title = "AMD graphics firmware (amdgpu)"
+firmware = ["amdgpu/"]
+arch = "linux-firmware-amdgpu"
+debian = "firmware-amd-graphics"
+ubuntu = "linux-firmware"
+fedora = "amd-gpu-firmware"
+
+[[rule]]
+id = "radeon"
+title = "AMD graphics firmware (radeon)"
+firmware = ["radeon/"]
+arch = "linux-firmware-radeon"
+debian = "firmware-amd-graphics"
+ubuntu = "linux-firmware"
+fedora = "amd-gpu-firmware"
+
+[[rule]]
+id = "nvidia-firmware"
+title = "NVIDIA GPU firmware for the open nouveau driver (no driver change)"
+firmware = ["nvidia/"]
+arch = "linux-firmware-nvidia"
+debian = "firmware-nvidia-graphics"
+ubuntu = "linux-firmware"
+fedora = "nvidia-gpu-firmware"
+
+[[rule]]
+id = "wireless-regdb"
+title = "Wireless regulatory database"
+firmware = ["regulatory.db"]
+arch = "wireless-regdb"
+debian = "wireless-regdb"
+ubuntu = "wireless-regdb"
+fedora = "wireless-regdb"

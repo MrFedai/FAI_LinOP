@@ -2123,3 +2123,82 @@ Flatpak provider row, third-party repository row.
 - A Flathub id that only comes from `packages.extra` outside the app catalogue or from the custom list is not asked by
   the checklist (it is reported as skipped).
 - `data/profile.template.toml` still writes `[cleanup] orphans = true` (ignored).
+
+## v4.1.0 — 1.3 Missing drivers: detect, find the best package, install after a yes (D38 b) (2026-12-11)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.1.0 in progress (list `V410_LISTE.md` 1.3; no bump, no tag — D33) |
+| Phase completed | task #46, branch `task/46-1-3-eksik-surucu-algila-en-uygun` |
+| Features implemented | SYS-052 (new, FAI_LinOP addition): module `hardware.drivers` |
+| Files created or modified | new: `fai_linop/detect/drivers.py`, `fai_linop/package/drivers.py`, `fai_linop/data/drivers.toml`, `tests/unit/test_missing_drivers.py`; modified: `fai_linop/core/registry.py`, `fai_linop/cli.py` (one short name), `fai_linop/data/features.toml`, `docs/FEATURE_REGISTRY.md`, `docs/ARCHITECTURE.md` (tree + §9.1), `docs/TESTING.md` (native row 10a), `tests/unit/test_d38_deferred.py`, `test_module_registry.py`, `test_m8b_rows.py`, `docs/PROGRESS.md` |
+| Tests executed | devops `lint`, devops `unit` on the new + touched + dependent test files (see Evidence) |
+| Test results | all green |
+| Features carried forward | none |
+| Known issues | package names of `data/drivers.toml` are NATIVE NOT VERIFIED (each plan checks them against the repositories first) |
+| Next milestone | remaining V410 items |
+
+### What was done
+
+- `hardware.drivers` (order 120, right after `system.base`; `linop -m missing-drivers`). Detection in `detect/drivers.py`,
+  read-only through the CommandRunner + sysfs: unbound PCI devices (`lspci -k -nn -D`), unbound USB interfaces (`lsusb` +
+  `lsusb -t`, old and new usbutils format), firmware load failures of this boot (`journalctl -k -b`, else `dmesg`; a
+  failure counts only while neither the file nor a file of the same stem is on disk — iwlwifi / rtw89 try several API
+  versions), Wi-Fi without an ieee80211 phy, Bluetooth without an hci. A missing tool or log is reported, never a crash.
+- `data/drivers.toml`: 13 rules (Intel Wi-Fi / DVM / Bluetooth / SOF / graphics, Realtek, Atheros, MediaTek, Broadcom
+  brcmfmac, amdgpu, radeon, nouveau firmware, wireless-regdb) → one package per arch / debian / ubuntu / fedora. No rule
+  or column → "no package known, reported"; a name the repositories do not offer (e.g. Debian without non-free-firmware)
+  → reported, no repository added. No GPU device rule, no DKMS, no driver package (test-checked).
+- Flow (D30 / D37): nothing missing → "skipped — no missing driver", nothing asked; missing but nothing installable →
+  skipped with the report; otherwise one yes (default no, D38 b) naming the packages → one native install (reboot
+  flagged) → verify (installed / "reboot needed"). Only installs; `debloat/protected.py` untouched. Not reversible (D6).
+- `gaming.drivers` deferred reason and the five GAM replacements now name `hardware.drivers`. Ubuntu's `ubuntu-drivers`
+  is not used as a source (it suggests proprietary GPU drivers and DKMS packages, excluded by D38 a).
+- Short name `missing-drivers`: `-m drivers` keeps printing the deferred `gaming.drivers` reason (test_d38_deferred).
+
+### Evidence
+
+- `unit` 20261211-091401-91b4-unit (7 files) → 3 failed (parser expectation, test tmp dir, registry markdown); fixed.
+- `unit` 20261211-091502-a143-unit (missing_drivers, d38_deferred, module_registry, m8b_rows, features, architecture,
+  cli, flow, base_system) → exit 0.
+- `unit` 20261211-091544-4e0a-unit (m11_container / coverage / rows, profile(_schema), ui, recovery, protected,
+  gaming_drivers, package_manager, detect_check, reset, apps_module) → 1 failed (`test_m11_container`: the container
+  profile names every module explicitly), 250 passed, 1 skipped (no `yaml`); `tests/integration/container.toml` gets
+  `"hardware.drivers" = false`.
+- `unit` 20261211-091621-ff84-unit (m11_container, missing_drivers, d38_deferred, features) → exit 0.
+- `lint` 20261211-091538-c983-lint → exit 0.
+- `test_missing_drivers.py` covers the done conditions: (a) everything bound → skip "no missing driver", empty plan,
+  zero mutating commands, four distributions; (b) Intel Bluetooth firmware failure → `linux-firmware-intel` (Arch),
+  `firmware-iwlwifi` (Debian), `linux-firmware` (Ubuntu, Fedora); (c) unknown device → reported, no install; (d) NVIDIA
+  on nouveau / nvidia → not missing, unbound NVIDIA → reported without a package; (e) dry run → no mutating command
+  executed; (f) after install (file on disk) → second run no-op; installed package with the device still waiting →
+  "reboot" report, no action.
+- `docs/FEATURE_REGISTRY.md`: the generator command needed an approval this headless run could not get, so the row and
+  counts were written by hand; `test_features.py::test_registry_markdown_is_generated_and_in_sync` (file == generator
+  output) is green.
+
+### What is NOT tested
+
+- Real hardware, real kernel logs and the real repositories: NATIVE NOT TESTED (owner, D20: `docs/TESTING.md` row 10a).
+- Full suite not run in this task (orchestrator's `ci` at merge).
+
+### Risks
+
+- A firmware failure whose file is optional (the driver works without it) is still reported as missing; the package
+  only adds firmware, nothing is removed or replaced.
+- Debian 13 / Fedora package names come from knowledge, not a repository query here; a wrong name is reported as "not
+  in the repositories", never installed by guess.
+
+### Deviations from the rules
+
+- None. Beyond the listed files: `fai_linop/package/drivers.py` (the module lives next to `system.base`), one line in
+  `fai_linop/cli.py` (`SHORT_NAMES`) and one in `tests/integration/container.toml` (module off in containers).
+
+### Registry comparison
+
+225 rows, none dropped; SYS-052 added (Tested, M3); statuses: Deferred 52, Implemented 6, Partially Supported 5,
+Removed 7, Tested 155.
+
+### Questions for the owner
+
+- None.

@@ -31,7 +31,7 @@ def test_m8b_rows_are_tested(rows):
         assert "UNIT TESTED (M8b)" in row.get("notes", ""), row["id"]
     by_id = {r["id"]: r for r in m8b}
     for fid in ("GAM-003", "GAM-004", "GAM-005", "GAM-008"):  # drivers + NVIDIA modeset
-        assert by_id[fid]["replacement"] == "missing-driver module (v4.1.0 1.3)", fid
+        assert by_id[fid]["replacement"].startswith("hardware.drivers "), fid
 
 
 def test_m8b_rows_claim_no_more_than_was_run(rows):

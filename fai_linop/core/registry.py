@@ -25,6 +25,7 @@ from fai_linop.fonts.manager import FontsModule
 from fai_linop.gaming.drivers import DriversModule
 from fai_linop.gaming.gaming import SetupModule
 from fai_linop.optimize.cleanup import CleanupModule
+from fai_linop.package.drivers import MissingDriversModule
 from fai_linop.package.system import BaseSystemModule
 from fai_linop.optimize.steps import StepsModule
 from fai_linop.security.blackarch import BlackArchModule
@@ -122,6 +123,7 @@ class Registry:
 # One line per module, added by the milestone that implements it (M2+). M1 ships the core only.
 MODULES: tuple[type[Module], ...] = (
     BaseSystemModule,  # system.base (owner 2026-11-29: v2.5's first step, SYS-042/043/044)
+    MissingDriversModule,  # v4.1.0 1.3 hardware.drivers (D38 b, SYS-052)
     FontsModule,  # M5 fonts.manager
     TerminatorModule,  # M5 terminal.terminator
     KittyModule,  # M5 terminal.kitty
@@ -166,7 +168,7 @@ DEFERRED: dict[str, str] = {
     "security.hardened": f"Hardened Mode (OpenSnitch, USBGuard) {_RISKY}",
     "security.scan": f"the security scans {_RISKY}",
     "gaming.drivers": ("FAI_LinOP does not install, change or remove drivers (NVIDIA modeset included); "
-                       "missing drivers: missing-driver module (v4.1.0 1.3)"),
+                       "missing drivers: hardware.drivers (no driver bound / firmware failed, D38 b)"),
     "gaming.setup": "gaming is deferred for now; the code is kept",
 }
 

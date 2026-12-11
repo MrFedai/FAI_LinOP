@@ -49,8 +49,10 @@ FAI_LinOP/
     │   ├── preflight.py       disk, network, sudo, speed, live system, root refusal
     │   ├── log.py             log file + console verbosity (D30: short by default, -v for tables)
     │   └── errors.py          exception hierarchy + exit codes
-    ├── detect/                distro.py · session.py · hardware.py · gpu.py · monitor.py (EDID) · virt.py · system.py (all facts together)
-    ├── package/               base.py · pacman.py · aur.py · apt.py · dnf.py · flatpak.py · mapping.py · repos.py
+    ├── detect/                distro.py · session.py · hardware.py · gpu.py · monitor.py (EDID) · virt.py · system.py (all facts together) ·
+    │                          drivers.py (missing drivers, D38 b)
+    ├── package/               base.py · pacman.py · aur.py · apt.py · dnf.py · flatpak.py · mapping.py · repos.py · system.py (system.base) ·
+    │                          drivers.py (hardware.drivers)
     ├── require/               resolver.py (D35)
     ├── dotfiles/              deploy.py · capture.py · diff.py · substitute.py (D18 rules)
     ├── fonts/                 manager.py · fallback.py (D34e)
@@ -65,7 +67,7 @@ FAI_LinOP/
     ├── debloat/               base.py · review.py · gnome.py · protected.py
     ├── recovery/              snapshot.py · rollback.py · resume.py · reset.py (D19) · runs.py · commands.py
     └── data/                  features.toml · packages.toml · apps.toml · requirements.toml · fonts.toml · shortcuts.toml ·
-                               optimizations.toml · profile.template.toml          (all TOML — D9, D34a)
+                               optimizations.toml · drivers.toml · profile.template.toml          (all TOML — D9, D34a)
 ```
 
 Every file listed exists; no placeholders. `requirements.txt` and `install.sh` of the brief are replaced by `uv.lock` and `setup.sh` (D34c).
@@ -237,6 +239,27 @@ No dotfile is changed; no new D18 substitution. The file is journaled and remova
   Names are checked against real repositories by `scripts/verify_catalog.py` in the CI containers.
 - `package/repos.py`: third-party repositories (AUR, PPA, COPR, BlackArch, Flathub, multilib) are separate Actions with explicit
   intent and a backup of the file they change (rule 4).
+
+### 9.1 Missing drivers — `hardware.drivers` (D38 b, v4.1.0 1.3) [SYS-052]
+
+FAI_LinOP never installs, changes or removes a driver (D38 a); the one exception is a device that has none.
+
+- Place: order 120, right after `system.base` (later modules may need Wi-Fi / Bluetooth); menu "Applications";
+  `linop -m missing-drivers` (`drivers` stays the deferred `gaming.drivers`, which prints its D38 reason).
+- `detect/drivers.py` (read-only, CommandRunner probes, sysfs under a root): unbound PCI devices (`lspci -k -nn -D`,
+  classes from the table), unbound USB interfaces (`lsusb` + `lsusb -t`; "Vendor Specific Class" only for a vendor a
+  rule names — such devices are often driven from user space), firmware load failures in this boot's kernel log
+  (`journalctl -k -b`, else `dmesg`; a failure counts only while neither the file nor a file of the same stem is in
+  `/usr/lib/firmware` / `/lib/firmware`), Wi-Fi controllers without an ieee80211 phy, Bluetooth controllers without an
+  hci. Missing tools / an unreadable log are reported, never a crash.
+- `data/drivers.toml`: rules (firmware prefix · PCI vendor/class · USB vendor/class) → one package per column
+  (arch / debian / ubuntu / fedora). No rule / no column = "no package known, reported"; a name the repositories do
+  not offer is reported (no repository added, no AUR, no Flathub). No GPU device rule: the open driver ships with the
+  kernel; nouveau-driven NVIDIA is not missing. Ubuntu's `ubuntu-drivers` is not a source (proprietary GPU / DKMS).
+- Flow: nothing missing → passed over with "no missing driver" (`skip_reason`, nothing asked); missing but nothing
+  installable → passed over with the report; otherwise one yes (default no) naming the packages → one native install
+  (`needs_reboot`) → verify (installed; "reboot needed" while the device still waits). Only installs: `removes` is
+  empty, `debloat/protected.py` is untouched. Not reversible (D6).
 
 ## 10. Desktop and display
 
