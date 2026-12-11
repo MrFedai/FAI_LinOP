@@ -14,9 +14,10 @@ from fai_linop.core.runner import Result
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.debloat import gnome as gnome_mod
 from fai_linop.debloat.base import plan_removal
-from fai_linop.debloat.gnome import GnomeDebloatModule, catalogue
+from fai_linop.debloat.gnome import GnomeDebloatModule, candidates, catalogue
 from fai_linop.debloat.protected import CACHE, V25_PROTECTED, broad_command, parse_owner, protected_set
 from fai_linop.debloat.review import ReviewModule
+from fai_linop.ui import keys
 from fai_linop.ui.menu import ConsoleUI
 from helpers import output
 from m5kit import run
@@ -31,23 +32,126 @@ def gnome():
 
 
 def ticked(*pids):
-    return {pid: pid in pids for pid in V25_GNOME}
+    return {"remove": list(pids)}
+
+
+def staged(ctx, answers_text):
+    preflight = Preflight(ctx.runner, ctx.log, disk=lambda: CheckResult("disk", True, "ok"),
+                          network=lambda required: CheckResult("network", True, "ok"),
+                          sudo=lambda runner: CheckResult("sudo", True, "ok"), speed=None)
+    ui = ConsoleUI(ctx.log, stream=io.StringIO(answers_text))
+    return StagedFlow(ctx, ui, preflight).run([gnome()])
+
+
+def apt_simulation(runner):
+    runner.on(["apt-get", "-s", "remove"], prefix=True,
+              respond=lambda argv: Result(argv, 0, "".join(f"Remv {n} [1.0]\n" for n in bare(argv)[3:])))
 
 
 # ------------------------------------------------------------------ catalogue
 def test_catalogue_is_the_v25_gnome_list_and_nothing_is_ticked_by_default(make_ctx, tmp_path):
     assert [pid for pid, _ in catalogue()] == V25_GNOME
-    ctx, _ = m9_ctx(make_ctx, tmp_path)
-    questions = gnome().questions(ctx)
-    assert [q.key for q in questions] == V25_GNOME and not any(q.default for q in questions)
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed=set(V25_GNOME))
+    (question,) = gnome().questions(ctx)
+    assert question.key == "remove" and question.kind == "checklist" and question.default == []
     plan = gnome().plan(ctx, gnome().default_answers(ctx))
     assert plan.empty and "nothing ticked" in notes(plan)
+
+
+# ------------------------------------------------------------------ one checklist (D38 d)
+def test_list_holds_only_installed_unprotected_apps(make_ctx, tmp_path, console):
+    ctx, runner = m9_ctx(make_ctx, tmp_path, installed={"gnome-maps", "gnome-tour", "epiphany"},
+                         processes=["/usr/bin/epiphany"])
+    runner.on(["pacman", "-Qqo", "/usr/bin/epiphany"], stdout="epiphany\n")
+    assert [pid for pid, _ in candidates(ctx)] == ["gnome-tour", "gnome-maps"]
+    (question,) = gnome().questions(ctx)
+    assert question.picker(ctx.log.console, io.StringIO("\n"), []) == []
+    shown = output(console)
+    assert "1) gnome-tour: " in shown and "2) gnome-maps: " in shown
+    assert "epiphany:" not in shown and "gnome-weather" not in shown
+    assert not mutating_argvs(runner)
+
+
+def test_nothing_installed_passes_the_module_over_without_a_question(make_ctx, tmp_path, console):
+    ctx, runner = m9_ctx(make_ctx, tmp_path, installed=set())
+    assert gnome().questions(ctx) == []
+    outcome = staged(ctx, "")  # no input: any question would raise EOFError
+    assert outcome.results == [] and "nothing to remove here" in output(console)
+    assert not mutating_argvs(runner)
+    assert "nothing to remove here" in notes(gnome().plan(ctx, {}))
+
+
+@pytest.mark.parametrize("pick", ["", "none"])
+def test_nothing_selected_runs_no_command(make_ctx, tmp_path, console, pick):
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed={"gnome-maps", "gnome-tour"})
+    staged(ctx, f"y\n{pick}\n")
+    assert not mutating_argvs(runner)
+    assert "package(s) listed above" not in output(console)
+    assert ctx.profile.section("debloat.gnome")["remove"] == []
+
+
+@pytest.mark.parametrize(("confirm", "removed"), [("y", True), ("", False)])
+def test_two_numbers_plan_only_those_two_then_ask(make_ctx, tmp_path, console, confirm, removed):
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian",
+                         installed={"gnome-tour", "gnome-weather", "gnome-maps"})
+    apt_simulation(runner)
+    staged(ctx, f"y\n1 3\n{confirm}\n")
+    assert "Remove the 2 package(s) listed above? (not rolled back, D6)" in output(console)
+    expected = ("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "gnome-tour", "gnome-maps")
+    assert mutating_argvs(runner) == ([expected] if removed else [])
+
+
+@pytest.mark.parametrize("mode", ["arrows", "numbered"])
+def test_arrow_keys_and_numbered_mode_give_the_same_answer(make_ctx, tmp_path, monkeypatch, mode):
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed={"gnome-tour", "gnome-weather", "gnome-maps"})
+    (question,) = gnome().questions(ctx)
+    if mode == "numbered":
+        monkeypatch.setenv("LINOP_NUMBERED", "1")
+        answer = question.picker(ctx.log.console, io.StringIO("1 3\n"), [])
+    else:
+        pressed = iter([keys.SPACE, keys.DOWN, keys.DOWN, keys.SPACE, keys.ENTER])
+        real = keys.pick_many
+        monkeypatch.setattr(keys, "interactive", lambda console, stream: True)
+        monkeypatch.setattr(keys, "pick_many", lambda console, title, labels, chosen: real(
+            console, title, labels, chosen, keys=lambda: next(pressed)))
+        answer = question.picker(ctx.log.console, None, [])
+    assert answer == ["gnome-tour", "gnome-maps"]
+
+
+# ------------------------------------------------------------------ older profiles: one boolean per app
+OLD_PROFILE = '["debloat.gnome"]\ngnome-maps = true\ngnome-tour = false\nepiphany = true\n'
+
+
+def test_old_boolean_answers_are_the_ticks(make_ctx, tmp_path):
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed={"gnome-maps", "gnome-tour"}, profile=OLD_PROFILE)
+    answers = gnome().default_answers(ctx)  # what `linop apply` uses
+    assert answers == {"remove": ["gnome-maps", "epiphany"]}
+    plan = gnome().plan(ctx, answers)
+    assert plan.actions[0].argv == ("pacman", "-Rs", "--noconfirm", "gnome-maps")
+    assert "not installed (nothing to do): epiphany" in notes(plan)
+
+
+def test_old_answers_survive_the_new_format(make_ctx, tmp_path):
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed={"gnome-maps", "gnome-tour"},
+                         profile=OLD_PROFILE)
+    apt_simulation(runner)
+    staged(ctx, "y\n\n\n")  # keep the pre-ticks, do not confirm the removal
+    section = ctx.profile.section("debloat.gnome")
+    assert section["remove"] == ["gnome-maps", "epiphany"]  # epiphany is not installed here: its tick is kept
+    assert section["gnome-maps"] is True and section["gnome-tour"] is False and section["epiphany"] is True
+    assert not mutating_argvs(runner)
+
+
+def test_saved_list_wins_over_old_booleans(make_ctx, tmp_path):
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed={"gnome-maps"},
+                    profile='["debloat.gnome"]\ngnome-maps = true\nremove = []\n')
+    assert gnome().default_answers(ctx) == {"remove": []}
 
 
 def test_missing_mapping_is_reported_never_guessed(make_ctx, tmp_path, monkeypatch):
     monkeypatch.setattr(gnome_mod, "catalogue", lambda: [("gnome-maps", "Maps"), ("no-such-id", "Ghost")])
     ctx, runner = m9_ctx(make_ctx, tmp_path, installed={"gnome-maps"})
-    plan = gnome().plan(ctx, {"gnome-maps": True, "no-such-id": True})
+    plan = gnome().plan(ctx, ticked("gnome-maps", "no-such-id"))
     assert "no-such-id: no package to remove on arch" in notes(plan) and "not guessed" in notes(plan)
     assert plan.actions[0].argv == ("pacman", "-Rs", "--noconfirm", "gnome-maps")
     assert not mutating_argvs(runner)
@@ -173,12 +277,7 @@ def test_apply_rechecks_the_protected_set(make_ctx, tmp_path):
 def test_staged_debloat_asks_before_removing_default_no(make_ctx, tmp_path, console, last, removed):
     ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed={"gnome-maps"})
     runner.on(["apt-get", "-s", "remove"], prefix=True, stdout="Remv gnome-maps [46.0]\n")
-    preflight = Preflight(ctx.runner, ctx.log, disk=lambda: CheckResult("disk", True, "ok"),
-                          network=lambda required: CheckResult("network", True, "ok"),
-                          sudo=lambda runner: CheckResult("sudo", True, "ok"), speed=None)
-    ticks = "".join("y\n" if pid == "gnome-maps" else "n\n" for pid in V25_GNOME)
-    ui = ConsoleUI(ctx.log, stream=io.StringIO(f"y\n{ticks}{last}\n"))
-    outcome = StagedFlow(ctx, ui, preflight).run([gnome()])
+    outcome = staged(ctx, f"y\n1\n{last}\n")
     assert "Remove the 1 package(s) listed above? (not rolled back, D6)" in output(console)
     gone = [a for a in mutating_argvs(runner) if "remove" in a]
     assert bool(gone) is removed

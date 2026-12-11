@@ -1922,3 +1922,48 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 ### Questions for the owner
 
 - None.
+
+## v4.1.0 — 1.4 Debloat: one list, Space / Enter (D38 d) (2026-12-11)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.1.0 (list `V410_LISTE.md` 1.4; no bump, no tag — D33) |
+| Phase completed | task #44, branch `task/44-1-4-debloat-tek-liste-space-ente` |
+| Features implemented | DBL-001 amended: one checklist instead of one yes/no per app |
+| Files created or modified | `fai_linop/debloat/gnome.py`, `tests/unit/test_debloat.py`, `docs/PROGRESS.md` |
+| Tests executed | devops `lint` 20261211-085246-ba48-lint; devops `unit` 20261211-085245-90e7-unit (test_debloat, test_m9_rows, test_cli, test_module_registry, test_m11_container, test_optimize) |
+| Test results | both exit 0 (one test skipped in `unit`) |
+| Features carried forward | none |
+| Known issues | DBL-001 notes in `data/features.toml` still say "one question each" |
+| Next milestone | remaining V410 items |
+
+### What was done
+
+- `debloat.gnome` asks ONE checklist (`PickerQuestion`): only catalogue apps installed here and not protected, nothing
+  ticked by default; ↑/↓ + Space / Enter, numbered prompt without a terminal or with `LINOP_NUMBERED=1`.
+- No such app: the staged flow passes the module over ("nothing to remove here"), no question.
+- Summary and the package removal confirmation (default no, D37) unchanged; `protected.py`, `base.py`, `debloat.review`
+  untouched.
+- Profile: saved as `remove = [ids]`. Old per-app booleans are read as the ticks while `remove` is absent (`linop apply`
+  removes the same set) and stay in the file. Saved ticks of apps not listed here are kept.
+
+### What is NOT tested
+
+- NOT TESTED on a real terminal or system (rule 3): UNIT TESTED only (arrow keys through an injected key source).
+- Full suite not run (orchestrator's `ci`).
+
+### Risks
+
+- An old boolean edited by hand after `remove` was saved has no effect (`remove` wins).
+
+### Deviations from the rules
+
+- None.
+
+### Registry comparison
+
+No row added or dropped; `features.toml` not touched (outside the task's files).
+
+### Questions for the owner
+
+- None.
