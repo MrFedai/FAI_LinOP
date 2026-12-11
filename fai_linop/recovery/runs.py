@@ -2,11 +2,13 @@
 
 A run is ``completed`` / ``failed`` when its final run entry exists, ``aborted`` when it was not confirmed,
 ``interrupted`` when the journal stops before the end (killed, power loss) — the case `linop resume` continues.
+A run whose journal cannot be read at all is ``unreadable``: listed, never resumed.
 Rollback runs say which run they undid; a run that was rolled back says by which run.
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -14,8 +16,9 @@ from typing import Any
 from fai_linop.core.journal import read_journal
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED, Paths, RunState
 
-INTERRUPTED, ABORTED, EMPTY = "interrupted", "aborted", "empty"
+INTERRUPTED, ABORTED, EMPTY, UNREADABLE = "interrupted", "aborted", "empty", "unreadable"
 ROLLBACK = "rollback"  # `flow` value of a rollback run
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass
@@ -80,13 +83,22 @@ def list_runs(paths: Paths) -> list[RunInfo]:
     root = paths.runs_dir
     if not root.is_dir():
         return []
-    runs = [run_info(d.name, read_journal(d / "journal.jsonl"))
-            for d in sorted(root.iterdir(), reverse=True) if (d / "journal.jsonl").is_file()]
+    runs = [_read_run(d) for d in sorted(root.iterdir(), reverse=True) if (d / "journal.jsonl").is_file()]
     by_id = {r.id: r for r in runs}
     for run in reversed(runs):  # oldest first, so a later rollback wins
         if run.flow == ROLLBACK and run.status == COMPLETED and run.target in by_id:
             by_id[run.target].rolled_back_by = run.id
     return runs
+
+
+def _read_run(directory: Path) -> RunInfo:
+    """One damaged run never hides the others."""
+    journal = directory / "journal.jsonl"
+    try:
+        return run_info(directory.name, read_journal(journal))
+    except (ValueError, OSError) as exc:
+        _LOG.warning("%s: unreadable journal: %s", journal, exc)
+        return RunInfo(directory.name, status=UNREADABLE)
 
 
 def load_run(paths: Paths, run_id: str) -> RunInfo | None:

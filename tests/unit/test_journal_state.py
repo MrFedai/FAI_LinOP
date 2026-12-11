@@ -45,6 +45,14 @@ def test_truncated_last_line_is_tolerated(tmp_path):
     assert [e["module"] for e in read_journal(path)] == ["a"]
 
 
+@pytest.mark.parametrize("bad", [b"GARBAGE", b"\xff\xfe", b"[1, 2]"])
+def test_damaged_middle_line_is_skipped_with_a_warning(tmp_path, caplog, bad):
+    path = tmp_path / "journal.jsonl"
+    path.write_bytes(b'{"module": "a"}\n' + bad + b'\n{"module": "b"}\n')
+    assert [e["module"] for e in read_journal(path)] == ["a", "b"]
+    assert f"{path}:2: unreadable journal line skipped" in caplog.text
+
+
 def test_secrets_masked_in_journal(tmp_path):
     path = tmp_path / "j.jsonl"
     j = Journal(path)

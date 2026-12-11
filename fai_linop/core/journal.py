@@ -2,18 +2,21 @@
 
 Entry fields: ts, run, module, action, kind, status, phase, and optionally before, after, backup,
 reversible, message plus free extras. Each line is flushed and fsynced, so an interrupted run leaves a
-readable journal (a truncated last line is ignored on read).
+readable journal (a truncated last line is ignored on read, any other damaged line is skipped with a warning).
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, TextIO
 
 from fai_linop.core.log import Masker, utc_now
+
+_LOG = logging.getLogger(__name__)  # readers have no RunLog; without handlers this prints to stderr
 
 
 class Journal:
@@ -79,20 +82,24 @@ class Journal:
 
 
 def read_journal(path: Path) -> list[dict[str, Any]]:
-    """All complete entries; a truncated final line (interrupted write) is skipped, not fatal."""
+    """All readable entries; a damaged line is skipped, not fatal (OSError still propagates)."""
     return list(iter_journal(path))
 
 
 def iter_journal(path: Path) -> Iterator[dict[str, Any]]:
     if not path.exists():
         return
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     for number, line in enumerate(lines, 1):
         if not line.strip():
             continue
         try:
-            yield json.loads(line)
-        except json.JSONDecodeError:
+            entry = json.loads(line)
+        except ValueError:
             if number == len(lines):  # interrupted while writing the last line
                 return
-            raise
+            entry = None
+        if isinstance(entry, dict):
+            yield entry
+        else:
+            _LOG.warning("%s:%d: unreadable journal line skipped", path, number)

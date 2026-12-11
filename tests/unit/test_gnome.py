@@ -170,6 +170,19 @@ def test_plan_apply_verify_on_arch(make_ctx, tmp_path):
     assert CLIPBOARD_UUID in dconf.enabled  # owner Q2: gnome-extensions enable
 
 
+def test_failed_load_says_how_to_get_the_app_folders_back(make_ctx, tmp_path):
+    class FailingLoad(Dconf):
+        def handle(self, argv, data):
+            if argv == ("dconf", "load", "/"):
+                return Result(argv, 1, "", "boom")
+            return super().handle(argv, data)
+
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=FailingLoad())
+    _, result, _ = run(module_for(tmp_path), ctx)
+    message = " ".join(result.messages)
+    assert "linop rollback" in message and str(ctx.backup.root / "dconf-dump.ini") in message
+
+
 def test_second_run_has_nothing_to_load(make_ctx, tmp_path):
     installed = ("adw-gtk-theme", "wl-clipboard", "gnome-shell-extension-clipboard-indicator")
     ctx, dconf = gnome_ctx(make_ctx, tmp_path, installed=installed)

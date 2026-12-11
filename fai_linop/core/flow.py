@@ -114,6 +114,7 @@ class _Base:
         except LinopError:
             journal.record("", "preflight", FAILED, phase="preflight",
                            checks=[r.__dict__ for r in self.preflight.results])
+            journal.record("", RUN, FAILED, phase="preflight")  # the run ended: "failed", not "interrupted"
             raise
         journal.record("", "preflight", COMPLETED, phase="preflight", checks=[r.__dict__ for r in results])
         if self.snapshot is None:

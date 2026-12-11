@@ -13,6 +13,7 @@ from fai_linop.core.module import Check
 from fai_linop.core.preflight import CheckResult, Preflight
 from fai_linop.core.profile import Profile
 from fai_linop.core.state import RunState
+from fai_linop.recovery.runs import run_info
 from fai_linop.ui.menu import ConsoleUI
 from helpers import BlockedModule, DemoModule, EmptyModule, output
 
@@ -102,6 +103,8 @@ def test_preflight_failure_stops_before_any_change(make_ctx):
     with pytest.raises(PreflightFailed):
         StagedFlow(ctx, ui_for(ctx, "y\nw\ny\n"), pf).run([DemoModule()])
     assert ctx.runner.executed_mutating == []
+    run = run_info(ctx.journal.run_id, read_journal(ctx.journal.path))
+    assert run.status == "failed"  # ended, not "interrupted": the next `apply` does not resume it
 
 
 def test_batch_flow_applies_enabled_modules_with_one_confirmation(make_ctx):

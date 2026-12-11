@@ -344,8 +344,9 @@ class GnomeModule(DesktopModule):
         if not res.ok:
             return StepOutcome(False, f"dconf reset of /{APP_FOLDERS}/ failed (exit code {res.returncode})")
         res = ctx.runner.run(["dconf", "load", "/"], input=action.rendered)
-        return StepOutcome(res.ok, "" if res.ok else f"dconf load / failed (exit code {res.returncode}): "
-                                                     f"{res.stderr.strip()[:200]}")
+        return StepOutcome(res.ok, "" if res.ok else
+                           f"dconf load / failed (exit code {res.returncode}): {res.stderr.strip()[:200]} — app folders "
+                           f"were reset first; `linop rollback` restores them from {path}")
 
     def _extension(self, ctx: Context, module_id: str, action: Action) -> StepOutcome:
         assert isinstance(action, ExtensionAction)

@@ -15,20 +15,22 @@ import pytest
 
 from fai_linop.cli import main
 from fai_linop.core.backup import BackupStore, sha256_file
-from fai_linop.core.errors import BackupError, ExitCode
+from fai_linop.core.errors import BackupError, ExitCode, PreflightFailed
 from fai_linop.core.flow import BatchFlow, StagedFlow
 from fai_linop.core.journal import Journal, read_journal
 from fai_linop.core.module import Action, Module, ModuleResult, Plan
+from fai_linop.core.preflight import CheckResult, Preflight
 from fai_linop.core.registry import DEFERRED, Registry, default_registry
 from fai_linop.core.runner import FakeRunner, Result
-from fai_linop.core.state import COMPLETED, STARTED
+from fai_linop.core.state import COMPLETED, STARTED, Paths
+from fai_linop.recovery import runs as runs_module
 from fai_linop.recovery import snapshot as snap
 from fai_linop.recovery.commands import run_resume
 from fai_linop.recovery.resume import find_interrupted, resume_point
 from fai_linop.recovery.rollback import one_way_steps, packages_installed, rollback_files, rollback_run
 from fai_linop.recovery.runs import INTERRUPTED, list_runs, load_run, run_info
 from fai_linop.ui.menu import MENU, ConsoleUI, entry_modules
-from helpers import output
+from helpers import DemoModule, output
 from test_flow import ok_preflight
 
 
@@ -511,3 +513,57 @@ def test_linop_rollback_previews_then_restores(make_ctx, tmp_path, console):
 
 def test_linop_resume_without_interrupted_run(console):
     assert cli(["resume"], console) == 0 and "No interrupted run" in output(console)
+
+
+# ===================================================================== damaged journals, refused preflight
+STARTED_RUN = b'{"action": "run", "status": "started", "flow": "batch"}\n'
+
+
+def write_journal(run_id: str, data: bytes) -> Path:
+    path = Paths.from_env().journal_file(run_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+@pytest.mark.parametrize("bad", [b"GARBAGE", b"\xff\xfe"])
+def test_linop_runs_survives_a_damaged_journal(console, bad):
+    write_journal("20261201-000000", b'{"a":1}\n' + bad + b'\n{"b":2}')
+    assert [r.id for r in list_runs(Paths.from_env())] == ["20261201-000000"]
+    assert cli(["runs"], console) == 0 and "20261201-000000" in output(console)
+
+
+def test_unreadable_run_is_listed_and_nothing_older_is_resumed(monkeypatch):
+    write_journal("20261201-000000", STARTED_RUN)
+    broken = write_journal("20261202-000000", STARTED_RUN)
+
+    def read(path):
+        if path == broken:
+            raise PermissionError("denied")
+        return read_journal(path)
+
+    monkeypatch.setattr(runs_module, "read_journal", read)
+    paths = Paths.from_env()
+    assert [r.status for r in list_runs(paths)] == ["unreadable", INTERRUPTED]
+    assert find_interrupted(paths) is None and find_interrupted(paths, "20261202-000000") is None
+
+
+def test_preflight_refusal_is_failed_and_not_resumed(make_ctx):
+    ctx = make_ctx()
+    refused = Preflight(ctx.runner, ctx.log, disk=lambda: CheckResult("disk", False, "2 GB free"),
+                        network=lambda required: CheckResult("network", True, "ok"),
+                        sudo=lambda r: CheckResult("sudo", True, "ok"), speed=None)
+    enable(ctx, "demo.echo")
+    with pytest.raises(PreflightFailed):
+        BatchFlow(ctx, ConsoleUI(ctx.log, stream=io.StringIO("")), refused).run([DemoModule()], yes=True)
+    assert list_runs(ctx.paths)[0].status == "failed"
+    assert find_interrupted(ctx.paths) is None
+
+
+def test_refused_resume_attempt_keeps_the_interrupted_run_resumable():
+    write_journal("20261201-000000", STARTED_RUN)
+    write_journal("20261202-000000",
+                  b'{"action": "run", "status": "started", "flow": "batch", "resumes": "20261201-000000"}\n'
+                  b'{"action": "preflight", "status": "failed"}\n'
+                  b'{"action": "run", "status": "failed"}\n')
+    assert find_interrupted(Paths.from_env()).id == "20261201-000000"

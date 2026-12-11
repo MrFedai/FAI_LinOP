@@ -17,7 +17,7 @@ from typing import Any
 
 from fai_linop.core.module import Plan
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, STARTED, Paths, RunState
-from fai_linop.recovery.runs import INTERRUPTED, RunInfo, list_runs
+from fai_linop.recovery.runs import INTERRUPTED, UNREADABLE, RunInfo, list_runs
 
 RESUMABLE_FLOWS = ("staged", "batch")
 
@@ -92,12 +92,19 @@ class ResumePoint:
 
 def find_interrupted(paths: Paths, run_id: str | None = None) -> RunInfo | None:
     """The run to resume: ``run_id`` when given and interrupted; otherwise the newest staged / batch run, but
-    only when that one is interrupted (an older interruption followed by a finished run is stale)."""
-    runs = [r for r in list_runs(paths) if r.flow in RESUMABLE_FLOWS]
+    only when that one is interrupted (an older interruption followed by a finished run is stale). Nothing older
+    than an unreadable run is resumed. A resume attempt that preflight refused changed nothing, so it does not make
+    the run it tried to continue stale."""
+    runs = [r for r in list_runs(paths)
+            if (r.flow in RESUMABLE_FLOWS or r.status == UNREADABLE) and not _refused_resume(r)]
     if run_id:
         run = next((r for r in runs if r.id == run_id), None)
         return run if run is not None and run.status == INTERRUPTED else None
     return runs[0] if runs and runs[0].status == INTERRUPTED else None
+
+
+def _refused_resume(run: RunInfo) -> bool:
+    return bool(run.target) and any(e.get("action") == "preflight" and e.get("status") == FAILED for e in run.entries)
 
 
 def resume_point(run: RunInfo) -> ResumePoint:
