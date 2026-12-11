@@ -6,7 +6,8 @@ selection, install method on THIS distro (repo / AUR / Flatpak / PPA / COPR / un
 status and description; numbers toggle single apps, ``i <n>`` shows details (packages, sizes and dependencies the
 package manager reports). Nothing forces a whole category; base apps are shown locked (D28).
 When the selection is done, every third-party source it needs (AUR, multilib, PPA, COPR, Flathub, …) is asked one
-by one (repos.py: never enabled silently); a yes to Flathub is not asked again (D38 g).Every status query is read-only (``mutating=False``) and runs once per screen.
+by one (repos.py: never enabled silently); a yes to Flathub is not asked again (D38 g).
+Every status query is read-only (``mutating=False``) and runs once per screen.
 """
 
 from __future__ import annotations
