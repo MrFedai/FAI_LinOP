@@ -60,9 +60,10 @@ def enabled_modules():
 def test_container_profile_is_valid_and_names_every_module():
     profile = Profile.load(PROFILE)
     registry = default_registry()
-    assert profile.validate(known_modules=[m.id for m in registry.modules()],
+    assert profile.validate(known_modules=[m.id for m in registry.all_modules()],
                             known_packages=Catalog.load().packages) == []
-    assert set(profile.data["modules"]) == {m.id for m in registry.modules()}, "every module explicit on / off"
+    # deferred modules (D38 e) keep their explicit key: read and ignored, never deleted
+    assert set(profile.data["modules"]) == {m.id for m in registry.all_modules()}, "every module explicit on / off"
 
 
 def test_container_profile_enables_only_the_container_safe_set():

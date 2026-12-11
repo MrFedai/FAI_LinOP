@@ -135,6 +135,9 @@ APP_GROUPS = ("base", "essentials", "media", "cyber", "remote", "privacy", "powe
 
 # Module ids of the v4.0 plan (ARCHITECTURE §2 tree). A module's code arrives with its milestone; the ids of
 # registered modules are always accepted too (``known_modules``), so a typo is reported, a real module never.
+# Deferred modules (D38 e: desktop.hyprland, display.monitors, security.firewall / hardening / ssh / hardened /
+# scan, gaming.setup / drivers) stay listed: an older profile with their keys loads without error, the keys are
+# read and ignored, and a rewrite keeps them (never deleted).
 PLANNED_MODULES = (
     "system.base",
     "apps.install",

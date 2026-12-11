@@ -1935,6 +1935,19 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 | Test results | both exit 0 (one test skipped in `unit`) |
 | Features carried forward | none |
 | Known issues | DBL-001 notes in `data/features.toml` still say "one question each" |
+
+## v4.1.0 — 1.2 Nine modules leave the flow (Deferred, D38 e) (2026-12-11)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.1.0 in progress (list `V410_LISTE.md` 1.2; no bump, no tag — D33) |
+| Phase completed | task #43, branch `task/43-1-2-akistan-cikan-9-modul-deferr` |
+| Features implemented | D38 e: `gaming.setup`, `gaming.drivers` (+ NVIDIA modeset step), `desktop.hyprland`, `display.monitors`, `security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan` out of the flow |
+| Files created or modified | `fai_linop/core/registry.py`, `fai_linop/cli.py`, `fai_linop/ui/menu.py`, `fai_linop/core/profile.py` (comment), `fai_linop/data/features.toml`, `docs/FEATURE_REGISTRY.md`, `profiles/mrfedai.toml` (comments), `docs/ARCHITECTURE.md`, `docs/MIGRATION.md`, tests (`test_d38_deferred` new; `test_module_registry`, `test_m6a_rows`, `test_m6b_rows`, `test_m8a_rows`, `test_m8b_rows`, `test_m11_container`, `test_security_tools`, `test_terminal`), `docs/PROGRESS.md` |
+| Tests executed | devops `lint`, devops `unit` on the touched + dependent test files (see Evidence) |
+| Test results | all green |
+| Features carried forward | missing-driver module (v4.1.0 1.3) is the replacement named by the driver rows |
+| Known issues | none |
 | Next milestone | remaining V410 items |
 
 ### What was done
@@ -2008,6 +2021,60 @@ dated 2026-12-07; GNOME Settings / Mutter writes this file itself.
 - Package state after the 2026-11-28 v3.1 run (upgrade, installs, orphan removal) was not compared one by one. Undoing it is not offered (package changes are one-way, D6).
 - Observation outside FAI_LinOP: `/etc/bluetooth/main.conf` is owned by the user (`mrxc4`), not root, with mtime 2026-06-22; the v3.1 backup carries the same
   owner and mtime, so it predates FAI_LinOP. Left as is.
+
+- ONE mechanism: `core/registry.py` `DEFERRED` (module id → reason) passed to `Registry`. `modules()` / `for_menu()` /
+  `len()` leave deferred modules out, so the staged run, `linop menu`, `linop plan` / `apply`, resume and `-m list` never
+  see them. `all_modules()` (feature claims, profile keys) and `get()` (rollback of an older run) still include them.
+  No module carries its own "deferred" if; `core/flow.py` needed no change (the flows only get `registry.modules()`).
+- `linop -m <id or short name>` of a deferred module prints `deferred (D38): <reason>` and returns 0 before the profile
+  is loaded or anything is detected: zero commands, no journal. Numbers never match a deferred module.
+- `linop menu`: a section whose modules are all deferred (5. Gaming) shows "deferred — D38" and names the reasons when
+  picked; `linop check` lists the set in one line.
+- Profile: deferred keys (`[modules]`, `[display]` + `[[display.monitors]]`, `[gaming]`, `[security]`, `["<id>"]`
+  answers) stay valid (`PLANNED_MODULES` keeps the ids; the CLI validates against `all_modules()`), are ignored and a
+  rewrite keeps them. `profiles/mrfedai.toml`: the deferred keys are marked with a comment, values unchanged.
+- `features.toml`: 50 rows → Deferred with reason + replacement (DSK-003/004/006–023 + DSP-010 Hyprland → "manual";
+  DSP-002–009 monitors → "GNOME Settings"; SEC-003–013 → "manual"; GAM-003/004/005/008/010 → "missing-driver module
+  (v4.1.0 1.3)"; GAM-001/002/006/007/009 → "manual"). Notes (incl. UNIT TESTED labels) kept: the module tests still
+  run against the classes. DSK-031 stays Tested (KDE / Xfce claim it too).
+- `desktop.gnome` had no link to `display.monitors` (checked: no import, no call), nothing to cut.
+- Untouched: `detect/gpu.py`, monitor detection + report, `debloat/protected.py`, `configs/hypr/*` (D8),
+  `recovery/reset.py`, the module code and its tests.
+
+### Evidence
+
+- `unit` 20261211-085942-85e9-unit (11 files) → 1 failed (reason text wrapped by rich), 206 passed; fixed.
+- `unit` 20261211-090002-3f1a-unit (13 files) → 3 failed in `test_m6b_rows` (DSP-007/008 are M6b rows); fixed.
+- `unit` 20261211-090048-4131-unit (20 files: cli, flow, display_*, gaming_*, hyprland, features, d38, …) → 640 passed.
+- `unit` 20261211-090052-ca09-unit (20 files: m6a–m11 rows, registry, recovery, reset, debloat-related, ui, terminal) →
+  1 failed (`test_m11_container`, container profile names all 30 modules); fixed to `all_modules()`.
+- `unit` 20261211-090110-9c56-unit (m11_container, profile_schema, security_hardening, d38, m6b_rows) → 106 passed,
+  1 skipped (no `yaml`). `lint` 20261211-090111-9694-lint → exit 0.
+- `test_d38_deferred.py`: `-m list` shows 21 modules and none of the nine; `-m <id>` / `-m <short>` for each of the nine
+  → reason + rc 0 + `runner.calls == []`; full `linop --dry-run` (FakeRunner) walks exactly the 21 modules, rc 0, no
+  question names a deferred module; `plan` / `apply --yes` with an old profile enabling all nine → rc 0, nothing
+  planned; a profile rewrite keeps every deferred key.
+- `docs/FEATURE_REGISTRY.md` regenerated by the generator (`F.write_registry`, run through the `unit` job from a
+  temporary test file that is not committed); `test_features.py` (generator output == file) green. 224 rows.
+
+### What is NOT tested
+
+- Full suite not run in this task (orchestrator's `ci` at merge). Real `linop` on the owner's machine: NOT TESTED.
+
+### Risks
+
+- An interrupted older run that included a deferred module resumes without it (resume uses `registry.modules()`).
+  Intended by D38 e; `linop rollback` of that run still finds the module.
+
+### Deviations from the rules
+
+- None. Beyond the listed files: `fai_linop/ui/menu.py` (menu label / message for an all-deferred section) and
+  `tests/unit/test_m11_container.py` (the container profile keeps explicit keys for all 30 modules).
+
+### Registry comparison
+
+224 rows, none dropped; 50 rows Tested → Deferred (reason + replacement); statuses: Deferred 52, Implemented 6,
+Partially Supported 5, Removed 7, Tested 154.
 
 ### Questions for the owner
 

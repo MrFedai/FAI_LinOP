@@ -10,17 +10,17 @@ description = "Owner: Arch Linux + NVIDIA, GNOME, Terminator, Zsh + Oh-My-Zsh"
 "system.base" = true           # first step: full upgrade + git / build tools (Arch: mirrors)
 "apps.install" = true          # package groups below
 "desktop.gnome" = true         # dark theme, keybindings, app folders from configs/gno.conf (D8)
-"desktop.hyprland" = false     # optional desktop (D12), selectable in the menu
-"display.monitors" = true      # detect monitors, best mode, keep my layout (D13)
+"desktop.hyprland" = false     # DEFERRED (D38 e): out of the flow, read and ignored — kept for later
+"display.monitors" = true      # DEFERRED (D38 e): monitors are set in GNOME Settings; read and ignored
 "terminal.terminator" = true   # configs/terminator/config, byte-identical (D8)
 "terminal.zsh" = true          # Zsh + Oh-My-Zsh (see [shell])
 "fonts.manager" = true         # fonts my dotfiles ask for, fontconfig fallback (D34e, D35)
 "optimize.steps" = true        # optimization ON (D26): the Safe + Recommended defaults of data/optimizations.toml
 "optimize.cleanup" = true      # cleanup ON (D26): orphans listed first, cache keeps the last versions (see [cleanup])
 "debloat.gnome" = false        # GNOME debloat: nothing is removed unless ticked
-"gaming.setup" = false         # OFF by default, selectable in the menu (NVIDIA path)
+"gaming.setup" = false         # DEFERRED (D38 c): gaming is out of the flow for now; read and ignored
 "security.tools" = false       # D23: security is opt-in
-"security.hardening" = false   # OFF by default (D26)
+"security.hardening" = false   # DEFERRED (D38 e): out of the flow (could break the system); read and ignored
 "security.blackarch" = false   # OFF by default (D26)
 
 [packages]
@@ -54,7 +54,7 @@ monospace = ["JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono"]   # used on
 [desktop]
 primary = "gnome"
 
-[display]
+[display]                      # DEFERRED (D38 e): display.monitors is out of the flow; read and ignored
 tie_break = "resolution"       # D13 default
 # My monitors are added here by EDID identity when the display module reads them on my machine (M6a);
 # connector names (HDMI-A-1, eDP-2) are never stored.
@@ -63,10 +63,10 @@ tie_break = "resolution"       # D13 default
 mode = "none"                  # solid black (D18)
 repo = "https://github.com/MrFedai/wallp"   # optional, private (D25)
 
-[security]
+[security]                     # firewall / hardening / ssh / hardened / scan items: DEFERRED (D38 e), ignored
 items = []
 
-[gaming]
+[gaming]                       # DEFERRED (D38 c): read and ignored
 items = []
 
 [cleanup]

@@ -144,7 +144,7 @@ def render_menu(ui: ConsoleUI, registry: Registry, commands: Sequence[str] = ("c
     ui.console.print()
     for entry in MENU:
         available = bool(entry_modules(entry, registry)) or entry.key in commands
-        suffix = "" if available else f"  [dim](not available yet — {entry.milestone})[/]"
+        suffix = "" if available else f"  [dim]({_unavailable(entry, registry)})[/]"
         ui.console.print(f"{entry.number:>3}. {entry.title}{suffix}")
     full = "" if len(registry) else "  [dim](not available yet)[/]"
     ui.console.print(f"{FULL_RUN:>3}. Full staged run (every module in order){full}")
@@ -196,7 +196,7 @@ def _run_onward(ui: ConsoleUI, registry: Registry, entry: MenuEntry,
     while current is not None:
         modules = [m for m in entry_modules(current, registry) if m.id not in ran]
         if not modules:
-            ui.log.warning(f"{current.title}: not available yet (no module is registered for it in this build).")
+            ui.log.warning(f"{current.title}: {_unavailable(current, registry, detail=True)}")
             return code
         code = run_modules(modules)
         ran.update(m.id for m in modules)
@@ -204,6 +204,18 @@ def _run_onward(ui: ConsoleUI, registry: Registry, entry: MenuEntry,
         if current is not None and not ui.confirm(f"Continue with {current.number}. {current.title}?", True):
             return code
     return code
+
+
+def _unavailable(entry: MenuEntry, registry: Registry, *, detail: bool = False) -> str:
+    """Why an entry has no module to run: every module deferred (D38 e) or none built yet."""
+    deferred = [pair for key in (entry.key, *entry.includes) for pair in registry.deferred_for_menu(key)]
+    if deferred:
+        if not detail:
+            return "deferred — D38"
+        return "deferred (D38): " + "; ".join(f"{m.title}: {reason}" for m, reason in deferred)
+    if not detail:
+        return f"not available yet — {entry.milestone}"
+    return "not available yet (no module is registered for it in this build)."
 
 
 def _next_entry(entry: MenuEntry, registry: Registry, ran: set[str]) -> MenuEntry | None:

@@ -19,11 +19,18 @@ def rows():
     return F.load_features()
 
 
+D38_DEFERRED = [f"SEC-{n:03d}" for n in range(3, 14)]  # firewall, scan, hardening, ssh, hardened (D38 e)
+
+
 def test_m8a_rows_are_tested(rows):
     m8a = F.milestone_rows(rows, "M8a")
     assert sorted(r["id"] for r in m8a) == M8A_IDS
     for row in m8a:
-        assert row["status"] == "Tested", f"{row['id']} is {row['status']}"
+        if row["id"] in D38_DEFERRED:
+            assert row["status"] == "Deferred", f"{row['id']} is {row['status']}"
+            assert "D38" in row["reason"] and row["replacement"] == "manual", row["id"]
+        else:
+            assert row["status"] == "Tested", f"{row['id']} is {row['status']}"
         assert "UNIT TESTED (M8a)" in row.get("notes", ""), row["id"]
 
 
@@ -38,7 +45,7 @@ def test_m8a_rows_claim_no_more_than_was_run(rows):
 
 def test_security_modules_claim_the_m8a_rows(rows):
     claimed: dict[str, list[str]] = {}
-    for module in default_registry().modules():
+    for module in default_registry().all_modules():  # deferred modules still claim their rows (D38 e)
         for fid in module.features:
             claimed.setdefault(fid, []).append(module.id)
     for fid in M8A_IDS:

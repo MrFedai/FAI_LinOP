@@ -8,7 +8,7 @@ that supports the facts is selected, none means "unsupported" (never a crash, D3
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any, Protocol
 
 from fai_linop.apps.install import AppsModule
@@ -51,11 +51,19 @@ class Provider(Protocol):
 
 
 class Registry:
-    def __init__(self, modules: Iterable[type[Module]] = ()) -> None:
+    """``deferred`` (D38 e): module id -> reason. A deferred module stays registered (``get`` finds it, so
+    ``linop rollback`` of an older run still works) but ``modules()`` / ``for_menu()`` leave it out: it is in no
+    flow, menu, ``plan`` / ``apply`` or ``-m list``, and ``linop -m <name>`` only prints the reason."""
+
+    def __init__(self, modules: Iterable[type[Module]] = (), deferred: Mapping[str, str] | None = None) -> None:
         self._modules: dict[str, Module] = {}
         self._providers: dict[str, list[Any]] = {}
+        self._deferred: dict[str, str] = dict(deferred or {})
         for cls in modules:
             self.register(cls)
+        unknown = sorted(set(self._deferred) - set(self._modules))
+        if unknown:
+            raise ValueError(f"deferred module(s) not registered: {', '.join(unknown)}")
 
     # ---------------------------------------------------------- modules
     def register(self, cls: type[Module]) -> Module:
@@ -69,17 +77,33 @@ class Registry:
         return instance
 
     def modules(self) -> list[Module]:
-        """All modules in execution order (``order``, then id)."""
+        """The modules in the flow, in execution order (``order``, then id); deferred ones are left out."""
+        return [m for m in self.all_modules() if m.id not in self._deferred]
+
+    def all_modules(self) -> list[Module]:
+        """Every registered module, deferred ones included (feature claims, profile keys, rollback)."""
         return sorted(self._modules.values(), key=lambda m: (m.order, m.id))
 
+    def deferred(self) -> list[tuple[Module, str]]:
+        """(module, reason) for every deferred module, in execution order."""
+        return [(m, self._deferred[m.id]) for m in self.all_modules() if m.id in self._deferred]
+
+    def deferred_reason(self, module_id: str) -> str | None:
+        return self._deferred.get(module_id)
+
     def get(self, module_id: str) -> Module | None:
+        """Any registered module, deferred ones included (``linop rollback`` of an older run)."""
         return self._modules.get(module_id)
 
     def for_menu(self, key: str) -> list[Module]:
         return [m for m in self.modules() if m.menu == key]
 
+    def deferred_for_menu(self, key: str) -> list[tuple[Module, str]]:
+        return [(m, reason) for m, reason in self.deferred() if m.menu == key]
+
     def __len__(self) -> int:
-        return len(self._modules)
+        """Number of modules in the flow (deferred ones do not count)."""
+        return len(self.modules())
 
     # -------------------------------------------------------- providers
     def register_provider(self, kind: str, provider: Any) -> None:
@@ -130,5 +154,22 @@ MODULES: tuple[type[Module], ...] = (
 )
 
 
+# D38 e (owner 2026-12-08 / 2026-12-11): out of the flow, code and tests kept, profile answers read and ignored,
+# never deleted. One place: no module carries its own "deferred" if. Reasons are printed after "deferred (D38): ".
+_RISKY = "could break the system, so it is out of the flow; configure it manually"
+DEFERRED: dict[str, str] = {
+    "desktop.hyprland": "Hyprland is out of the flow; configs/hypr stays byte-identical in the repository (D8)",
+    "display.monitors": "monitors are set in GNOME Settings; detection and the report stay (linop check)",
+    "security.firewall": f"the firewall {_RISKY}",
+    "security.hardening": f"sysctl / Firejail hardening {_RISKY}",
+    "security.ssh": f"SSH hardening {_RISKY}",
+    "security.hardened": f"Hardened Mode (OpenSnitch, USBGuard) {_RISKY}",
+    "security.scan": f"the security scans {_RISKY}",
+    "gaming.drivers": ("FAI_LinOP does not install, change or remove drivers (NVIDIA modeset included); "
+                       "missing drivers: missing-driver module (v4.1.0 1.3)"),
+    "gaming.setup": "gaming is deferred for now; the code is kept",
+}
+
+
 def default_registry() -> Registry:
-    return Registry(MODULES)
+    return Registry(MODULES, DEFERRED)

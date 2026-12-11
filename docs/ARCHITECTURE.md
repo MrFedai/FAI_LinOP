@@ -128,6 +128,16 @@ Rules: `plan()` never mutates; `apply()` re-checks and skips Actions already sat
 `supports(facts) -> bool` (e.g. `AptProvider` for `ID_LIKE` debian/ubuntu, D4). Selection = first provider that supports the
 facts; none → "unsupported" in the compatibility report (never a crash, D34j).
 
+**Deferred modules (D38 e, v4.1.0).** One set in the registry, `DEFERRED` (module id → reason), no per-module `if`:
+`gaming.setup`, `gaming.drivers` (with the NVIDIA modeset step), `desktop.hyprland`, `display.monitors`,
+`security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan`. They stay registered
+(`get()` finds them, so `linop rollback` of an older run still works; `all_modules()` lists them for feature claims and
+profile keys) but `modules()` / `for_menu()` leave them out: no staged run, menu, `plan` / `apply` or `-m list` sees them.
+`linop -m <id or short name>` prints `deferred (D38): <reason>` and exits 0 before the profile is loaded or anything is
+detected (zero commands). A menu section whose modules are all deferred says "deferred — D38"; `linop check` names the
+set in one line. Profile keys of deferred modules (`[modules]`, `[display]` / `[[display.monitors]]`, `[gaming]`,
+`[security]`, `["<id>"]` answers) stay valid, are ignored and are never deleted by a rewrite. Code and module tests stay.
+
 ## 4. Flows
 
 ### 4.1 Staged flow — `linop` (D30) [SYS-015, SYS-016]
@@ -238,6 +248,9 @@ No dotfile is changed; no new D18 substitution. The file is journaled and remova
   (profile `display.tie_break = "resolution"|"refresh"`); apply via `mutter.py` (D-Bus DisplayConfig; Mutter persists `monitors.xml`),
   `hyprland.py` (generated block, D18 #2), `kscreen.py`, `xrandr.py`; verify active mode, fall back to the next best, report.
   Layout (position, scale, primary) comes from the profile; rollback re-applies the captured previous layout.
+- v4.1.0 (D38 e): `display.monitors` and `desktop.hyprland` are deferred (§3.3) — monitors are set in GNOME Settings;
+  monitor detection and the system header / `linop check` report stay. `desktop.gnome` never depended on the monitor
+  module (it applies gno.conf with no monitor step). The code above and its tests are kept.
 
 ## 11. Profile (D9, D21, D26)
 

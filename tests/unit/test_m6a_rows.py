@@ -51,7 +51,7 @@ def test_m6a_row_is_done_or_reasoned(rows, fid):
 
 
 def test_registered_modules_claim_the_m6a_rows(rows):
-    claimed = {fid for m in default_registry().modules() for fid in m.features}
+    claimed = {fid for m in default_registry().all_modules() for fid in m.features}  # deferred too (D38 e)
     assert set(M6A_IDS) - NOT_CLAIMED <= claimed
     assert claimed <= set(rows)
 
@@ -73,7 +73,9 @@ GNOME_WAYLAND = {"XDG_CURRENT_DESKTOP": "GNOME", "XDG_SESSION_TYPE": "wayland", 
 PROFILE = '[modules]\n"desktop.gnome" = true\n"desktop.hyprland" = true\n"display.monitors" = true\n'
 
 
-def test_linop_plan_shows_desktop_and_display_modules(console, tmp_path, paths):
+def test_linop_plan_shows_gnome_without_the_deferred_modules(console, tmp_path, paths):
+    """D38 e (v4.1.0): the profile still enables desktop.hyprland and display.monitors; both are deferred, so the
+    plan shows GNOME only — the old keys load without error and are ignored (no mode change planned)."""
     sr = SysRoot(tmp_path / "root").os_release("arch").basics().nvme("0")
     panel = dtd(26850, 1920, 160, 1080, 31)
     sr.connector("card1-eDP-1", edid=build_edid(vendor="AUO", product=0x9A9F, serial=0, serial_text="",
@@ -93,7 +95,7 @@ def test_linop_plan_shows_desktop_and_display_modules(console, tmp_path, paths):
                 machine="x86_64")
     text = output(console)
     assert code == 0, text
-    assert "GNOME settings" in text and "Hyprland" in text and "Monitors" in text
-    assert "Load configs/gno.conf into dconf" in text and "2560x1600@60 → 2560x1600@165" in text
+    assert "GNOME settings" in text and "Load configs/gno.conf into dconf" in text
+    assert "2560x1600@60 → 2560x1600@165" not in text and "hyprland.conf" not in text  # deferred (D38 e)
     assert runner.executed_mutating == [] and bus.applied == [] and dconf.loads == []
     assert "Dry run: nothing was changed." in text

@@ -22,12 +22,16 @@ def test_m6b_rows_are_done_or_reasoned_partial(rows):
     for row in m6b:
         text = row.get("notes", "") + row.get("reason", "")
         assert "UNIT TESTED (M6b)" in text, row["id"]
-        if row["status"] == "Partially Supported":
+        if row["id"] in D38_DEFERRED:
+            assert row["status"] == "Deferred" and "D38" in row["reason"], row["id"]
+            assert row["replacement"] == "GNOME Settings", row["id"]
+        elif row["status"] == "Partially Supported":
             assert row.get("reason"), row["id"]
         else:
             assert row["status"] in DONE, f"{row['id']} is {row['status']}"
 
 
+D38_DEFERRED = ("DSP-007", "DSP-008")  # kscreen / xrandr back-ends of display.monitors (D38 e, v4.1.0)
 WIRED = ("DSK-026", "DSK-027", "DSK-031", "DSP-007", "DSP-008")  # closed by the M6 wiring follow-up (#28)
 
 
@@ -37,13 +41,13 @@ def test_desktop_rows_claim_no_more_than_was_run(rows):
     by_id = {r["id"]: r for r in rows}
     for fid in WIRED:
         row = by_id[fid]
-        assert row["status"] == "Tested", fid
+        assert row["status"] == ("Deferred" if fid in D38_DEFERRED else "Tested"), fid
         assert "UNIT TESTED (M6" in row["notes"] and "NOT TESTED" in row["notes"], fid
         assert "after the M6a merge" not in row["notes"] + row.get("reason", ""), fid
 
 
 def test_m6b_modules_claim_their_rows(rows):
-    claimed = {fid for m in default_registry().modules() for fid in m.features}
+    claimed = {fid for m in default_registry().all_modules() for fid in m.features}  # deferred too (D38 e)
     assert {"DSK-026", "DSK-027", "DSK-028", "DSK-029", "DSK-030", "DSK-031", "DSP-007", "DSP-008"} <= claimed
     assert claimed <= {r["id"] for r in rows}
 

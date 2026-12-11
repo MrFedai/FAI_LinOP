@@ -156,13 +156,19 @@ def main(
     else:
         runner.dry_run, runner.log = dry_run, log
     registry = registry if registry is not None else default_registry()
+    deferred = pick_deferred(registry, args.module) if command == "install" and args.module else None
+    if deferred is not None:  # D38 e: only the reason — no profile, no detection, no command runs
+        log.warning(f"{deferred[0].title} ({deferred[0].id}): deferred (D38): {deferred[1]}")
+        log.close()
+        return int(ExitCode.OK)
     journal = Journal(
         paths.journal_file(run_id) if command in MUTATING_COMMANDS else None,
         run_id=run_id, dry_run=dry_run, masker=log.masker,
     )
     try:
         profile = Profile.load(args.profile or paths.default_profile)
-        problems = profile.validate(known_modules=[m.id for m in registry.modules()],
+        # deferred modules (D38 e) count as known: their saved answers are read, ignored and kept
+        problems = profile.validate(known_modules=[m.id for m in registry.all_modules()],
                                     known_packages=Catalog.load().packages)
         if problems:
             for p in problems:
@@ -279,6 +285,18 @@ def pick_modules(registry: Registry, name: str) -> list[Module] | None:
     return hits
 
 
+def pick_deferred(registry: Registry, name: str) -> tuple[Module, str] | None:
+    """``-m NAME`` for a deferred module (D38 e): its id or short name (SHORT_NAMES, else the id's last part) ->
+    (module, reason). Numbers never match: ``-m list`` does not number deferred modules. An active module wins."""
+    name = name.strip().lower()
+    if pick_modules(registry, name) is not None:
+        return None
+    for module, reason in registry.deferred():
+        if name in (module.id, SHORT_NAMES.get(module.id, module.id.split(".")[-1])):
+            return module, reason
+    return None
+
+
 def show_modules(console: Console, registry: Registry) -> None:
     table = Table(title="Modules (linop -m NAME or number; --dry-run changes nothing)")
     for column in ("#", "Name", "Module", "Title"):
@@ -317,6 +335,9 @@ def run_check(ctx: Context, registry: Registry) -> int:
             log.info(f"{module.title}: available with warnings — " + "; ".join(p.message for p in problems))
         else:
             log.success(f"{module.title}: available")
+    deferred = ", ".join(m.id for m, _ in registry.deferred())
+    if deferred:
+        log.info(f"Deferred (D38), out of the flow: {deferred}")
     return int(ExitCode.OK)
 
 

@@ -21,11 +21,17 @@ def rows():
 
 
 def test_m8b_rows_are_tested(rows):
+    """D38 a + c (v4.1.0): gaming leaves the flow — every row Deferred with reason + replacement; the M8b unit-test
+    label stays (the module tests still run against the classes)."""
     m8b = F.milestone_rows(rows, "M8b")
     assert sorted(r["id"] for r in m8b) == M8B_IDS
     for row in m8b:
-        assert row["status"] == "Tested", f"{row['id']} is {row['status']}"
+        assert row["status"] == "Deferred", f"{row['id']} is {row['status']}"
+        assert "D38" in row["reason"] and row["replacement"], row["id"]
         assert "UNIT TESTED (M8b)" in row.get("notes", ""), row["id"]
+    by_id = {r["id"]: r for r in m8b}
+    for fid in ("GAM-003", "GAM-004", "GAM-005", "GAM-008"):  # drivers + NVIDIA modeset
+        assert by_id[fid]["replacement"] == "missing-driver module (v4.1.0 1.3)", fid
 
 
 def test_m8b_rows_claim_no_more_than_was_run(rows):
@@ -39,13 +45,15 @@ def test_m8b_rows_claim_no_more_than_was_run(rows):
 
 def test_gaming_modules_claim_the_m8b_rows(rows):
     claimed: dict[str, list[str]] = {}
-    for module in default_registry().modules():
+    reg = default_registry()
+    for module in reg.all_modules():  # deferred modules still claim their rows (D38 e: code kept)
         for fid in module.features:
             claimed.setdefault(fid, []).append(module.id)
     for fid in M8B_IDS:
         assert claimed.get(fid), fid
         assert all(m.startswith("gaming.") for m in claimed[fid]), fid
-    assert sorted(m.id for m in default_registry().for_menu("gaming")) == ["gaming.drivers", "gaming.setup"]
+    assert reg.for_menu("gaming") == []  # D38 c: out of the menu
+    assert sorted(m.id for m, _ in reg.deferred_for_menu("gaming")) == ["gaming.drivers", "gaming.setup"]
 
 
 def test_m8b_module_files_exist(rows):

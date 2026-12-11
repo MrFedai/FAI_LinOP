@@ -61,6 +61,14 @@ Start from `profiles/mrfedai.toml` or the template. An unknown module id or pack
 | ArCoN wallpapers in the public repo (DSK-025) | removed | D25: optional private repo |
 | x11vnc, stacer, stirling-pdf, pinokio, flameshot, switcheroo (APP-008…013) | removed | D28; e.g. x11vnc is X11-only: GNOME Remote Desktop / `remote` group |
 | Hyprland third-party theme installers (DSK-005) | deferred | D24 / D16: ONE-WAY; FAI_LinOP's own Hyprland config only (DSK-004) |
+| v4.1.0: `gaming.setup`, `gaming.drivers` (+ NVIDIA modeset step) | deferred | D38 a / c: FAI_LinOP never installs, changes or removes a driver; missing drivers → missing-driver module (v4.1.0 1.3); gaming: manual for now |
+| v4.1.0: `desktop.hyprland`, `display.monitors` | deferred | D38 e: monitors are set in GNOME Settings (detection + report stay); `configs/hypr` stays byte-identical (D8) |
+| v4.1.0: `security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan` | deferred | D38 e: could break the system — configure manually; `security.tools` and `security.blackarch` stay (off by default) |
+
+The nine deferred modules are in no staged run, menu, `linop plan` / `apply` or `linop -m list`; `linop -m <name>` prints
+`deferred (D38): <reason>` and changes nothing. Their profile keys (`[modules]`, `[display]` / `[[display.monitors]]`,
+`[gaming]`, `[security]`, saved answers) still load, are ignored and are never deleted, so nothing has to be edited.
+`linop rollback` of an older run that used one of them still works; `linop reset` is unchanged.
 | README screenshots (SYS-047) | deferred | the old images show the ArCoN wizard |
 | GPG keyring wipe every run (F12), `pacman -Scc` (F32), `dconf reset -f /` (F10), protected-list-blind deletion | fixed | rule 2: opt-in keyring repair, trimmed cache, scoped app-folders reset, protected list enforced |
 | wizard first, one confirmation (D14) | replaced | D30 staged flow (batch is `linop apply`) |

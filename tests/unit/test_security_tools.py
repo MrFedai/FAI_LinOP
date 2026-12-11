@@ -38,9 +38,13 @@ def plan_of(module, ctx, answers=None):
 # ===================================================================== registration
 def test_security_modules_registered_in_the_security_menu():
     reg = default_registry()
-    mods = {m.id: m for m in reg.modules()}
+    mods = {m.id: m for m in reg.all_modules()}
     assert SECURITY_IDS <= set(mods)
-    assert {m.id for m in reg.for_menu("security")} == SECURITY_IDS
+    deferred = {m.id for m, _ in reg.deferred_for_menu("security")}  # D38 e: firewall, hardening, ssh, hardened, scan
+    assert deferred == {"security.firewall", "security.hardening", "security.ssh", "security.hardened",
+                        "security.scan"}
+    assert {m.id for m in reg.for_menu("security")} == SECURITY_IDS - deferred == {"security.blackarch",
+                                                                                   "security.tools"}
     claimed = {f for i in SECURITY_IDS for f in mods[i].features}
     assert claimed == {f"SEC-{n:03d}" for n in range(1, 21)}
     assert mods["security.blackarch"].order < mods["apps.install"].order  # APP-004 answer known before Applications
