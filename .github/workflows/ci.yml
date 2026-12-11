@@ -61,7 +61,9 @@ jobs:
           - name: debian-13
             image: debian:13
             allow_failure: false
+            # the Debian 13 installer enables non-free-firmware (firmware-* of data/drivers.toml); the image does not
             prepare: >-
+              sed -i 's/^Components: main$/Components: main non-free-firmware/' /etc/apt/sources.list.d/debian.sources &&
               apt-get update &&
               DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
               sudo python3 python3-venv ca-certificates
