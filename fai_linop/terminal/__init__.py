@@ -282,7 +282,7 @@ def chsh_handler(ctx: Context, module_id: str, action: Action) -> StepOutcome:
     if res.ok:
         ctx.journal.record(module_id, "login-shell", COMPLETED, kind="setting", phase="apply", user=user,
                            previous=previous, new=path, dry_run=ctx.dry_run or None)
-    return StepOutcome(res.ok, "" if res.ok else f"chsh failed (exit code {res.returncode})")
+    return StepOutcome(res.ok, "" if res.ok else f"chsh failed ({failure_reason(res)})")
 
 
 def rollback_login_shell(ctx: Context, entries: Iterable[dict[str, Any]], result: ModuleResult, shell: str) -> None:
