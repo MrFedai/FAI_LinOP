@@ -1,8 +1,8 @@
 # FAI_LinOP
 
 Cross-distribution Linux configuration and installation framework (Python, `linop` command).
-It sets up a machine step by step — packages, terminal and shell, fonts, desktop, monitors, security, gaming, optimisation,
-debloat — and protects your configuration while doing it: every change is planned first, every overwritten file is diffed and
+It sets up a machine step by step — packages, missing firmware, terminal and shell, fonts, desktop, security tools,
+optimisation, debloat — and protects your configuration while doing it: every change is planned first, every overwritten file is diffed and
 backed up, every run is journaled so it can be rolled back or resumed.
 
 - **Linux only** (D31). Targets: Arch, Debian 13, Ubuntu 24.04 / 26.04 LTS, current Fedora; known derivatives run as
@@ -86,6 +86,45 @@ From the cloned directory, `./setup.sh <arguments>` is the same as `linop <argum
 | Run one module | `linop -m debloat` | GNOME debloat only: installed candidates in one list (↑/↓, Space, Enter); add `--dry-run` to preview |
 | Pick from a menu | `linop menu` | numbered main menu |
 | Run unattended | `linop apply --yes` | applies the saved profile without asking; **this changes the system** |
+
+Real output on the owner's machine (Ubuntu 26.04, GNOME, Wayland; dry runs, abridged with `…`):
+
+```text
+$ linop --dry-run
+Operating System: Ubuntu
+Version: 26.04
+Desktop: GNOME
+…
+>> Update the base system (full upgrade, git and build tools)? [y/n] (y): n
+Missing drivers: skipped — no missing driver
+BlackArch: skipped — Arch only (pacman repository)
+>> Install applications (pick by category; ★ = recommended presets)? [y/n] (n): n
+>> Set up fonts (the fonts your terminal, prompt and desktop configs use; a fallback when one is missing)? [y/n] (y): n
+>> Which terminal emulator do you want to install / use?
+   1) Terminator  (advanced tiling, your saved config)
+   2) Kitty  (GPU accelerated, themes)
+   3) Alacritty  (fastest, minimal, themes)
+   4) GNOME Terminal  (GNOME's own, no extra settings)
+   5) Skip
+Select [1-5] (1):
+
+$ linop -m debloat --dry-run
+…
+GNOME debloat: skipped — nothing to remove here
+
+$ linop plan
+[*] Terminator: 1 change(s)
+  • Deploy configs/terminator/config to ~/.config/terminator/config byte-identical (D8)
+      --- live:~/.config/terminator/config
+      +++ repo:configs/terminator/config (rendered)
+…
+[*] GNOME settings: 2 change(s)
+  • Install 1 package(s) with apt (sudo)
+  • Load configs/gno.conf into dconf: 6 of 93 keys change (dconf dump / backup first)
+
+$ linop -m gaming
+! Gaming: applications and GameMode (gaming.setup): deferred (D38): gaming is deferred for now; the code is kept
+```
 
 ### Deferred (D38)
 

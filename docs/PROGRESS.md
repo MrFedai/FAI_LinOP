@@ -2211,17 +2211,17 @@ Removed 7, Tested 155.
 | Phase completed | task #48, branch `task/48-1-5-readme-akis-semasi-kisa-orne` |
 | Features implemented | none (documentation only) |
 | Files created or modified | `README.md`, `docs/PROGRESS.md` |
-| Tests executed | devops `lint` |
+| Tests executed | devops `lint`; dry runs on the owner's machine (orchestrator): `linop -m list`, `linop --dry-run`, `linop plan`, `linop -m debloat --dry-run`, `linop -m gaming` |
 | Test results | `lint` 20261211-092024-a118-lint → exit 0 |
-| Features carried forward | real command output in the README examples |
-| Known issues | the examples carry no pasted output |
+| Features carried forward | none |
+| Known issues | the version line of the output (still 4.0.1 before the bump) is left out of the samples |
 | Next milestone | remaining V410 items |
 
 ### What was done
 
 - README section "How a run works": two mermaid charts (bootstrap → detection → the 22 modules in execution order; the
   per-module loop with the D37 second confirmation, preflight + snapshot, journal), a command table, the nine Deferred
-  modules (D38).
+  modules (D38), real abridged dry-run output; the intro line no longer names monitors and gaming.
 
 ### Evidence
 
@@ -2230,8 +2230,9 @@ Removed 7, Tested 155.
 
 ### What is NOT tested
 
-- No `linop` command was run: `uv run --frozen linop …` needed an approval this headless run could not get. No output
-  was written by hand in its place.
+- The worker could not run `linop` (headless approval); the orchestrator ran the dry runs in the task worktree
+  (`LINOP_NUMBERED=1`, answers "n") and pasted their abridged output into the README. `linop apply --yes` and `linop menu`
+  were not run (apply changes the system; the menu needs a terminal) — described only.
 - Mermaid rendering on GitHub: NOT TESTED.
 
 ### Risks
