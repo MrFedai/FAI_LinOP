@@ -154,7 +154,7 @@ desktop = "gnome"
 kind = "path"
 name = "wallpaper image"
 fallback = "solid black: picture-uri='' and picture-options='none' (D18 default, profile wallpaper.mode = 'none')"
-note = "an image is used only with wallpaper.mode = 'file'; the private repo (D25) is optional"
+note = "an image is used only with wallpaper.mode = 'file'; the private repo (D25) is optional; desktop.gnome skips this row when the user's own picture stays (no profile picture, picture-uri set in dconf)"
 
 # ======================================================================= configs/terminator/config
 

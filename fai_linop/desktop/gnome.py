@@ -63,6 +63,7 @@ DUMP = ("dconf", "dump", "/")
 EXTENSIONS_GET = ("gsettings", "get", "org.gnome.shell", "enabled-extensions")
 GTK_REQUIREMENT = "gno.gtk-theme.adw-gtk3-dark"  # gno.conf's gtk-theme (requirements.toml)
 THEME_REQUIREMENTS = (GTK_REQUIREMENT, "gno.icon-theme.adwaita")  # replaced by distro_theme()
+WALLPAPER_REQUIREMENT = "gno.path.wallpaper"  # skipped when the user's picture is kept ("wallpaper: kept (yours)")
 ACCENT_GET = ("gsettings", "get", "org.gnome.desktop.interface", "accent-color")
 CHROME_FLATPAK_DESKTOP = "com.google.Chrome.desktop"
 NATIVE_APPLICATIONS = "usr/share/applications"  # under DesktopModule.root
@@ -238,6 +239,9 @@ class GnomeModule(DesktopModule):
             rows = [r for r in rows if r.requirement.id not in THEME_REQUIREMENTS]
             plan.notes.append(f"gno.conf · gtk-theme / icon-theme: {theme} (the distribution's own dark theme; "
                               "gno.conf's adw-gtk3-dark / Adwaita are kept on other distributions)")
+        keep = wallpaper.kept(ctx)
+        if keep:  # no image needed, no solid black fallback: plan_wallpaper's one "kept" line is the result
+            rows = [r for r in rows if r.requirement.id != WALLPAPER_REQUIREMENT]
         self.report(plan, rows)
         if gtk:
             plan.notes.append(f"adw-gtk3-dark not available here: gtk-theme → {gtk}")
@@ -257,7 +261,7 @@ class GnomeModule(DesktopModule):
             plan.actions += trash
             plan.notes.append("Files: Ctrl+D works after Files restarts (close its windows, or nautilus -q)")
 
-        inputs = self._inputs(ctx, theme, gtk)
+        inputs = self._inputs(ctx, theme, gtk, keep)
         if inputs.chrome_desktop:
             plan.notes.append(f"gno.conf · favorite-apps: Chrome from Flatpak ({inputs.chrome_desktop})")
         rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), inputs).decode("utf-8", "surrogateescape")
@@ -290,12 +294,14 @@ class GnomeModule(DesktopModule):
         theme = self.distro_theme(ctx)
         return self._inputs(ctx, theme, "" if theme else self.gtk_fallback(self.requirements(ctx)))
 
-    def _inputs(self, ctx: Context, theme: str, gtk: str) -> Any:
+    def _inputs(self, ctx: Context, theme: str, gtk: str, keep: bool | None = None) -> Any:
         home = home_of()
+        if keep is None:
+            keep = wallpaper.kept(ctx)
         base = dot_deploy.inputs_from(ctx.profile, user=getuser(), home=home)
         return dataclasses.replace(base, distro_theme=theme, gtk_theme=gtk, blackarch=self.blackarch_selected(ctx),
                                    chrome_desktop=self.chrome_desktop(home),
-                                   wallpaper=Wallpaper("keep") if wallpaper.kept(ctx) else base.wallpaper)
+                                   wallpaper=Wallpaper("keep") if keep else base.wallpaper)
 
     def blackarch_selected(self, ctx: Context) -> bool:
         """D18 #1: the blackArch app folder belongs in the rendering — BlackArch is chosen in the profile (on, action

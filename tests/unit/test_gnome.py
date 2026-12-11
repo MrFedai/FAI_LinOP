@@ -275,6 +275,9 @@ def test_wallpaper_unset_in_dconf_becomes_solid_black(make_ctx, tmp_path):
     assert wallpaper_lines(text) == ["picture-options='none'", "picture-uri=''", "picture-uri-dark=''",
                                      "picture-options='none'", "picture-uri=''"]
     assert ("dconf", "read", "/org/gnome/desktop/background/picture-uri") in dconf.log
+    plan = module_for(tmp_path).plan(ctx, {"clipboard_indicator": False})
+    assert any("wallpaper image" in n and "solid black: picture-uri=''" in n for n in plan.notes)
+    assert not any("kept (yours)" in n for n in plan.notes)
 
 
 def test_wallpaper_made_black_earlier_stays_black(make_ctx, tmp_path):
@@ -295,6 +298,8 @@ def test_users_own_wallpaper_is_kept(make_ctx, tmp_path):
     assert "primary-color='#000000000000'" in text and "lock-delay=uint32 30" in text
     plan = module.plan(ctx, {"clipboard_indicator": False})
     assert "wallpaper: kept (yours)" in plan.notes
+    assert not any("solid black" in n for n in plan.notes)  # the D35 wallpaper row does not contradict it
+    assert sum("kept (yours)" in n for n in plan.notes) == 1
     action = next(a for a in plan.actions if a.kind == "dconf")
     assert "picture-" not in action.diff and not any("picture-" in d for d in action.details)
     module.apply(ctx, plan)
