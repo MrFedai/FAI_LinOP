@@ -89,7 +89,7 @@ def test_review_summary_counts_entries_not_units(make_ctx, tmp_path):
 
     ctx = make_ctx()
     from fai_linop.debloat.protected import ROOT
-    from fai_linop.debloat.review import HOME
+    from fai_linop.core.paths import HOME
 
     ctx.facts[HOME], ctx.facts[ROOT] = str(tmp_path / "home"), str(tmp_path / "root")
     ctx.runner.on(["systemctl", "--user"], prefix=True, stdout="foo.service enabled enabled\n")

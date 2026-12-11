@@ -428,6 +428,17 @@ fallback = "monospace"
 note = "Powerline / Nerd glyphs missing from the fallback font show as boxes"
 
 [[requirement]]
+id = "zsh.font.powerline"
+dotfile = "generated:zsh theme (agnoster / powerlevel10k)"
+ref = "Oh-My-Zsh themes agnoster / powerlevel10k draw Powerline glyphs (v4.1.2 #11)"
+desktop = "none"
+kind = "font"
+name = "DejaVu Sans Mono for Powerline"
+package = "powerline-fonts"
+fallback = "monospace"
+note = "family name NOT VERIFIED on a real machine; Powerline glyphs missing from the fallback font show as boxes"
+
+[[requirement]]
 id = "starship.font.nerd-glyphs"
 dotfile = "generated:starship.toml"
 ref = "Starship presets pastel / tokyo-night / gruvbox-rainbow written by terminal/starship.py (M5)"

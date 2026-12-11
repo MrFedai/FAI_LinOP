@@ -246,9 +246,6 @@ class PackageProvider(ABC):
     def is_installed(self, name: str) -> bool:
         return name in self.installed([name])
 
-    def is_available(self, name: str) -> bool:
-        return name in self.available([name])
-
     def sizes(self, names: Sequence[str]) -> dict[str, tuple[int | None, int | None]]:
         """``{name: (download bytes, installed bytes)}``; unknown packages are left out."""
         out: dict[str, tuple[int | None, int | None]] = {}

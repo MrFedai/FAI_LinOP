@@ -1,7 +1,7 @@
 """Shared pieces of the gaming modules (M8b).
 
 - Paths: system files are read under ``ctx.facts["gaming.root"]`` (``/`` on a real system; tests point it into
-  ``tmp_path``), the user's files under ``ctx.facts["gaming.home"]`` (default ``$HOME``).
+  ``tmp_path``), the user's files under ``ctx.facts["user.home"]`` (default ``$HOME``).
 - Approvals: a driver step, a third-party / optional source and the modeset drop-in each need their OWN explicit
   yes (brief phase 8: "Do not install GPU drivers without explicit user confirmation"). The yes is asked inside
   the interactive flow and kept in ``ctx.facts`` for THIS run only; the profile keeps the wish as the next default.
@@ -27,16 +27,15 @@ from rich.prompt import Confirm
 from fai_linop.core.backup import BackupRecord
 from fai_linop.core.errors import LinopError
 from fai_linop.core.module import Action, Context, ModuleResult, Question
+from fai_linop.core.paths import user_home
 from fai_linop.core.paths import sys_path as _sys_path
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.detect.gpu import GPU, GPUs, detect_gpus
 from fai_linop.package import PackageManager
-from fai_linop.require.resolver import home_of
 from fai_linop.security.base import Outcome, SecurityModule, Step
 from fai_linop.ui.keys import question_text
 
 ROOT = "gaming.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
-HOME = "gaming.home"  # ctx.facts: the user's home (default $HOME)
 USER = "gaming.user"  # ctx.facts: the user name (default: the login running linop, D15)
 APPROVED = "gaming.approved"  # ctx.facts: {key: bool} explicit answers given in THIS run
 ENABLED_REPOS = "gaming.repos_enabled"  # ctx.facts: repositories a gaming module enabled in THIS run
@@ -51,7 +50,7 @@ def root(ctx: Context) -> Path:
 
 
 def home(ctx: Context) -> Path:
-    return Path(ctx.facts.get(HOME) or home_of())
+    return user_home(ctx)
 
 
 def user(ctx: Context) -> str:

@@ -62,7 +62,7 @@ tie_break = "resolution"       # D13 default
 # connector names (HDMI-A-1, eDP-2) are never stored.
 
 [wallpaper]
-mode = "none"                  # solid black (D18)
+mode = "none"                  # solid black unless you set your own wallpaper (D18)
 repo = "https://github.com/MrFedai/wallp"   # optional, private (D25)
 
 [security]                     # firewall / hardening / ssh / hardened / scan items: DEFERRED (D38 e), ignored

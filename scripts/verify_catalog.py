@@ -5,7 +5,7 @@
     uv run python scripts/verify_catalog.py --report out.md # also write a Markdown section
 
 Read-only: it only asks whether each mapped name exists (pacman -Si, apt-cache policy, dnf repoquery, AUR RPC,
-flatpak remote-ls). Run as root in a fresh container it refreshes the package database first (apt-get update,
+flatpak remote-ls). The package names of data/drivers.toml are asked too (rows "drivers:<rule id>"). Run as root in a fresh container it refreshes the package database first (apt-get update,
 pacman -Sy into the container, dnf makecache) so the answers are current; as a normal user it never changes anything.
 Meant for the CI distro containers (M11): exit code 1 when any mapped name is MISSING.
 Every command goes through FAI_LinOP's CommandRunner.
@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fai_linop.core.runner import CommandRunner, RealRunner  # noqa: E402
 from fai_linop.package import select_provider  # noqa: E402
+from fai_linop.package.drivers import DriverTable  # noqa: E402
 from fai_linop.package.flatpak import FlatpakProvider  # noqa: E402
 from fai_linop.package.mapping import DISTROS, FAMILY_OF, Catalog  # noqa: E402
 from fai_linop.package.repos import RepoState  # noqa: E402
@@ -128,6 +129,23 @@ def verify(
     return [rows[pid] for pid in catalog.packages]
 
 
+def verify_drivers(
+    table: DriverTable,
+    distro: str,
+    runner: CommandRunner,
+    *,
+    progress: Callable[[str], None] = print,
+) -> list[Row]:
+    """One Row per rule of ``data/drivers.toml`` with a package in ``distro``'s column (v4.1.2 #11)."""
+    wanted = {r.id: r.packages[distro] for r in table.rules if distro in r.packages}
+    if not wanted:
+        return []
+    provider = select_provider(FAMILY_OF[distro], runner, distro)
+    progress(f"checking {len(set(wanted.values()))} driver package names (drivers.toml) with {provider.name} …")
+    offered = provider.available(sorted(set(wanted.values())))
+    return [Row(f"drivers:{rid}", "repo", name, OK if name in offered else MISSING) for rid, name in wanted.items()]
+
+
 def summary(rows: Iterable[Row]) -> dict[str, int]:
     counts: dict[str, int] = {}
     for row in rows:
@@ -171,6 +189,7 @@ def main(argv: list[str] | None = None, runner: CommandRunner | None = None) -> 
     started = time.monotonic()
     print(f"verify_catalog: {distro} {version or ''} — {refresh_if_root(distro, runner)}")
     rows = verify(Catalog.load(), distro, runner, version=version)
+    rows += verify_drivers(DriverTable.load(), distro, runner)
     if args.json:
         print(json.dumps([asdict(r) for r in rows], indent=2))
     else:

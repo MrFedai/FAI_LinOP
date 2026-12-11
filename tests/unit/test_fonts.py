@@ -159,10 +159,12 @@ def test_mapped_missing_nerd_font_is_installed_on_arch_only(make_ctx, tmp_path):
     ctx = context(make_ctx, tmp_path, profile=profile)
     plan = FontsModule().plan(ctx, {})
     install = next(a for a in plan.actions if a.kind == "package")
-    assert install.argv[-1] == "ttf-jetbrains-mono-nerd" and install.sudo
+    assert install.sudo and {"ttf-jetbrains-mono-nerd", "powerline-fonts"} <= set(install.argv)  # v4.1.2 #11
     ctx = context(make_ctx, tmp_path, family="debian", runner=runner_for("debian"), profile=profile)
     plan = FontsModule().plan(ctx, {})
-    assert not any(a.kind == "package" for a in plan.actions)
+    installs = [a for a in plan.actions if a.kind == "package"]
+    assert len(installs) == 1 and "fonts-powerline" in installs[0].argv  # no Nerd package on Debian: fallback only
+    assert not any("nerd" in part for a in installs for part in a.argv)
     assert "JetBrainsMono Nerd Font: fallback" in "\n".join(plan.notes)
 
 

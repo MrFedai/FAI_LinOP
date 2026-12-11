@@ -175,6 +175,8 @@ class AppsModule(Module):
             f"{len(sel.apps) - len(absent)} app(s) selected (presets: {', '.join(groups)}; {len(singles)} single), "
             f"{len(queue) + len(custom.names)} package(s) in the queue, "
             f"{len(installed) + len(installed_flat)} already installed (skipped)")
+        if sel.legacy:
+            plan.notes.append(f"{', '.join(sel.legacy)}: former presets, ignored — pick apps in the list")
         if skipped:
             plan.notes.append(f"cyber tools skipped: BlackArch full is selected and carries these tools (APP-004): "
                               f"{', '.join(skipped)}")

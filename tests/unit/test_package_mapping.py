@@ -159,6 +159,15 @@ def test_by_v25_and_groups(catalog):
     assert "lutris" in catalog.group("gaming") and "lutris" not in catalog.group("gaming", include_optional=False)
 
 
+def test_powerline_fonts_entry_has_four_columns(catalog):
+    """v4.1.2 #11: the agnoster / powerlevel10k prompt glyphs come from the distribution's own package."""
+    want = {"arch": "powerline-fonts", "debian": "fonts-powerline", "ubuntu": "fonts-powerline",
+            "fedora": "powerline-fonts"}
+    for distro, name in want.items():
+        res = catalog.resolve("powerline-fonts", distro)
+        assert res.method == "repo" and res.name == name, distro
+
+
 @pytest.mark.parametrize(("family", "distro_id", "column"), [
     ("arch", None, "arch"), ("debian", "debian", "debian"), ("debian", "ubuntu", "ubuntu"),
     ("debian", None, "debian"), ("fedora", "fedora", "fedora"),

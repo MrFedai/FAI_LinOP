@@ -20,10 +20,13 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Module, ModuleResult, Plan, Problem, Question
+from fai_linop.core.errors import LinopError
 from fai_linop.core.paths import sys_path
+from fai_linop.core.state import COMPLETED, FAILED
 from fai_linop.fonts.manager import distribution, package_manager, unsupported_family
 from fai_linop.package import PackageManager
 from fai_linop.package import pacman
+from fai_linop.package.base import run_actions
 
 ROOT = "system.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
 BUSY = "pacman is running in another process — upgrade skipped"
@@ -98,13 +101,38 @@ class BaseSystemModule(Module):
         return plan
 
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
-        result = PackageManager.apply(ctx, plan)
+        if [a.id for a in plan.actions[:2]] == ["mirrors.backup", "mirrors.rank"] and len(plan.actions) > 2:
+            result = self._apply_ranking_first(ctx, plan)
+        else:
+            result = PackageManager.apply(ctx, plan)
         if "mirrors.rank" in result.done and not ctx.dry_run and self.mirrorlist.is_file():
             top = pacman.top_mirrors(self.mirrorlist.read_text(encoding="utf-8"))
             if top:
                 ctx.log.info("Fastest mirrors (top 10):")
                 for number, url in enumerate(top, 1):
                     ctx.log.info(f"  {number:>2}. {url}" + ("  <- active" if number == 1 else ""))
+        return result
+
+    def _apply_ranking_first(self, ctx: Context, plan: Plan) -> ModuleResult:
+        """Mirror ranking is optional: when it fails the old mirrorlist comes back and the upgrade still runs."""
+        head = run_actions(ctx, plan.module_id, plan.actions[:2])
+        if head.failed:
+            record = ctx.backup.get(self.mirrorlist)
+            if record is not None:
+                try:
+                    ctx.backup.restore(record)
+                except (LinopError, OSError) as exc:
+                    ctx.log.warning(f"mirrorlist not restored: {exc}")
+            ctx.log.warning("mirror ranking failed, keeping the old mirrorlist")
+        rest = PackageManager.apply(ctx, Plan(plan.module_id, actions=plan.actions[2:]))
+        result = ModuleResult(plan.module_id)
+        result.done = head.done + rest.done
+        result.failed = head.failed + rest.failed
+        result.messages = head.messages + rest.messages
+        result.needs_reboot = head.needs_reboot or rest.needs_reboot
+        if head.failed:
+            result.messages.append("mirror ranking failed, keeping the old mirrorlist")
+        result.status = (FAILED if not result.done else "partial") if result.failed else COMPLETED
         return result
 
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:

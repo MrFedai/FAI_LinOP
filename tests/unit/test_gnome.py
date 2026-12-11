@@ -332,6 +332,18 @@ def test_users_own_wallpaper_is_kept(make_ctx, tmp_path):
     assert dconf.db["org/gnome/desktop/screensaver"]["picture-uri"] == mine
 
 
+def test_explicit_mode_none_still_keeps_the_users_picture(make_ctx, tmp_path):
+    """v4.1.2 #3 (owner K-1): ``mode = "none"`` means solid black only when the user has no picture of their own."""
+    mine = "'file:///home/me/Pictures/sea.jpg'"
+    dconf = Dconf(f"[org/gnome/desktop/background]\npicture-uri={mine}\n")
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=dconf, profile='[wallpaper]\nmode = "none"\n')
+    text, inputs = rendered_text(module_for(tmp_path), ctx)
+    assert inputs.wallpaper_kept and wallpaper_lines(text) == []
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=Dconf(""), profile='[wallpaper]\nmode = "none"\n')
+    black, inputs = rendered_text(module_for(tmp_path), ctx)  # nothing of the user's: solid black
+    assert not inputs.wallpaper_kept and "picture-uri=''" in black
+
+
 def test_dark_only_wallpaper_counts_as_the_users_choice(make_ctx, tmp_path):
     dconf = Dconf("[org/gnome/desktop/background]\npicture-uri-dark='file:///w/night.png'\n")
     ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=dconf)

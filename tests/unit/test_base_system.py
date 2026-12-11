@@ -115,3 +115,25 @@ def test_no_lock_means_no_question(make_ctx, tmp_path):
     m = module(tmp_path)
     assert [q.key for q in m.questions(ctx)] == ["mirrors", "keyring"]
     assert "pacman.unlock" not in [a.id for a in m.plan(ctx, {"remove_stale_lock": True}).actions]
+
+
+# ------------------------------------------------------------------ v4.1.2 #7: a failed reflector never stops the upgrade
+def test_reflector_failure_keeps_old_mirrorlist_and_still_upgrades(make_ctx, tmp_path):
+    from fai_linop.core.runner import Result
+
+    ctx = locked(make_ctx, tmp_path, lock=False, reflector=True)
+    m = module(tmp_path)
+    m.mirrorlist.write_text("Server = https://old.example/$repo\n")
+
+    def broken_reflector(argv):  # reflector fails after having truncated the file
+        m.mirrorlist.write_text("")
+        return Result(argv, 1, "", "reflector: no mirrors")
+
+    ctx.runner.on(["reflector"], prefix=True, respond=broken_reflector)
+    plan = m.plan(ctx, {"mirrors": True, "keyring": False})
+    assert [a.id for a in plan.actions[:2]] == ["mirrors.backup", "mirrors.rank"]
+    result = m.apply(ctx, plan)
+    assert any("-Syu" in c.argv for c in ctx.runner.calls), "the upgrade must still run"
+    assert m.mirrorlist.read_text() == "Server = https://old.example/$repo\n"
+    assert result.status == "partial" and "mirrors.rank" in result.failed
+    assert any("keeping the old mirrorlist" in msg for msg in result.messages)

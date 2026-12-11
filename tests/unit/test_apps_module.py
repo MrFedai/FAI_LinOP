@@ -573,3 +573,12 @@ def test_an_older_profile_with_former_presets_loads_and_keeps_them(make_ctx, tmp
     data = tomllib.loads(ctx.profile.path.read_text(encoding="utf-8"))
     assert data["packages"]["groups"] == ["base", "essentials", "media", "cyber"]
     assert "warning" not in output(ctx.log.console).lower()
+
+
+def test_former_preset_names_are_named_once_in_the_plan_notes(make_ctx, tmp_path):
+    """v4.1.2 #6: an older profile is not simplified silently."""
+    text = '[packages]\ngroups = ["base", "essentials", "media", "cyber"]\nextra = []\n'
+    module, ctx, _ = setup(make_ctx, tmp_path, text=text)
+    notes = plan_of(module, ctx).notes
+    assert sum("former presets" in n for n in notes) == 1
+    assert "essentials, media, cyber: former presets, ignored — pick apps in the list" in notes

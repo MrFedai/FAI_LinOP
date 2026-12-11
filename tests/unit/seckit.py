@@ -9,7 +9,8 @@ from pathlib import Path
 from rich.console import Console
 
 from fai_linop.core.runner import FakeRunner
-from fai_linop.security.base import CONFIRMED, HOME, ROOT
+from fai_linop.core.paths import HOME
+from fai_linop.security.base import CONFIRMED, ROOT
 from m5kit import context, runner_for
 
 PROGRAMS = {"systemctl": "/usr/bin/systemctl", "sysctl": "/usr/bin/sysctl"}

@@ -1240,6 +1240,14 @@ debian = { unavailable = "no package; fontconfig fallback (D34e, D35: no externa
 ubuntu = { unavailable = "no package; fontconfig fallback (D34e, D35: no external downloads)" }
 fedora = { unavailable = "no package; fontconfig fallback (D34e, D35: no external downloads)" }
 
+[pkg.powerline-fonts]
+groups = ["shell"]
+description = "Powerline fonts (prompt glyphs of the agnoster / powerlevel10k themes)"
+arch = "powerline-fonts"
+debian = "fonts-powerline"
+ubuntu = "fonts-powerline"
+fedora = "powerline-fonts"
+
 # Font manager (M5, TRM-021): fontconfig itself and the families of the default [fonts] chains (data/fonts.toml).
 # Same names as the distributions' font packaging; NOT VERIFIED like the rest of the table — the runtime
 # availability check reports a name the repositories do not offer.

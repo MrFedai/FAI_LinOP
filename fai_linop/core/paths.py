@@ -5,6 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from fai_linop.core.module import Context
+from fai_linop.require.resolver import home_of
+
+HOME = "user.home"  # ctx.facts: the user's home for the gaming / security / debloat modules (default $HOME; tests: tmp_path)
+
+
+def user_home(ctx: Context) -> Path:
+    """The user's home: ``ctx.facts["user.home"]`` when set (tests), otherwise ``$HOME``."""
+    return Path(ctx.facts.get(HOME) or home_of())
 
 
 def sys_path(ctx: Context, absolute: str | Path, *, root_key: str) -> Path:

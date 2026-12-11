@@ -104,7 +104,7 @@ V25_PROTECTED: tuple[str, ...] = (
 DESKTOP: dict[str, tuple[str, ...]] = {
     "gnome": ("gnome-shell", "gnome-session", "gnome-session-bin", "gnome-session-common", "mutter",
               "gnome-settings-daemon", "gnome-control-center", "gdm", "gdm3", "nautilus", "gnome-core",
-              "gnome-desktop", "ubuntu-desktop", "ubuntu-desktop-minimal", "ubuntu-session",
+              "gnome", "gnome-desktop", "ubuntu-desktop", "ubuntu-desktop-minimal", "ubuntu-session",
               "xdg-desktop-portal-gnome", "gnome-keyring"),
     "kde": ("plasma-desktop", "plasma-workspace", "plasma-meta", "kwin", "kwin-x11", "kwin-wayland", "sddm",
             "kde-plasma-desktop", "kde-standard", "systemsettings", "dolphin"),

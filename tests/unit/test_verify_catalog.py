@@ -73,6 +73,25 @@ def test_unreachable_aur_and_no_flatpak_are_not_checked(vc, monkeypatch):
     assert [r for r in rows if r.id == "chrome"][0].result == vc.NOT_CHECKED
 
 
+def test_drivers_toml_names_are_asked_per_distro(vc):
+    from fai_linop.package.drivers import DriverTable, Rule
+
+    table = DriverTable(rules=(
+        Rule("a", "A", firmware=("x-",), packages={"debian": "firmware-a", "ubuntu": "linux-firmware"}),
+        Rule("b", "B", firmware=("y-",), packages={"debian": "firmware-b", "arch": "linux-firmware-b"}),
+    ))
+    runner = FakeRunner()
+    runner.on(["apt-cache", "policy", "firmware-a", "firmware-b"],
+              stdout="firmware-a:\n  Installed: (none)\n  Candidate: 1\nfirmware-b:\n  Installed: (none)\n  Candidate: (none)\n")
+    rows = vc.verify_drivers(table, "debian", runner, progress=lambda _m: None)
+    assert [(r.id, r.name, r.result) for r in rows] == [("drivers:a", "firmware-a", vc.OK),
+                                                        ("drivers:b", "firmware-b", vc.MISSING)]
+    assert vc.verify_drivers(table, "fedora", runner, progress=lambda _m: None) == []
+    real = DriverTable.load()
+    names = {n for r in real.rules for d, n in r.packages.items() if d == "arch"}
+    assert names, "the shipped drivers.toml has Arch packages to verify"
+
+
 def test_os_release_parsing(vc, tmp_path):
     p = tmp_path / "os-release"
     p.write_text('ID=endeavouros\nID_LIKE="arch"\nVERSION_ID=2024\n')

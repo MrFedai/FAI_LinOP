@@ -22,7 +22,6 @@ from typing import Any, ClassVar
 
 from fai_linop.core.errors import PlanError
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
-from fai_linop.core.profile import SHELL_HINTS
 from fai_linop.core.runner import failure_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.dotfiles.diff import FileChange, read_bytes

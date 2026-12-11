@@ -69,6 +69,7 @@ EXPECTED = {
     "hypridle.app.systemctl": ALL_NATIVE,
     "kitty.font.jetbrains-nerd": (N, B, B, B),  # ttf-jetbrains-mono-nerd on Arch only
     "zsh.font.nerd-glyphs": (N, B, B, B),
+    "zsh.font.powerline": ALL_NATIVE,  # v4.1.2 #11: powerline-fonts / fonts-powerline
     "starship.font.nerd-glyphs": (N, B, B, B),  # M5: Starship presets with icons
 }
 

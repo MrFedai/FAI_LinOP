@@ -25,10 +25,9 @@ from fai_linop.debloat.gnome import GROUP
 from fai_linop.debloat.protected import family_of, protected_set, sys_path
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package.base import C_ENV
-from fai_linop.require.resolver import home_of
+from fai_linop.core.paths import user_home
 from fai_linop.security.base import Outcome, SecurityModule, Step
 
-HOME = "debloat.home"  # ctx.facts: the user's home (default $HOME)
 MANUAL_QUERY: dict[str, tuple[str, ...]] = {
     "arch": ("pacman", "-Qqett"),
     "debian": ("apt-mark", "showmanual"),
@@ -115,7 +114,7 @@ def autostart_entries(folder: Path) -> list[str]:
 
 
 def review_startup(ctx: Context) -> tuple[str, list[str]]:
-    home = Path(ctx.facts.get(HOME) or home_of())
+    home = user_home(ctx)
     user = [f"~/.config/autostart/{e}" for e in autostart_entries(home / ".config" / "autostart")]
     system = [f"/etc/xdg/autostart/{e}" for e in autostart_entries(sys_path(ctx, "/etc/xdg/autostart"))]
     res = ctx.runner.run(["systemctl", "--user", "list-unit-files", "--state=enabled", "--no-legend", "--no-pager"],

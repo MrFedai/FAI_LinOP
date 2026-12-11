@@ -13,7 +13,8 @@ from fai_linop.core.runner import FakeRunner
 from fai_linop.detect.distro import Distribution
 from fai_linop.detect.gpu import GPU, GPUs
 from fai_linop.detect.session import Session
-from fai_linop.gaming.base import HOME, ROOT, USER, approve
+from fai_linop.core.paths import HOME
+from fai_linop.gaming.base import ROOT, USER, approve
 from fai_linop.package.mapping import FAMILY_OF, Catalog
 from test_package_manager import fake as package_fake
 from test_package_manager import manager as package_manager

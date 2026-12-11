@@ -28,15 +28,14 @@ from rich.prompt import Confirm, Prompt
 from fai_linop.core.backup import BackupRecord
 from fai_linop.core.errors import LinopError
 from fai_linop.core.module import Action, Context, Module, ModuleResult, Plan, Question
+from fai_linop.core.paths import user_home
 from fai_linop.core.paths import sys_path as _sys_path
 from fai_linop.core.runner import CommandRunner
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import distribution, package_manager
 from fai_linop.package.base import INSTALL_TIMEOUT, stdin_install_argv
-from fai_linop.require.resolver import home_of
 
 ROOT = "security.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
-HOME = "security.home"  # ctx.facts: the user's home (default $HOME)
 CONFIRMED = "security.confirmed"  # ctx.facts: typed confirmations given in THIS run
 UNATTENDED = ("needs the typed confirmation (D23), which only the interactive flow asks "
               "(`linop` → Cybersecurity); step skipped")
@@ -66,7 +65,7 @@ class Step(Action):
 
 # ===================================================================== context helpers
 def home(ctx: Context) -> Path:
-    return Path(ctx.facts.get(HOME) or home_of())
+    return user_home(ctx)
 
 
 def family(ctx: Context) -> str | None:

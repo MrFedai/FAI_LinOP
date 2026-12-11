@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from fai_linop.core.runner import FakeRunner, Result
 from fai_linop.debloat.protected import LOGIN_SHELL, PROCESSES
 from fai_linop.debloat.protected import ROOT as DEBLOAT_ROOT
-from fai_linop.debloat.review import HOME as REVIEW_HOME
+from fai_linop.core.paths import HOME as REVIEW_HOME
 from fai_linop.optimize.base import ROOT as OPTIMIZE_ROOT
 from seckit import bare, put, root_of, sec_ctx
 

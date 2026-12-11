@@ -180,11 +180,6 @@ ZSH_PLUGINS = ("git", "zsh-autosuggestions", "zsh-syntax-highlighting")  # v2.5 
 STARSHIP_PRESETS = ("none", "pastel", "tokyo-night", "pure-preset", "gruvbox-rainbow")
 
 # Example shown in brackets next to each option of a numbered choice (ui ConsoleUI.ask, v2.5 "agnoster (Powerline)")
-SHELL_HINTS = {
-    "zsh": "Oh-My-Zsh, themes, plugins",
-    "fish": "suggestions as you type, built in",
-    "bash": "the default shell of most distributions",
-}
 ZSH_THEME_HINTS = {
     "agnoster": "Powerline:  user@host ▶ ~/dir ▶ main ▶",
     "robbyrussell": "simple:  ➜  dir git:(main)",
