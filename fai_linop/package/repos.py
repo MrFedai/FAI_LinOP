@@ -3,8 +3,9 @@
 AUR, PPA, COPR, RPM Fusion, BlackArch, multilib, Debian contrib / non-free and Flathub are **never** enabled on
 their own. A package that needs one gets it only through ``gate()``: the repository's Actions are separate plan
 lines (``kind="repo"``) and are kept only when the repository id is in the explicitly approved set; otherwise
-the package is reported as "needs <repo>, not approved" and skipped. Flathub is approved by the D22 fallback
-setting (summary label "Flatpak", no extra prompt) — every other source needs the user's explicit "yes".
+the package is reported as "needs <repo>, not approved" and skipped. Every source needs the user's explicit "yes";
+for Flathub ``apps.install`` asks once (D38 g). The planner's other callers still approve Flathub through the D22
+fallback setting (summary label "Flatpak").
 
 BlackArch is Arch only and ONE-WAY (D16): ``strap.sh`` changes pacman.conf, keys and mirrors in ways rollback does
 not promise to undo. Every file a repository Action changes is backed up first (``PathAction``).

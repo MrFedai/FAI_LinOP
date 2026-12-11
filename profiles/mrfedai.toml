@@ -70,5 +70,5 @@ items = []
 items = []
 
 [cleanup]
-orphans = true
+orphans = true                 # ignored (D38 f)
 cache = "trim"                 # keep the last versions (no pacman -Scc)

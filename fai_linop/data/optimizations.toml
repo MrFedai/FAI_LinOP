@@ -92,18 +92,6 @@ risk = "Changes process priorities system-wide; the rule set may not match your 
 reversible = "partial: rollback disables the service; the installed package stays (D6)"
 features = ["OPT-005"]
 
-[item.update]
-module = "optimize.steps"
-level = "recommended"
-default = false
-title = "System update"
-question = "Upgrade all packages now (package manager, AUR helper, Flatpak)?"
-what = "Runs the full upgrade of the package manager (pacman -Syu, apt-get upgrade, dnf upgrade), then AUR / Flatpak when present."
-why = "Security and bug fixes; a stale system is the most common performance and stability problem."
-risk = "Large downloads; a new kernel needs a reboot; upgrades can change behaviour. Off by default (the base step already upgrades)."
-reversible = "no: package upgrades are not rolled back (D6); a filesystem snapshot is taken first when available"
-features = ["OPT-010"]
-
 [item.boot]
 module = "optimize.steps"
 level = "safe"
@@ -153,18 +141,6 @@ reversible = "read-only: nothing changes"
 features = ["OPT-010"]
 
 # ======================================================================= optimize.cleanup (F32)
-
-[item.orphans]
-module = "optimize.cleanup"
-level = "recommended"
-default = true
-title = "Orphan packages"
-question = "Remove orphan packages (the list is shown and asked again before removal, default no; protected ones are never removed)?"
-what = "Lists the packages no installed package needs any more (pacman -Qdtq, apt-get -s autoremove, dnf repoquery --unneeded); after a second yes it removes exactly that shown list."
-why = "Frees disk space and shrinks the update set after software was removed."
-risk = "A package you use directly but that was installed as a dependency may be listed: read the list. Protected packages are filtered out and the dependency impact is shown."
-reversible = "no: removals are not rolled back (D6); the plan prints the reinstall command"
-features = ["OPT-004", "OPT-006"]
 
 [item.cache]
 module = "optimize.cleanup"

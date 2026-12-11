@@ -71,8 +71,8 @@ def test_registered_with_one_line_and_claims_the_m7_rows():
 
 # ------------------------------------------------------------------ plan
 def test_arch_plan_methods_installed_skipped_and_unapproved_aur(make_ctx, tmp_path):
-    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "essentials"], extra=["firefox", "planify", "vim"]),
-                                 installed={"git", "vim"})
+    text = profile(["base", "essentials"], extra=["firefox", "planify", "vim"], approved=["flathub"])
+    module, ctx, runner = setup(make_ctx, tmp_path, text=text, installed={"git", "vim"})
     plan = plan_of(module, ctx)
     assert ids(plan) == ["repo.flathub", "pacman.install", "flatpak.install"]
     names = install_names(action(plan, "pacman.install"), ctx.facts["package_manager"].native)
@@ -98,7 +98,8 @@ def test_approved_aur_adds_the_helper_bootstrap_and_review(make_ctx, tmp_path):
 def test_debian_plan_maps_names_flatpak_and_refuses_contrib(make_ctx, tmp_path):
     module, ctx, _ = setup(make_ctx, tmp_path, family="debian",
                                  text=profile(["base", "essentials", "privacy"],
-                                              extra=["firefox", "networkmanager-openvpn", "torbrowser-launcher"]))
+                                              extra=["firefox", "networkmanager-openvpn", "torbrowser-launcher"],
+                                              approved=["flathub"]))
     plan = plan_of(module, ctx)
     pm = ctx.facts["package_manager"]
     names = install_names(action(plan, "apt.install"), pm.native)
@@ -227,13 +228,71 @@ def test_verify_reports_what_is_still_missing(make_ctx, tmp_path):
 
 
 def test_a_failed_repository_step_skips_only_what_depends_on_it(make_ctx, tmp_path):
-    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "essentials"], extra=["planify"]))
+    text = profile(["base", "essentials"], extra=["planify"], approved=["flathub"])
+    module, ctx, runner = setup(make_ctx, tmp_path, text=text)
     runner.on(["flatpak", "remote-add"], prefix=True, returncode=1)
     plan = plan_of(module, ctx)
     result = module.apply(ctx, plan)
     assert "repo.flathub" in result.failed and "pacman.install" in result.done
     assert "flatpak.install: not run because setting up flathub failed" in result.messages
     assert result.status == "partial"
+
+
+# ------------------------------------------------------------------ Flathub approval (D38 g)
+def pick(module, ctx, script):
+    ui = ConsoleUI(ctx.log, stream=io.StringIO(script))
+    return {q.key: ui.ask(q, ctx.profile.setting("packages", q.key)) for q in module.questions(ctx)}
+
+
+def test_without_the_flathub_yes_flatpak_apps_are_skipped_and_native_ones_installed(make_ctx, tmp_path):
+    """The unattended run (linop apply) uses the saved approvals: none here."""
+    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base"], extra=["planify"]))
+    plan = plan_of(module, ctx)
+    assert ids(plan) == ["pacman.install"] and "flatpak" not in plan.actions[0].argv
+    assert "skipped: Flathub not approved — io.github.alainm23.planify" in notes(plan)
+    result = module.apply(ctx, plan)
+    assert "pacman.install" in result.done
+    assert not [c for c in mutating(runner) if "flatpak" in c]
+
+
+def test_flathub_is_asked_once_and_the_yes_is_remembered(make_ctx, tmp_path):
+    module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base"], extra=["planify"]))
+    pick(module, ctx, "\ny\n")  # done, allow Flathub
+    assert approved_repos(ctx.profile) == ["flathub"]
+    assert output(ctx.log.console).count("Allow it?") == 1
+    assert "repo.flathub" in ids(plan_of(module, ctx))
+    pick(module, ctx, "\n")  # second run: only "done"; a question would hit end of input
+    assert output(ctx.log.console).count("Allow it?") == 1 and approved_repos(ctx.profile) == ["flathub"]
+
+
+def test_a_no_to_flathub_adds_no_remote(make_ctx, tmp_path):
+    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base"], extra=["planify"]))
+    pick(module, ctx, "\nn\n")
+    assert approved_repos(ctx.profile) == []
+    plan = plan_of(module, ctx)
+    module.apply(ctx, plan)
+    assert "repo.flathub" not in ids(plan) and not [c for c in mutating(runner) if "remote-add" in c]
+    assert "skipped: Flathub not approved" in notes(plan)
+
+
+def test_flathub_already_added_is_not_asked(make_ctx, tmp_path):
+    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base"], extra=["planify"]),
+                                programs={"flatpak": "/usr/bin/flatpak"})
+    runner.on(["flatpak", "remotes", "--columns=name"], stdout="flathub\n")
+    pick(module, ctx, "\n")
+    plan = plan_of(module, ctx)
+    assert "flatpak.install" in ids(plan) and "repo.flathub" not in ids(plan)
+    assert "Allow it?" not in output(ctx.log.console)
+
+
+def test_a_flathub_fallback_needs_the_same_yes(make_ctx, tmp_path):
+    """Debian does not package Telegram under its own name here: the D22 fallback is asked too."""
+    module, ctx, _ = setup(make_ctx, tmp_path, family="debian", text=profile(["base", "essentials"]))
+    plan = plan_of(module, ctx)
+    assert "flatpak.install" not in ids(plan) and "skipped: Flathub not approved" in notes(plan)
+    pick(module, ctx, "\n" + "y\n" * 5)
+    assert "flathub" in approved_repos(ctx.profile)
+    assert "flatpak.install" in ids(plan_of(module, ctx))
 
 
 # ------------------------------------------------------------------ services (APP-015)
@@ -338,7 +397,8 @@ def test_checklist_category_single_toggle_preset_and_approval(make_ctx, tmp_path
 
 def test_checklist_all_none_and_locked_base(make_ctx, tmp_path):
     module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base"]))
-    script = "3\nn\na\n\n1\n4\nn\n\n\n"  # Office: none, all; Essential (★ Chrome first): Git (locked), none
+    # Office: none, all; Essential (★ Chrome first): Git (locked), none; done; allow Flathub (Planify)
+    script = "3\nn\na\n\n1\n4\nn\n\n\ny\n"
     ui = ConsoleUI(ctx.log, stream=io.StringIO(script))
     answers = {q.key: ui.ask(q, ctx.profile.setting("packages", q.key)) for q in module.questions(ctx)}
     assert answers == {"groups": ["base"], "extra": ["libreoffice", "obsidian", "planify"]}

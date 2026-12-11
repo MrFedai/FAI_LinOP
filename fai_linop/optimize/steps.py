@@ -12,7 +12,6 @@ root files are written with a verified backup and restored by rollback, service 
   ``/etc/systemd/zram-generator.conf.d/50-linop.conf``; skipped when ZRAM swap is already active (Fedora default).
 - Bluetooth: ``AutoEnable=true`` in ``[Policy]`` of ``/etc/bluetooth/main.conf`` (v2.5 used sed) + bluetooth.service.
 - ananicy-cpp: Arch only; elsewhere the mapping's "unavailable" reason is reported as unsupported.
-- Update: the package manager's full upgrade as plain plan lines (not rolled back, D6).
 - Reports (read-only): boot / services, network, storage health, memory (``optimize/reports.py``).
 """
 
@@ -23,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan
-from fai_linop.fonts.manager import package_manager
 from fai_linop.optimize.base import OptimizeModule, hardware, service_steps, sys_path, unit_exists
 from fai_linop.optimize.catalog import Item
 from fai_linop.optimize.reports import boot_report, disk_report, memory_report, network_report, report_step
@@ -221,13 +219,6 @@ class StepsModule(OptimizeModule):
         plan.actions += steps
         if not steps and not sub.actions:
             plan.notes.append("ananicy-cpp: already installed and running — nothing to do")
-
-    def _update(self, ctx: Context, plan: Plan, item: Item) -> None:
-        upgrade = package_manager(ctx).plan_upgrade(module_id=self.id)
-        for action in upgrade.actions:
-            action.details = [*action.details, *item.explain()]
-        plan.actions += upgrade.actions
-        plan.notes.append("system update: upgrades are not rolled back (D6); a snapshot is taken first when available")
 
     def _report(self, ctx: Context, plan: Plan, item: Item) -> None:
         if item.id == "disk" and ctx.runner.which("smartctl") is None:

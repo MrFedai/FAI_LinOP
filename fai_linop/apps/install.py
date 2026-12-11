@@ -7,7 +7,8 @@ third-party source the selection needs → short summary → one confirmation �
 
 Plan: the selected apps' logical ids + the custom list, de-duplicated and sorted (APP-018), go through
 ``PackageManager.plan_install`` (data/packages.toml: one source of per-distro names; installed packages skipped;
-unavailable / unknown reported; AUR, multilib, PPA, COPR only when approved, Flathub through the D22 setting).
+unavailable / unknown reported; AUR, multilib, PPA, COPR and the Flathub remote only when approved — Flathub is
+asked once, D38 g; without the yes the Flatpak apps are skipped and reported, native installs go on).
 The summary adds sizes the provider reports (APP-017) and, with ``-v``, each package's dependencies.
 Apply: one batch per source; when a batch fails, every package of it is retried alone so one broken package never
 hides the others (v3.1.0 lesson 3.3, APP-019); services follow a successful native install (APP-015).
@@ -144,7 +145,8 @@ class AppsModule(Module):
         if absent:
             ctx.log.record("info", f"not packaged on {pm.column}, not installed: {', '.join(absent)}", apps=absent)
         queue = sorted((set(sel.queue(catalog)) - dropped) | set(custom.ids))  # APP-018: duplicates removed
-        pkg = pm.plan_install(queue, custom=custom.names, approved=approved_repos(ctx.profile), module_id=self.id)
+        pkg = pm.plan_install(queue, custom=custom.names, approved=approved_repos(ctx.profile), module_id=self.id,
+                              ask_flathub=True)
         plan = Plan(self.id, list(pkg.actions))
         providers = providers_of(pm)
         planned = {n for a in plan.actions if a.id in providers for n in install_names(a, providers[a.id])}
@@ -165,6 +167,9 @@ class AppsModule(Module):
             plan.notes.append(f"cyber preset skipped: BlackArch full is selected and carries these tools (APP-004): "
                               f"{', '.join(skipped)}")
         plan.notes += custom.notes + pkg.notes
+        if "flathub" in pkg.refused_repos:
+            flat = [n.removesuffix(" (flathub)") for n in pkg.report.needs_repo if n.endswith(" (flathub)")]
+            plan.notes.append(f"skipped: Flathub not approved — {', '.join(flat)}")
         if pkg.aur_review:
             plan.notes.append(f"AUR: review the PKGBUILD of {', '.join(pkg.aur_review)} before it is built")
         if pkg.refused_repos:

@@ -1,5 +1,5 @@
-"""M9 gate (D36): the 14 OPT / DBL rows are Tested (unit), say what was NOT tested on a real system, are claimed by
-the optimize / debloat modules only and name files that exist."""
+"""M9 gate (D36): the 14 OPT / DBL rows are Tested (unit) — except OPT-006, Removed by D38 f —, say what was NOT
+tested on a real system, are claimed by the optimize / debloat modules only and name files that exist."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from fai_linop.optimize.catalog import load
 
 M9_IDS = sorted([f"OPT-{n:03d}" for n in range(1, 11)] + [f"DBL-{n:03d}" for n in range(1, 5)])
 LIVE = [i for i in M9_IDS if i != "OPT-009"]  # the catalogue row is data only
+REMOVED = ["OPT-006"]  # orphan removal (D38 f)
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +25,8 @@ def test_m9_rows_are_tested(rows):
     m9 = F.milestone_rows(rows, "M9")
     assert sorted(r["id"] for r in m9) == M9_IDS
     for row in m9:
-        assert row["status"] == "Tested", f"{row['id']} is {row['status']}"
+        expected = "Removed" if row["id"] in REMOVED else "Tested"
+        assert row["status"] == expected, f"{row['id']} is {row['status']}"
         assert "UNIT TESTED (M9)" in row.get("notes", ""), row["id"]
 
 
@@ -40,7 +42,7 @@ def test_m9_modules_claim_the_rows(rows):
     for module in default_registry().modules():
         for fid in module.features:
             claimed.setdefault(fid, []).append(module.id)
-    for fid in M9_IDS:
+    for fid in set(M9_IDS) - set(REMOVED):
         assert claimed.get(fid), fid
         assert all(m.startswith(("optimize.", "debloat.")) for m in claimed[fid]), fid
     registry = default_registry()
@@ -52,8 +54,8 @@ def test_catalogue_items_name_m9_rows(rows):
     m9 = set(M9_IDS)
     delivered = {f for item in load().values() for f in item.features}
     assert delivered <= m9
-    assert {"OPT-001", "OPT-002", "OPT-003", "OPT-004", "OPT-005", "OPT-006", "OPT-007", "OPT-008",
-            "OPT-010"} <= delivered
+    assert {"OPT-001", "OPT-002", "OPT-003", "OPT-004", "OPT-005", "OPT-007", "OPT-008", "OPT-010"} <= delivered
+    assert not delivered & set(REMOVED)
 
 
 def test_m9_module_files_exist(rows):

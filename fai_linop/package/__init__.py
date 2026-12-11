@@ -97,7 +97,9 @@ class PackageManager:
 
     # ------------------------------------------------------------ install
     def plan_install(self, ids: Iterable[str] = (), *, custom: Sequence[str] = (), approved: Collection[str] = (),
-                     module_id: str = "packages") -> PackagePlan:
+                     module_id: str = "packages", ask_flathub: bool = False) -> PackagePlan:
+        """``ask_flathub``: a missing Flathub remote is added only when "flathub" is in ``approved`` (apps.install,
+        D38 g); without it the D22 fallback setting approves it."""
         plan = PackagePlan(module_id)
         report = plan.report
         native: list[tuple[str, str, str]] = []  # (id, name, required repo)
@@ -141,7 +143,7 @@ class PackageManager:
                 report.unknown.append(f"{name}: not in the {self.column} repositories (custom list; not sent to the AUR)")
 
         # third-party / optional repositories: separate lines, only with approval (SYS-041)
-        allowed = set(approved) | ({"flathub"} if self.flatpak_fallback else set())
+        allowed = set(approved) | ({"flathub"} if self.flatpak_fallback and not ask_flathub else set())
         needed = [repo for _, _, repo in kept if repo] + (["aur"] if aur else []) + (["flathub"] if flat else [])
         gated = gate(needed, allowed, self.repos, distro=self.column, state_dir=self.state_dir, version=self.version,
                      aur_helper=self.aur.helper if self.aur else "yay", aur_commit=self.aur_commit)

@@ -2086,3 +2086,40 @@ Partially Supported 5, Removed 7, Tested 154.
 ### Questions for the owner
 
 - None.
+
+## v4.1.0 — 1.6 Narrower steps: no second upgrade, no orphan removal, Flathub asked (D38 f / g) (2026-12-11)
+
+### What was done
+
+- `optimize.steps`: the `update` item is gone (catalogue + `_update`).
+- `optimize.cleanup`: the `orphans` item is gone; no orphan query, no removal. `[cleanup] orphans` is still accepted in a
+  profile and ignored. `linop reset` unchanged.
+- `apps.install`: the Flathub remote needs a yes (`approved_repos`), asked once; also for the D22 fallback. Without it
+  native packages install and the plan says `skipped: Flathub not approved — <ids>`. `linop apply` uses the saved yes.
+  `PackageManager.plan_install(ask_flathub=True)`; other callers (gaming, security tools) behave as before.
+
+### Evidence
+
+- `unit` (optimize, apps_module, package_*, security_tools, gaming_setup, m9_rows, features, flow, cli, d38, reset,
+  debloat, …) and `lint` 20261211-090757-b581-lint → exit 0; job ids in the task #47 summary.
+- `docs/FEATURE_REGISTRY.md` regenerated with the generator through a temporary, uncommitted test file.
+
+### What is NOT tested
+
+- Full suite (`ci` at merge). Real `linop` on a machine: NOT TESTED.
+
+### Deviations from the rules
+
+- None. Beyond the listed files: nothing outside `tests/unit/`.
+
+### Registry comparison
+
+224 rows, none dropped; OPT-006 Tested → Removed (reason + replacement); notes updated: OPT-004, OPT-009, OPT-010,
+Flatpak provider row, third-party repository row.
+
+### Open (not in this task)
+
+- `security.tools` (in the flow, off by default) can still add Flathub through the D22 setting without its own question.
+- A Flathub id that only comes from `packages.extra` outside the app catalogue or from the custom list is not asked by
+  the checklist (it is reported as skipped).
+- `data/profile.template.toml` still writes `[cleanup] orphans = true` (ignored).

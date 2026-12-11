@@ -24,7 +24,7 @@ from m9kit import assert_no_broad, bare, m9_ctx, mutating_argvs, put, root_of, u
 from seckit import ids, notes
 
 OWNER = Path(__file__).resolve().parents[2] / "profiles" / "mrfedai.toml"
-STEP_ITEMS = ["trim", "journald", "power", "zram", "bluetooth", "ananicy", "update", "boot", "network", "disk", "memory"]
+STEP_ITEMS = ["trim", "journald", "power", "zram", "bluetooth", "ananicy", "boot","network", "disk", "memory"]
 
 
 def steps():
@@ -41,7 +41,7 @@ def test_every_item_explains_what_why_risk_reversible_and_has_a_level():
     items = catalog.load()
     assert catalog.LEVELS == ("safe", "recommended", "advanced", "experimental")
     assert sorted(i.id for i in catalog.items_for("optimize.steps")) == sorted(STEP_ITEMS)
-    assert [i.id for i in catalog.items_for("optimize.cleanup")] == ["orphans", "cache", "temp"]
+    assert [i.id for i in catalog.items_for("optimize.cleanup")] == ["cache", "temp"]
     for item in items.values():
         for field in catalog.EXPLAIN:
             assert getattr(item, field).strip(), f"{item.id}.{field}"
@@ -78,10 +78,10 @@ def test_owner_profile_defaults_are_safe_and_recommended_only(make_ctx, tmp_path
     assert on == ["trim", "journald", "power", "zram", "bluetooth", "boot", "disk", "memory"]
     levels = {i.id: i.level for i in catalog.load().values()}
     assert all(levels[k] in ("safe", "recommended") for k in on)
-    assert "ananicy" not in on and "update" not in on
-    assert CleanupModule().default_answers(ctx) == {"orphans": True, "cache": True, "temp": True}
+    assert "ananicy" not in on
+    assert CleanupModule().default_answers(ctx) == {"cache": True, "temp": True}
     ctx2, _ = m9_ctx(make_ctx, tmp_path / "keep", profile="[cleanup]\norphans = false\ncache = \"keep\"\n")
-    assert CleanupModule().default_answers(ctx2) == {"orphans": False, "cache": False, "temp": True}
+    assert CleanupModule().default_answers(ctx2) == {"cache": False, "temp": True}
 
 
 # ------------------------------------------------------------------ TRIM (OPT-001)
@@ -210,12 +210,11 @@ def test_bluetooth_needs_an_adapter_and_backs_up_main_conf(make_ctx, tmp_path):
     assert undone[1] == ("systemctl", "disable", "--now", "bluetooth.service")
 
 
-# ------------------------------------------------------------------ update + reports
-def test_update_is_plain_upgrade_lines(make_ctx, tmp_path):
+# ------------------------------------------------------------------ no second upgrade (D38 f) + reports
+def test_there_is_no_update_question_and_a_saved_answer_plans_nothing(make_ctx, tmp_path):
     ctx, _ = m9_ctx(make_ctx, tmp_path)
-    plan = steps().plan(ctx, only("update"))
-    assert ids(plan) == ["pacman.upgrade"] and not plan.actions[0].reversible
-    assert "not rolled back (D6)" in notes(plan)
+    assert "update" not in [q.key for q in steps().questions(ctx)]
+    assert steps().plan(ctx, {"update": True}).empty
 
 
 def test_reports_are_read_only_and_summarise(make_ctx, tmp_path):
@@ -250,64 +249,19 @@ def test_memory_report_without_meminfo(make_ctx, tmp_path):
     assert memory_report(ctx)[0].startswith("/proc/meminfo not readable")
 
 
-# ------------------------------------------------------------------ cleanup (OPT-004, 006, 007, 008)
-def test_orphans_are_listed_protected_filtered_and_removed_by_name(make_ctx, tmp_path):
-    ctx, runner = m9_ctx(make_ctx, tmp_path)
-    runner.on(["pacman", "-Qdtq"], stdout="libfoo\nold-tool\nglibc\n")
-    plan = CleanupModule().plan(ctx, only("orphans", module="optimize.cleanup"))
-    assert ids(plan) == ["cleanup.orphans"]
-    assert plan.actions[0].argv == ("pacman", "-Rs", "--noconfirm", "libfoo", "old-tool")
-    text = notes(plan)
-    assert "orphans found (3): libfoo old-tool glibc" in text and "protected, not removed: glibc" in text
-    assert "libfoo, old-tool" in plan.actions[0].description
-    assert not mutating_argvs(runner)
-
-
-def test_debian_orphans_are_simulated_then_named(make_ctx, tmp_path):
-    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian")
-    runner.on(["apt-get", "-s", "autoremove"], stdout="Remv libold1 [1.0]\n")
-    runner.on(["apt-get", "-s", "remove"], prefix=True, stdout="Remv libold1 [1.0]\n")
-    plan = CleanupModule().plan(ctx, only("orphans", module="optimize.cleanup"))
-    assert plan.actions[0].argv == ("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "libold1")
-
-
-AUTOREMOVE = "Remv libreoffice-calc [1:24.2]\nRemv rhythmbox [3.4]\nRemv fonts-noto-cjk [1:20230817]\n"
-
-
-def staged(ctx, module, script: str):
-    preflight = Preflight(ctx.runner, ctx.log, disk=lambda: CheckResult("disk", True, "ok"),
-                          network=lambda required: CheckResult("network", True, "ok"),
-                          sudo=lambda runner: CheckResult("sudo", True, "ok"), speed=None)
-    return StagedFlow(ctx, ConsoleUI(ctx.log, stream=io.StringIO(script)), preflight).run([module])
-
-
-def removals(runner):
-    return [a for a in mutating_argvs(runner) if "remove" in a]
-
-
-@pytest.mark.parametrize(("fifth", "removed"), [(None, False), ("y", True), ("", False)])
-def test_staged_cleanup_asks_before_removing_orphans(make_ctx, tmp_path, console, fifth, removed):
-    """v4.0.1 1.1: apt autoremove candidates (a metapackage gone -> apps / fonts) are never removed unasked."""
-    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian")
-    runner.on(["apt-get", "-s", "autoremove"], stdout=AUTOREMOVE)
-    runner.on(["apt-get", "-s", "remove"], prefix=True, stdout=AUTOREMOVE)
-    script = "y\ny\nn\nn\n" + ("" if fifth is None else f"{fifth}\n")  # configure, orphans, cache, temp, remove?
-    if fifth is None:  # end of input at the removal question: nothing was removed before it
-        with pytest.raises(EOFError):
-            staged(ctx, CleanupModule(), script)
-    else:
-        staged(ctx, CleanupModule(), script)
-    assert "Remove the 3 package(s) listed above? (not rolled back, D6)" in output(console)
-    assert bool(removals(runner)) is removed
-    if removed:
-        assert removals(runner) == [("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y",
-                                     "libreoffice-calc", "rhythmbox", "fonts-noto-cjk")]
-
-
-def test_no_orphans_no_step(make_ctx, tmp_path):
-    ctx, runner = m9_ctx(make_ctx, tmp_path)
-    plan = CleanupModule().plan(ctx, only("orphans", module="optimize.cleanup"))
-    assert plan.empty and "none found" in notes(plan)
+# ------------------------------------------------------------------ cleanup (OPT-004, 007, 008)
+@pytest.mark.parametrize("family", ["arch", "debian", "fedora"])
+def test_cleanup_never_queries_or_removes_orphans(make_ctx, tmp_path, family):
+    """D38 f: an old profile / saved answer with orphans = true is read and ignored."""
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family=family, profile="[cleanup]\norphans = true\n",
+                         programs={"paccache": "/usr/bin/paccache"})
+    module = CleanupModule()
+    assert [q.key for q in module.questions(ctx)] == ["cache", "temp"]
+    plan = module.plan(ctx, {"orphans": True, "cache": True, "temp": True})
+    words = {w for a in plan.actions for w in a.argv}
+    assert not words & {"remove", "autoremove", "-R", "-Rs", "-Rns"}
+    calls = {w for c in runner.calls for w in c.argv}
+    assert not calls & {"-Qdtq", "autoremove", "--unneeded", "remove"}
 
 
 def test_cache_keeps_recent_versions_never_scc(make_ctx, tmp_path):
@@ -353,7 +307,7 @@ def test_no_broad_destructive_command_in_any_plan(make_ctx, tmp_path, family):
     (root_of(ctx) / "sys/class/bluetooth/hci0").mkdir(parents=True)
     put(root_of(ctx), "/etc/bluetooth/main.conf", "[Policy]\n")
     plans = [steps().plan(ctx, {k: True for k in STEP_ITEMS}),
-             CleanupModule().plan(ctx, {"orphans": True, "cache": True, "temp": True})]
+             CleanupModule().plan(ctx, {"cache": True, "temp": True})]
     argvs = [a.argv for p in plans for a in p.actions if a.argv]
     argvs += [u for p in plans for a in p.actions for u in getattr(a, "undo", ())]
     assert argvs and not mutating_argvs(runner)

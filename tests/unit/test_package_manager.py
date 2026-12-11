@@ -143,6 +143,17 @@ def test_fedora_without_flatpak_fallback(tmp_path):
     assert any("code" in n and "flathub" in n for n in plan.notes)
 
 
+def test_ask_flathub_needs_the_explicit_yes(tmp_path):
+    """D38 g (apps.install): the D22 setting alone no longer adds the remote."""
+    runner = fake("fedora", offered={"flatpak"})
+    pm = manager("fedora", runner, tmp_path)
+    plan = pm.plan_install(["code", "vlc"], ask_flathub=True)
+    assert plan.actions == [] and plan.refused_repos == ["flathub"]
+    approved = pm.plan_install(["code", "vlc"], approved=["flathub"], ask_flathub=True)
+    assert ids(approved) == ["repo.flathub", "dnf.install", "flatpak.install"]
+    assert only_reads(runner)
+
+
 def test_fedora_copr_needs_approval(tmp_path):
     runner = fake("fedora", offered={"starship"})
     runner.on(["dnf", "copr", "list"], stdout="")

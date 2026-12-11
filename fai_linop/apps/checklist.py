@@ -5,8 +5,8 @@ Main screen: the D28 presets and the 12 categories with "selected / total". A ca
 selection, install method on THIS distro (repo / AUR / Flatpak / PPA / COPR / unavailable + reason), installed
 status and description; numbers toggle single apps, ``i <n>`` shows details (packages, sizes and dependencies the
 package manager reports). Nothing forces a whole category; base apps are shown locked (D28).
-When the selection is done, every third-party source it needs (AUR, multilib, PPA, COPR, …) is asked one by one
-(repos.py: never enabled silently). Every status query is read-only (``mutating=False``) and runs once per screen.
+When the selection is done, every third-party source it needs (AUR, multilib, PPA, COPR, Flathub, …) is asked one
+by one (repos.py: never enabled silently); a yes to Flathub is not asked again (D38 g).Every status query is read-only (``mutating=False``) and runs once per screen.
 """
 
 from __future__ import annotations
@@ -77,13 +77,12 @@ def _state(rs: list[Resolution], pm: PackageManager, installed: Collection[str],
            checkable: Collection[str], flat_installed: Collection[str]) -> AppState:
     first = rs[0]
     repos: set[str] = set()
-    fallback = pm.flatpak_fallback  # D22: Flathub is approved by this setting, no extra question
+    fallback = pm.flatpak_fallback  # D22: a package missing from the repositories comes from Flathub
     for r in rs:
         missing = r.method in NATIVE and r.name in checkable and r.name not in offered
         if r.method in ("unknown", "unavailable") or missing:
-            continue  # reported by the planner (or installed through the D22 fallback)
-        if r.repo == "flathub":
-            if not fallback and not pm.repos.enabled("flathub"):
+            # reported by the planner, or installed through the D22 fallback, which needs the Flathub yes too
+            if r.fallback and fallback and not pm.repos.enabled("flathub"):
                 repos.add("flathub")
         elif r.repo and not pm.repos.enabled(r.repo):
             repos.add(r.repo)
@@ -398,6 +397,9 @@ class Checklist:
             if repo.startswith("debian-"):  # repos.py never edits apt sources: nothing to approve
                 self.say(f"{info.title} is needed for {', '.join(names)}: enable it in your apt sources yourself; "
                          "until then they are reported and skipped", "yellow")
+                continue
+            if repo == "flathub" and repo in previous:  # asked once (D38 g)
+                approved.add(repo)
                 continue
             note = f" ({info.note})" if info.note else ""
             question = f"{info.title}{note} is needed for: {', '.join(names)}. Allow it?"

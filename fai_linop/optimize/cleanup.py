@@ -1,16 +1,12 @@
-"""Cleanup module ``optimize.cleanup`` (OPT-004, OPT-006, OPT-007, OPT-008; ArCoN F27 "Arch Cleanup" + F32).
+"""Cleanup module ``optimize.cleanup`` (OPT-004, OPT-007, OPT-008; ArCoN F27 "Arch Cleanup" + F32).
 
-Rule 2 fixes of the v2.5 behaviour (``pacman -Rns $(pacman -Qdtq)``, ``pacman -Scc``):
+No package is removed: the orphan step is gone (D38 f). A profile ``[cleanup] orphans`` is read and ignored;
+``linop reset`` keeps its own orphan question. Rule 2 fix of the v2.5 behaviour (``pacman -Scc``):
 
-- Orphans: the package manager's read-only orphan query (``pacman -Qdtq``, ``apt-get -s autoremove``,
-  ``dnf repoquery --unneeded``) gives a list; protected packages are filtered out (``debloat/protected.py``), the
-  dependency impact is queried, the plan shows the whole list and the removal command names exactly those packages.
-  The staged flow asks a second yes for that shown list (default no, v4.0.1); ``linop apply`` keeps its one
-  confirmation. Never claimed reversible (D6); the reinstall command is printed.
 - Package cache: keep the last 3 versions — ``paccache -rk3`` (pacman-contrib installed first when missing; skipped
   when ``paccache -dk3`` finds nothing), ``apt-get autoclean``, ``dnf clean packages``. Never ``pacman -Scc``.
 - Leftovers: ``staging/`` folders of earlier runs (copies of files already installed; rollback uses the backups).
-Defaults come from the profile ``[cleanup]`` table (``orphans``, ``cache = "trim"``).
+Defaults come from the profile ``[cleanup]`` table (``cache = "trim"``).
 """
 
 from __future__ import annotations
@@ -19,8 +15,6 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan
-from fai_linop.debloat.base import add_removal, plan_removal, verify_removed
-from fai_linop.debloat.protected import protected_set
 from fai_linop.fonts.manager import package_manager
 from fai_linop.optimize.base import OptimizeModule
 from fai_linop.optimize.catalog import Item
@@ -44,12 +38,9 @@ class CleanupModule(OptimizeModule):
     title = "System cleanup"
     order = 990  # last: after debloat and the other modules
     reversible = False
-    features = ("OPT-004", "OPT-006", "OPT-007", "OPT-008")
+    features = ("OPT-004", "OPT-007", "OPT-008")
 
     def item_default(self, ctx: Context, item: Item) -> bool:
-        if item.id == "orphans":
-            value = ctx.profile.setting("cleanup", "orphans")
-            return bool(value) if isinstance(value, bool) else item.default
         if item.id == "cache":
             value = ctx.profile.setting("cleanup", "cache")
             return value == "trim" if isinstance(value, str) else item.default
@@ -58,22 +49,11 @@ class CleanupModule(OptimizeModule):
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         plan = Plan(self.id)
         items = {item.id: item for item in self.items()}
-        if answers.get("orphans"):
-            self._orphans(ctx, plan)
         if answers.get("cache"):
             self._cache(ctx, plan, items["cache"])
         if answers.get("temp"):
             self._temp(ctx, plan, items["temp"])
         return plan
-
-    def _orphans(self, ctx: Context, plan: Plan) -> None:
-        orphans = package_manager(ctx).native.orphans()
-        if not orphans:
-            plan.notes.append("orphans: none found — nothing to remove")
-            return
-        protected = protected_set(ctx)
-        plan.notes.append(f"orphans found ({len(orphans)}): {' '.join(orphans)}")
-        add_removal(ctx, plan, "cleanup.orphans", "orphan packages", plan_removal(ctx, orphans, protected))
 
     def _cache(self, ctx: Context, plan: Plan, item: Item) -> None:
         pm = package_manager(ctx)
@@ -109,7 +89,7 @@ class CleanupModule(OptimizeModule):
             details=[*(str(d) for d in dirs), *item.explain()]))
 
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:
-        checks = verify_removed(ctx, plan.actions)
+        checks: list[Check] = []
         if not ctx.dry_run:
             checks += [Check(f"removed:{d}", not d.exists()) for d in staging_dirs(ctx)
                        if any(a.id == "cleanup.temp" and str(d) in a.argv for a in plan.actions)]
