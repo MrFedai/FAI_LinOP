@@ -67,8 +67,8 @@ def test_linop_plan_shows_the_new_modules(console, paths):
     env = {"XDG_CURRENT_DESKTOP": "GNOME", "XDG_SESSION_TYPE": "wayland", "WAYLAND_DISPLAY": "wayland-0"}
     assert main(["plan"], console=console, runner=runner, env=env, system="Linux", euid=1000) == 0
     text = output(console)
-    assert "KDE Plasma: needs a running KDE Plasma session (found: GNOME)" in text
-    assert "Xfce: needs a running Xfce session" in text
+    assert "KDE Plasma: skipped — this session is GNOME, not KDE Plasma" in text  # batch asks skip_reason (v4.1.2 4)
+    assert "Xfce: skipped — this session is GNOME, not Xfce" in text
     assert "has its own module (desktop.gnome)" in text
     assert runner.executed_mutating == []
 

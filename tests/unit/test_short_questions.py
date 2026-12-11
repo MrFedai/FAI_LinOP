@@ -145,7 +145,7 @@ def overwrite(path, aid="f"):
 
 
 def test_overwrite_of_one_file_names_it(make_ctx, console, isolated_home):
-    ctx = make_ctx(dry_run=True)
+    ctx = make_ctx()  # a real run: a dry run prints "would overwrite" and asks nothing (owner K-3, v4.1.2 9)
     staged(ctx, [Writer([overwrite(f"{isolated_home}/.zshrc")])], "y\nn\n")
     text = output(console)
     assert ">> Overwrite ~/.zshrc? [y/n] (y): " in text
@@ -153,7 +153,7 @@ def test_overwrite_of_one_file_names_it(make_ctx, console, isolated_home):
 
 
 def test_overwrite_of_several_files_counts_them(make_ctx, console, isolated_home):
-    ctx = make_ctx(dry_run=True)
+    ctx = make_ctx()  # real run, answered "n": nothing is applied
     files = [overwrite(f"{isolated_home}/.zshrc", "a"), overwrite("/etc/pacman.conf", "b"),
              overwrite(f"{isolated_home}/.config/kitty/kitty.conf", "c")]
     staged(ctx, [Writer(files)], "y\nn\n")
