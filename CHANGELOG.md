@@ -6,6 +6,9 @@ All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachange
 ## Unreleased
 
 ### Changed
+- **Install progress counts packages:** the applications bar shows packages (`3/7`), names the one being installed and
+  shows the elapsed time on narrow terminals too. Flatpak apps are installed one command each, so the bar moves during
+  long downloads; apt / dnf / pacman stay one command.
 - **One application preset (owner 2026-12-11):** the apps screen shows one row, ★ `recommended` — exactly 8 apps
   (Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop, Fastfetch, Proton VPN) — instead of
   "preset all" and the six D28 presets; numbered mode uses `r`. Older profiles naming essentials / media / cyber /

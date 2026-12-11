@@ -254,4 +254,5 @@ def test_narrow_terminal_drops_rate_and_eta():
         bar.advance(2, where="zsh")
     text = output(console)
     assert "100%" in text and "2/2" in text and "ETA" not in text and "/s" not in text
+    assert "0:00:00" in text  # elapsed time stays: a long download is visibly alive
     assert all(len(line) <= WIDE - 30 for line in text.splitlines())

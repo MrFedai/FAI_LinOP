@@ -6,15 +6,19 @@ from __future__ import annotations
 
 import io
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from m5kit import context, mutating, runner_for
 
+from fai_linop.apps import install as install_module
 from fai_linop.apps.catalog import PACKAGE_GROUPS, AppCatalog, dedupe
 from fai_linop.apps.checklist import parse_numbers
 from fai_linop.apps.install import AppsModule, approved_repos, install_names
 from fai_linop.core.flow import BatchFlow, StagedFlow
+from fai_linop.core.module import Plan
 from fai_linop.core.preflight import Preflight
 from fai_linop.core.profile import validate_profile
 from fai_linop.core.registry import default_registry
@@ -257,6 +261,88 @@ def test_a_failed_repository_step_skips_only_what_depends_on_it(make_ctx, tmp_pa
     assert "repo.flathub" in result.failed and "pacman.install" in result.done
     assert "flatpak.install: not run because setting up flathub failed" in result.messages
     assert result.status == "partial"
+
+
+# ------------------------------------------------------------------ progress counts packages, Flatpaks one by one
+FLATS = ("org.example.a", "org.example.b", "org.example.c")
+
+
+@pytest.fixture
+def bar_steps(monkeypatch):
+    """Records the bar's total and, at every install command, (completed, where)."""
+    seen = SimpleNamespace(total=None, steps=[], bar=None)
+    real = install_module.track
+
+    @contextmanager
+    def spy(console, description, total, **kwargs):
+        with real(console, description, total, **kwargs) as bar:
+            seen.total, seen.bar = total, bar
+            yield bar
+
+    monkeypatch.setattr(install_module, "track", spy)
+    return seen
+
+
+def watch(runner, seen, prefix, fail=()):
+    def respond(argv):
+        task = seen.bar.progress.tasks[0]
+        seen.steps.append((task.completed, task.fields["where"]))
+        return Result(argv, 1 if argv[-1] in fail else 0)
+
+    runner.on(prefix, prefix=True, respond=respond)
+
+
+def flat_plan(ctx, native=()):
+    pm = ctx.facts["package_manager"]
+    actions = [pm.native.install_action(list(native))] if native else []
+    return Plan("apps.install", [*actions, pm.flatpak.install_action(list(FLATS), label="Flatpak")])
+
+
+def flat_installs(runner):
+    return [c for c in mutating(runner) if "flatpak" in c and "install" in c]
+
+
+def test_every_flatpak_is_its_own_command_and_moves_the_bar(make_ctx, tmp_path, bar_steps):
+    module, ctx, runner = setup(make_ctx, tmp_path)
+    watch(runner, bar_steps, ["flatpak", "install"])
+    result = module.apply(ctx, flat_plan(ctx))
+    assert [c[-5:] for c in flat_installs(runner)] == [
+        ("install", "-y", "--noninteractive", "flathub", name) for name in FLATS]
+    assert bar_steps.total == 3 and bar_steps.steps == list(zip((0, 1, 2), FLATS, strict=True))
+    assert bar_steps.bar.completed == 3
+    assert result.status == "completed" and result.done == ["flatpak.install"]
+    assert "flatpak: 3 package(s) installed" in output(ctx.log.console)
+
+
+def test_mixed_plan_total_is_the_number_of_packages(make_ctx, tmp_path, bar_steps):
+    module, ctx, runner = setup(make_ctx, tmp_path, family="debian")
+    watch(runner, bar_steps, list(ctx.facts["package_manager"].native.install_argv([])))
+    watch(runner, bar_steps, ["flatpak", "install"])
+    plan = flat_plan(ctx, native=("curl", "zip"))
+    module.apply(ctx, plan)
+    assert bar_steps.total == 5 and bar_steps.bar.completed == 5
+    assert bar_steps.steps == [(0, "apt: 2 packages"), *zip((2, 3, 4), FLATS, strict=True)]
+
+
+def test_a_failed_flatpak_does_not_stop_the_others(make_ctx, tmp_path, bar_steps):
+    module, ctx, runner = setup(make_ctx, tmp_path)
+    watch(runner, bar_steps, ["flatpak", "install"], fail=(FLATS[1],))
+    result = module.apply(ctx, flat_plan(ctx))
+    assert len(flat_installs(runner)) == 3 and bar_steps.bar.completed == 3
+    assert result.status == "partial"
+    assert result.done == [f"flatpak.install:{FLATS[0]}", f"flatpak.install:{FLATS[2]}"]
+    assert result.failed == [f"flatpak.install:{FLATS[1]}"]
+    assert f"flatpak: not installed: {FLATS[1]}" in result.messages
+    text = output(ctx.log.console)
+    assert f"[2/3] {FLATS[1]}: failed (exit code 1)" in text and "flatpak: 2 package(s) installed" in text
+
+
+def test_dry_run_keeps_the_one_flatpak_command(make_ctx, tmp_path):
+    module, ctx, runner = setup(make_ctx, tmp_path, dry_run=True)
+    module.apply(ctx, flat_plan(ctx))
+    planned = [c.argv for c in runner.calls if c.mutating and "install" in c.argv]
+    assert len(planned) == 1 and planned[0][-3:] == FLATS
+    assert "flatpak: would install 3 package(s)" in output(ctx.log.console)
 
 
 # ------------------------------------------------------------------ Flathub approval (D38 g)

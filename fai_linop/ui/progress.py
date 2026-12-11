@@ -31,7 +31,7 @@ class RateColumn(ProgressColumn):
         return Text(f"{speed:.1f}/s" if speed else "  -/s", style="progress.data.speed")
 
 
-WIDE = 110  # below this many columns the rate / elapsed / ETA columns are left out: no cut-off columns (v4.1.1 406)
+WIDE = 110  # below this many columns the rate / ETA columns are left out: no cut-off columns (v4.1.1 406)
 
 
 @dataclass
@@ -55,12 +55,13 @@ class Tracker:
 
 
 def build_progress(console: Console, *, transfer: bool = False) -> Progress:
-    if console.width < WIDE:  # narrow terminal: name, bar, percent, count / bytes, current step — one short line
+    if console.width < WIDE:  # narrow terminal: name, bar, percent, count / bytes, elapsed, current step
         return Progress(
             TextColumn("{task.description}"),
             BarColumn(bar_width=20),
             TaskProgressColumn(),
             TransferSpeedColumn() if transfer else MofNCompleteColumn(),
+            TimeElapsedColumn(),  # ticks during a long download: visibly alive
             TextColumn("{task.fields[where]}", style="dim"),
             console=console,
         )

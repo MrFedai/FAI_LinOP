@@ -10,8 +10,9 @@ Plan: the selected apps' logical ids + the custom list, de-duplicated and sorted
 unavailable / unknown reported; AUR, multilib, PPA, COPR and the Flathub remote only when approved — Flathub is
 asked once, D38 g; without the yes the Flatpak apps are skipped and reported, native installs go on).
 The summary adds sizes the provider reports (APP-017) and, with ``-v``, each package's dependencies.
-Apply: one batch per source; when a batch fails, every package of it is retried alone so one broken package never
-hides the others (v3.1.0 lesson 3.3, APP-019); services follow a successful native install (APP-015).
+Apply: one batch per native / AUR source; when a batch fails, every package of it is retried alone so one broken
+package never hides the others (v3.1.0 lesson 3.3, APP-019). Flatpaks are installed one command each, so the progress
+bar (it counts packages) moves during long downloads. Services follow a successful native install (APP-015).
 Package installs are never claimed to be rolled back (D6); rollback disables the services this module enabled.
 """
 
@@ -26,13 +27,14 @@ from fai_linop.apps.checklist import Checklist, inventory
 from fai_linop.apps.services import ServiceAction, is_enabled, plan_services, rollback_services, run_service
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
 from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, Profile, approved_repos
+from fai_linop.core.runner import Result
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package import FLATHUB_YES, PackageManager
 from fai_linop.package.base import INSTALL_TIMEOUT, PackageProvider, human_size, run_actions
 from fai_linop.package.flatpak import UNREACHABLE_NOTE
 from fai_linop.security.blackarch import blackarch_active, cyber_skipped
-from fai_linop.ui.progress import track
+from fai_linop.ui.progress import Tracker, track
 
 MODULE_ID = APPROVED_SECTION  # [apps.install] approved_repos: third-party sources the user allowed (asked once)
 SOURCE_OF = {"repo.flathub": "flathub"}  # repository Action → source whose install Action depends on it
@@ -253,12 +255,12 @@ class AppsModule(Module):
         result = ModuleResult(self.id)
         failed_packages: set[str] = set()
         failed_sources: set[str] = set()
-        with track(ctx.log.console, "Installing applications", total=len(plan.actions),
-                   show=not ctx.dry_run) as bar:
+        total = sum(len(install_names(a, providers[a.id])) for a in plan.actions if a.id in providers)
+        with track(ctx.log.console, "Installing applications", total=total,
+                   show=not ctx.dry_run and total > 0) as bar:
             for action in plan.actions:
                 bar.advance(0, where=action.id)
-                self._step(ctx, action, providers, result, failed_packages, failed_sources)
-                bar.advance(1, where=action.id)
+                self._step(ctx, action, providers, result, failed_packages, failed_sources, bar)
         if any(d in providers or d.split(":", 1)[0] in providers for d in result.done):
             result.messages.append("package installs are not rolled back automatically (D6)")
         if result.failed:
@@ -266,7 +268,7 @@ class AppsModule(Module):
         return result
 
     def _step(self, ctx: Context, action: Action, providers: dict[str, PackageProvider], result: ModuleResult,
-              failed_packages: set[str], failed_sources: set[str]) -> None:
+              failed_packages: set[str], failed_sources: set[str], bar: Tracker) -> None:
         source = self._source(action)
         if isinstance(action, ServiceAction):
             ok = run_service(ctx, self.id, action, failed_packages)
@@ -279,10 +281,12 @@ class AppsModule(Module):
             ctx.journal.record(self.id, action.id, SKIPPED, kind=action.kind, phase="apply",
                                message=f"{source} could not be set up")
             result.messages.append(f"{action.id}: not run because setting up {source} failed")
+            if action.id in providers:
+                bar.advance(len(install_names(action, providers[action.id])))
             return
         provider = providers.get(action.id)
         if provider is not None:
-            self._install(ctx, action, provider, result, failed_packages)
+            self._install(ctx, action, provider, result, failed_packages, bar)
             return
         sub = run_actions(ctx, self.id, [action])  # repository / AUR bootstrap / backed-up file steps
         result.done += sub.done
@@ -301,16 +305,22 @@ class AppsModule(Module):
         return SOURCE_OF.get(action.id, "")
 
     def _install(self, ctx: Context, action: Action, provider: PackageProvider, result: ModuleResult,
-                 failed_packages: set[str]) -> None:
-        """One batch; on failure every package alone, each with its own result (APP-019)."""
+                 failed_packages: set[str], bar: Tracker) -> None:
+        """Native / AUR: one batch; on failure every package alone, each with its own result (APP-019).
+        Flatpak: always one by one (a dry run keeps showing the one planned command)."""
         names = install_names(action, provider)
         log = ctx.log
         ctx.journal.record(self.id, action.id, STARTED, kind="package", phase="apply", reversible=False,
                            packages=names)
+        if provider.name == "flatpak" and len(names) > 1 and not ctx.dry_run:
+            self._install_each(ctx, action, provider, names, result, failed_packages, bar)
+            return
+        bar.advance(0, where=names[0] if len(names) == 1 else f"{provider.name}: {len(names)} packages")
         res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=True, timeout=INSTALL_TIMEOUT)
         ctx.journal.record(self.id, action.id, COMPLETED if res.ok else FAILED, kind="package", phase="apply",
                            rc=res.returncode, dry_run=ctx.dry_run or None)
         if res.ok:
+            bar.advance(len(names))
             result.done.append(action.id)
             if ctx.dry_run:  # nothing was installed: never a ✓ for it (v4.1.1 406)
                 log.info(f"{provider.name}: would install {len(names)} package(s)")
@@ -322,22 +332,56 @@ class AppsModule(Module):
                     "retrying package by package")
         lost: list[str] = []
         for number, name in enumerate(names, start=1):
-            step = f"{action.id}:{name}"
-            ctx.journal.record(self.id, step, STARTED, kind="package", phase="retry", reversible=False, package=name)
-            one = ctx.runner.run(provider.install_argv([name]), sudo=action.sudo, mutating=True,
-                                 timeout=INSTALL_TIMEOUT)
-            ctx.journal.record(self.id, step, COMPLETED if one.ok else FAILED, kind="package", phase="retry",
-                               package=name, rc=one.returncode)
+            one = self._install_one(ctx, action, provider, name, "retry", bar)
             if one.ok:
-                result.done.append(step)
+                result.done.append(f"{action.id}:{name}")
                 log.success(f"  [{number}/{len(names)}] {name}: installed")
             else:
-                result.failed.append(step)
+                result.failed.append(f"{action.id}:{name}")
                 failed_packages.add(name)
                 lost.append(name)
                 log.error(f"  [{number}/{len(names)}] {name}: failed (exit code {one.returncode})")
         if lost:
             result.messages.append(f"{provider.name}: not installed: {', '.join(lost)}")
+
+    def _install_each(self, ctx: Context, action: Action, provider: PackageProvider, names: list[str],
+                      result: ModuleResult, failed_packages: set[str], bar: Tracker) -> None:
+        """One command per package; a failed one never stops the rest (APP-019)."""
+        log = ctx.log
+        done: list[str] = []
+        lost: list[str] = []
+        rc = 0
+        for number, name in enumerate(names, start=1):
+            one = self._install_one(ctx, action, provider, name, "apply", bar)
+            if one.ok:
+                done.append(name)
+            else:
+                lost.append(name)
+                rc = rc or one.returncode
+                log.error(f"  [{number}/{len(names)}] {name}: failed (exit code {one.returncode})")
+        ctx.journal.record(self.id, action.id, FAILED if lost else COMPLETED, kind="package", phase="apply", rc=rc)
+        if done:
+            log.success(f"{provider.name}: {len(done)} package(s) installed")
+            log.debug(f"{provider.name}: {' '.join(done)}")
+        if not lost:
+            result.done.append(action.id)
+            return
+        result.done += [f"{action.id}:{n}" for n in done]
+        result.failed += [f"{action.id}:{n}" for n in lost]
+        failed_packages.update(lost)
+        result.messages.append(f"{provider.name}: not installed: {', '.join(lost)}")
+
+    def _install_one(self, ctx: Context, action: Action, provider: PackageProvider, name: str, phase: str,
+                     bar: Tracker) -> Result:
+        """Install one package: journalled, named next to the bar, the bar moves by one."""
+        step = f"{action.id}:{name}"
+        bar.advance(0, where=name)
+        ctx.journal.record(self.id, step, STARTED, kind="package", phase=phase, reversible=False, package=name)
+        res = ctx.runner.run(provider.install_argv([name]), sudo=action.sudo, mutating=True, timeout=INSTALL_TIMEOUT)
+        ctx.journal.record(self.id, step, COMPLETED if res.ok else FAILED, kind="package", phase=phase,
+                           package=name, rc=res.returncode)
+        bar.advance(1)
+        return res
 
     # --------------------------------------------------------------- verify
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:
