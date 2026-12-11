@@ -295,7 +295,7 @@ def test_flatpak_install_from_flathub_with_sudo():
 def test_flatpak_queries():
     runner = FakeRunner(programs={"flatpak": "/usr/bin/flatpak"})
     runner.on(["flatpak", "remote-info", "flathub", "org.gimp.GIMP"], stdout=fx("flatpak_remote_info.txt"))
-    runner.on(["flatpak", "remote-info", "flathub", "org.ghost.App"], returncode=1)
+    runner.on(["flatpak", "remote-ls", "--app", "--columns=application", "flathub"], stdout="org.gimp.GIMP\n")
     runner.on(["flatpak", "info", "org.gimp.GIMP"], returncode=1)
     runner.on(["flatpak", "search", "--columns=application,name,description", "gimp"], stdout=fx("flatpak_search.txt"))
     runner.on(["flatpak", "remotes", "--columns=name"], stdout="flathub\nfedora\n")
@@ -314,9 +314,9 @@ def test_flatpak_queries():
     {"returncode": 1, "stderr": "error: Could not resolve hostname"},
     {"returncode": 1, "stderr": "error: Unable to load summary from remote flathub"},
 ])
-def test_flatpak_unreachable_stops_after_the_first_call(failure):
+def test_flatpak_unreachable_is_one_call(failure):
     runner = FakeRunner(programs={"flatpak": "/usr/bin/flatpak"})
-    runner.on(["flatpak", "remote-info"], prefix=True, **failure)
+    runner.on(["flatpak", "remote-ls"], prefix=True, **failure)
     p = FlatpakProvider(runner)
     assert p.available(["a.b.One", "a.b.Two", "a.b.Three"]) == set()
     assert p.unreachable and len(runner.calls) == 1
@@ -324,11 +324,10 @@ def test_flatpak_unreachable_stops_after_the_first_call(failure):
 
 def test_flatpak_not_found_is_unavailable_not_unreachable():
     runner = FakeRunner(programs={"flatpak": "/usr/bin/flatpak"})
-    runner.on(["flatpak", "remote-info", "flathub", "org.ghost.App"], returncode=1,
-              stderr="error: Nothing matches org.ghost.App in remote flathub")
+    runner.on(["flatpak", "remote-ls"], prefix=True, stdout="org.gimp.GIMP\norg.other.App\n")
     p = FlatpakProvider(runner)
     assert p.available(["org.ghost.App", "org.gimp.GIMP"]) == {"org.gimp.GIMP"}
-    assert not p.unreachable and len(runner.calls) == 2
+    assert not p.unreachable and len(runner.calls) == 1
 
 
 def test_flatpak_sizes_and_impact_are_one_call_each():
@@ -378,3 +377,14 @@ def test_actions_are_honest_about_rollback():
     assert p.remove_action(["zsh"]) is None and p.install_action(["btop"]) is None
     assert p.upgrade_action().argv == ("pacman", "-Syu", "--noconfirm")
     assert p.refresh_action().needs_network
+
+
+def test_dnf_available_query_failure_is_reported_not_read_as_missing():
+    runner = FakeRunner()
+    runner.on(["dnf", "repoquery"], prefix=True, returncode=1, stderr="Failed to download metadata")
+    p = DnfProvider(runner)
+    assert p.available(["zsh"]) == set() and "Failed to download metadata" in p.query_failure
+    runner.on(["dnf", "repoquery"], prefix=True, timed_out=True, returncode=124)
+    assert p.available(["zsh"]) == set() and "timed out" in p.query_failure
+    runner.on(["dnf", "repoquery"], prefix=True, stdout="zsh\n")
+    assert p.available(["zsh"]) == {"zsh"} and p.query_failure == ""

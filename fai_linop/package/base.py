@@ -191,6 +191,7 @@ class PackageProvider(ABC):
     families: ClassVar[tuple[str, ...]] = ()
     binary: ClassVar[str] = ""
     needs_sudo: ClassVar[bool] = True
+    query_failure: str = ""  # why the last ``available()`` could not check the repositories ("" = it could)
 
     def __init__(self, runner: CommandRunner) -> None:
         self.runner = runner

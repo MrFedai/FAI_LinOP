@@ -126,8 +126,8 @@ def test_arch_name_missing_from_repos_is_reported_not_sent_to_aur(tmp_path):
 def test_fedora_flatpak_fallback_labelled_and_flathub_line(tmp_path):
     runner = fake("fedora", offered={"flatpak"})  # vlc missing from the repos here
     plan = manager("fedora", runner, tmp_path).plan_install(["code", "vlc", "gobuster"], approved={"flathub"})
-    assert ids(plan) == ["repo.flathub", "dnf.install", "flatpak.install"]
-    assert plan.actions[1].argv[-1] == "flatpak"  # flatpak itself first
+    assert ids(plan) == ["dnf.install", "repo.flathub", "flatpak.install"]  # the remote needs flatpak (v4.1.2 #2)
+    assert plan.actions[0].argv[-1] == "flatpak"  # flatpak itself first, the remote after it
     flat = plan.actions[2]
     assert flat.argv[-2:] == ("com.visualstudio.code", "org.videolan.VLC")
     assert all(d.endswith("(Flatpak)") for d in flat.details) and "Flatpak" in flat.description
@@ -153,9 +153,9 @@ def test_flathub_needs_the_one_yes(tmp_path):
     assert plan.report.needs_repo == ["com.visualstudio.code (flathub)", "org.videolan.VLC (flathub)"]
     assert any("needs your yes" in n for n in plan.notes)
     approved = pm.plan_install(["code", "vlc"], approved=["flathub"])
-    assert ids(approved) == ["repo.flathub", "dnf.install", "flatpak.install"]
+    assert ids(approved) == ["dnf.install", "repo.flathub", "flatpak.install"]
     shared = manager("fedora", runner, tmp_path, approvals=lambda: ["flathub", "aur"])
-    assert ids(shared.plan_install(["code", "vlc"])) == ["repo.flathub", "dnf.install", "flatpak.install"]
+    assert ids(shared.plan_install(["code", "vlc"])) == ["dnf.install", "repo.flathub", "flatpak.install"]
     assert only_reads(runner)
 
 
@@ -245,3 +245,37 @@ def test_apply_in_dry_run_runs_nothing(make_ctx, tmp_path):
     result = pm.apply(ctx, plan)
     assert result.done == ["pacman.install"] and runner.executed_mutating == []
     assert any("not rolled back" in m for m in result.messages)
+
+
+# ------------------------------------------------------------------ v4.1.2 #2 / #101
+def test_flathub_remote_follows_the_flatpak_install_when_flatpak_is_missing(tmp_path):
+    """#2: `flatpak remote-add` needs the binary, so the native step (it installs flatpak) comes first."""
+    runner = fake("debian", offered={"flatpak"})
+    plan = manager("debian", runner, tmp_path).plan_install(["code"], approved={"flathub"})
+    order = ids(plan)
+    assert order == ["apt.install", "repo.flathub", "flatpak.install"]
+    assert plan.actions[0].argv[-1] == "flatpak" and order.index("repo.flathub") > order.index("apt.install")
+    assert only_reads(runner)
+
+
+def test_flathub_remote_stays_first_when_flatpak_is_installed(tmp_path):
+    runner = fake("debian", offered={"flatpak"}, programs={"flatpak": "/usr/bin/flatpak"})
+    plan = manager("debian", runner, tmp_path).plan_install(["code"], approved={"flathub"})
+    assert ids(plan) == ["repo.flathub", "flatpak.install"]
+
+
+@pytest.mark.parametrize("failure", [
+    {"returncode": 1, "stderr": "Failed to download metadata for repo 'fedora'"},
+    {"returncode": 124, "timed_out": True},
+])
+def test_dnf_query_failure_is_not_read_as_not_in_the_repositories(tmp_path, failure):
+    """#101: a failed `dnf repoquery` (no network, mirror, lock, timeout) neither reports "not in the repositories"
+    nor falls back to Flathub."""
+    runner = fake("fedora", offered={"flatpak"})
+    runner.on(["dnf", "repoquery"], prefix=True, **failure)
+    plan = manager("fedora", runner, tmp_path).plan_install(["vlc"], approved={"flathub"})
+    text = "\n".join(plan.notes)
+    assert "could not check the fedora repositories:" in text
+    assert plan.report.unavailable == [] and plan.report.flatpak == []
+    assert "not in the fedora repositories" not in text and "flatpak.install" not in ids(plan)
+    assert "dnf.install" not in ids(plan)

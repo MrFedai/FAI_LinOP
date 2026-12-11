@@ -99,20 +99,17 @@ class FlatpakProvider(PackageProvider):
         return {row[0] for row in parse_columns(res.stdout) if row} & set(names)
 
     def available(self, names: Sequence[str]) -> set[str]:
-        """Names the remote offers. When it cannot be reached the loop stops and ``unreachable`` is set: a name
-        missing from the result is then unchecked, not unavailable."""
+        """Names the remote offers: ONE ``remote-ls`` and an intersection. When it cannot be reached ``unreachable``
+        is set: a name missing from the result is then unchecked, not unavailable."""
         self.unreachable = False
-        if not self.present():
+        if not names or not self.present():
             return set()
-        found: set[str] = set()
-        for name in names:
-            res = self._query(["flatpak", "remote-info", self.remote, name])
-            if network_failure(res):
-                self.unreachable = True
-                break
-            if res.ok:
-                found.add(name)
-        return found
+        res = self._query(["flatpak", "remote-ls", "--app", "--columns=application", self.remote])
+        if network_failure(res):
+            self.unreachable = True
+        if not res.ok or res.timed_out:
+            return set()
+        return {row[0] for row in parse_columns(res.stdout) if row} & set(names)
 
     def sizes(self, names: Sequence[str]) -> dict[str, tuple[int | None, int | None]]:
         """One ``remote-ls`` for all names."""

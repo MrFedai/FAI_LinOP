@@ -130,8 +130,12 @@ class PackageManager:
         # names the repositories do not offer: Flathub fallback (D22) or a report — never an AUR guess (SYS-040)
         checkable = [n for _, n, repo in native if not repo or self.repos.enabled(repo)]
         offered = self.native.available(checkable) if checkable else set()
+        unchecked = self.native.query_failure if checkable else ""
+        check_notes = [f"could not check the {self.column} repositories: {unchecked}"] if unchecked else []
         kept: list[tuple[str, str, str]] = []
         for pid, name, repo in native:
+            if unchecked and name in checkable:  # neither "not in the repositories" nor a Flathub fallback (#101)
+                continue
             if name in checkable and name not in offered:
                 fallback = self.catalog.packages[pid].flatpak if pid in self.catalog else ""
                 if fallback and self.flatpak_fallback:
@@ -142,7 +146,12 @@ class PackageManager:
                 continue
             kept.append((pid, name, repo))
         custom_offered = self.native.available(list(custom)) if custom else set()
+        custom_unchecked = self.native.query_failure if custom else ""
+        if custom_unchecked and not unchecked:
+            check_notes = [f"could not check the {self.column} repositories: {custom_unchecked}"]
         for name in custom:
+            if custom_unchecked:
+                continue
             if name in custom_offered:
                 kept.append((name, name, ""))
             else:
@@ -167,12 +176,17 @@ class PackageManager:
             gated.messages.append(f"{FLATHUB_YES} (asked once in Applications): {', '.join(flat)}")
             flat = []
         native_names = [name for _, name, repo in kept if repo not in refused]
+        flatpak_pkg: list[str] = []
         if flat and not self.flatpak.present():
-            native_names += self.native_names(["flatpak"])
+            flatpak_pkg = self.native_names(["flatpak"])
+            native_names += flatpak_pkg
 
-        plan.actions += gated.actions
+        # flatpak itself comes with the native step, so the Flathub remote can only follow it (v4.1.2 #2)
+        late = [a for a in gated.actions if a.id == "repo.flathub"] if flatpak_pkg else []
+        plan.actions += [a for a in gated.actions if a not in late]
         actions: list[Action | None] = [
             self.native.install_action(native_names),
+            *late,
             self.aur.install_action(aur, label="AUR") if self.aur and aur else None,
             self.flatpak.install_action(flat, label="Flatpak") if flat else None,
         ]
@@ -180,7 +194,7 @@ class PackageManager:
         if self.aur and aur:
             plan.aur_review = self.aur.missing(aur)
         self._review_aur(plan)
-        lines = report.lines() + gated.messages
+        lines = report.lines() + gated.messages + check_notes
         if FLATHUB in refused:  # one note says it ("Flatpak needs your yes to Flathub …"), not three (v4.1.1 406)
             flathub = repo_for(FLATHUB).title
             lines = [n for n in lines if not n.endswith(f" ({FLATHUB})") and not n.startswith(flathub)]

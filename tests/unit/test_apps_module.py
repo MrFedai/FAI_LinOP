@@ -84,7 +84,7 @@ def test_arch_plan_methods_installed_skipped_and_unapproved_aur(make_ctx, tmp_pa
     text = profile(["base", "essentials"], extra=["firefox", "planify", "vim"], approved=["flathub"])
     module, ctx, runner = setup(make_ctx, tmp_path, text=text, installed={"git", "vim"})
     plan = plan_of(module, ctx)
-    assert ids(plan) == ["repo.flathub", "pacman.install", "flatpak.install"]
+    assert ids(plan) == ["pacman.install", "repo.flathub", "flatpak.install"]  # flatpak absent: remote after it
     names = install_names(action(plan, "pacman.install"), ctx.facts["package_manager"].native)
     assert "git" not in names and "vim" not in names  # installed: skipped (idempotent)
     assert names == sorted(set(names) - {"flatpak"}) + ["flatpak"]  # queue sorted; flatpak itself comes last

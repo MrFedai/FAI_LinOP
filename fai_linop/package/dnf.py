@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+from fai_linop.core.runner import failure_reason
 from fai_linop.package.base import Impact, PackageInfo, PackageProvider, SearchHit, parse_key_values, parse_size, split_blocks
 
 RPM_FORMAT = "%{NAME}\\t%{VERSION}-%{RELEASE}\\n"
@@ -171,8 +172,12 @@ class DnfProvider(PackageProvider):
         groups = [n for n in names if n.startswith("@")]
         plain = [n for n in names if not n.startswith("@")]
         found: set[str] = set()
+        self.query_failure = ""
         if plain:
             res = self._query(["dnf", "repoquery", "-q", "--qf", "%{name}\\n", *plain])
+            if not res.ok or res.timed_out:  # no network / mirror error / lock: unchecked, not "not in the repos"
+                self.query_failure = failure_reason(res)
+                return set()
             found |= {line.strip() for line in res.stdout.splitlines() if line.strip()}
         for group in groups:
             if self._query(["dnf", "group", "info", group[1:]]).ok:
