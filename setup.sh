@@ -37,7 +37,7 @@ install_uv() {
         echo "FAI_LinOP: python3 has no venv module (Debian / Ubuntu: sudo apt install python3-venv)." >&2
         exit 1
     fi
-    "$venv/bin/pip" install --progress-bar on uv
+    "$venv/bin/pip" install --progress-bar on "uv>=0.8,<1"  # floor: uv.lock format; below 1.0: no surprise major
 }
 
 uv_bin="$(find_uv || true)"

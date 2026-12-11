@@ -223,6 +223,7 @@ def test_ci_container_matrix_runs_every_stage(helper):
         assert f"container_check.py {stage}" in text, stage
     assert "LINOP_REAL_RUN=1" in text and "--user arcontest" in text  # normal user with sudo (D15)
     assert "yaml.safe_load" in text  # the lint job proves the workflow parses
+    assert ". /etc/os-release" in text and "it-distribution.txt" in text  # latest tags: the release is recorded
 
 
 def test_ci_matrix_allows_failure_only_with_a_reason():
@@ -233,7 +234,7 @@ def test_ci_matrix_allows_failure_only_with_a_reason():
     images = [re.search(r"^            image: (\S+)$", e, re.M).group(1) for e in entries]
     assert tuple(images) == IMAGES
     flags = [re.search(r"^            allow_failure: (true|false)$", e, re.M).group(1) for e in entries]
-    assert [image for image, flag in zip(images, flags) if flag == "true"] == ["ubuntu:26.04"]
+    assert [image for image, flag in zip(images, flags) if flag == "true"] == []  # 26.04 is a D34j target, released
     for entry, flag in zip(entries, flags):
         if flag == "true":
             assert re.search(r"^            reason: >-\n              \S", entry, re.M)

@@ -21,8 +21,8 @@ Targets (D34j): Arch (rolling) · Debian 13 · Ubuntu 24.04 LTS · Ubuntu 26.04 
 "experimental" (D31). Unknown Linux → compatibility report; non-Linux → "Linux only".
 
 CI jobs: `container arch` (archlinux:latest) · `container debian-13` (debian:13) · `container ubuntu-24.04` (ubuntu:24.04) ·
-`container ubuntu-26.04` (ubuntu:26.04, allowed to fail: the image may not be published yet — a failure is written here
-as such; the image exists and passed in run 46255446750) · `container fedora` (fedora:latest). CI run: 46255446750.
+`container ubuntu-26.04` (ubuntu:26.04; allowed to fail until v4.1.1, required since — the image exists and passed in
+run 46255446750) · `container fedora` (fedora:latest). CI run: 46255446750.
 
 | Area | Registry rows | Arch | Debian 13 | Ubuntu 24.04 | Ubuntu 26.04 | Fedora | Derivatives |
 |---|---|---|---|---|---|---|---|

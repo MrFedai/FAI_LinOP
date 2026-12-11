@@ -74,10 +74,7 @@ jobs:
               sudo python3 python3-venv ca-certificates
           - name: ubuntu-26.04
             image: ubuntu:26.04
-            allow_failure: true
-            reason: >-
-              ubuntu:26.04 may not be published on Docker Hub yet, or ship a pre-release userland; a failure here
-              is reported in docs/COMPATIBILITY_MATRIX.md as NOT TESTED / failed, never as a pass
+            allow_failure: false
             prepare: >-
               apt-get update &&
               DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
@@ -109,6 +106,10 @@ jobs:
             chmod 0440 /etc/sudoers.d/arcontest &&
             cp -a /src /home/arcontest/FAI_LinOP &&
             chown -R arcontest:arcontest /home/arcontest/FAI_LinOP'
+      - name: distribution under test (latest tags move; the release recorded for COMPATIBILITY_MATRIX)
+        run: |
+          docker exec linop sh -c '. /etc/os-release && echo "$PRETTY_NAME"' | tee it-distribution.txt
+          echo "${{ matrix.name }}: $(cat it-distribution.txt)" >> "$GITHUB_STEP_SUMMARY"
       - id: bootstrap
         name: bootstrap - setup.sh installs uv, linop --version
         run: docker exec $IT_EXEC linop python3 tests/integration/container_check.py bootstrap
@@ -135,6 +136,7 @@ jobs:
         if: ${{ always() }}
         run: |
           mkdir -p it-out
+          cp it-distribution.txt it-out/ || true
           docker cp linop:/home/arcontest/linop-it it-out/ || true
           docker cp linop:/home/arcontest/.local/state/linop it-out/state || true
       - uses: actions/upload-artifact@v4
