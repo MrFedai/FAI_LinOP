@@ -48,7 +48,9 @@ def test_heroic_on_arch_needs_the_aur_yes(make_ctx, tmp_path):
     assert plan.empty and "Arch User Repository" in notes(plan) and "heroic" in notes(plan)
     yes(ctx, "aur")
     plan = module.plan(ctx, {"items": ["heroic"]})
-    assert "heroic-games-launcher-bin" in tokens(plan) and "PKGBUILD" in notes(plan)
+    assert "heroic-games-launcher-bin" in tokens(plan)
+    aur_steps = [a for a in plan.actions if a.id.startswith("aur.")]
+    assert aur_steps and all(a.review is not None for a in aur_steps)  # K-201: PKGBUILD review asked by the flow
 
 
 @pytest.mark.parametrize("distro", ["debian", "ubuntu", "fedora"])

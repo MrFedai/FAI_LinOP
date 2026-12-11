@@ -61,6 +61,18 @@ class Question:
         return self.when is None or bool(self.when(answers))
 
 
+@dataclass(frozen=True)
+class Review:
+    """A build recipe the user reads before the steps that carry it run (AUR PKGBUILD, K-201): the one mid-run
+    question D14 allows. The staged flow prints ``texts()`` (fetched only then, read-only), then asks ``question``
+    (default no); a "no" drops every action carrying this review and reports ``skipped``. A batch run
+    (`linop apply`, `--yes`, `linop resume`) never asks: it drops them and reports ``skipped``."""
+
+    question: Question
+    texts: Callable[[], list[tuple[str, str]]] = field(compare=False, hash=False)  # (title, text) pairs
+    skipped: str = ""  # the report line when the steps are dropped
+
+
 @dataclass
 class Action:
     """One plan item. ``description`` is the single summary line (D30); ``details`` show only with -v;
@@ -84,6 +96,7 @@ class Action:
     diff_short: list[tuple[str, str]] = field(default_factory=list)
     removes: tuple[str, ...] = ()  # package names this step removes: the staged flow asks first, default no
     helper: bool = False  # a supporting step of the action before it (restart, reload, chmod): its line only with -v
+    review: Review | None = field(default=None, compare=False, repr=False)  # read and approved first (K-201)
 
 
 @dataclass

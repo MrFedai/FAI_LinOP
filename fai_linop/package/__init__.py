@@ -5,7 +5,7 @@ chains): ``family`` ∈ {"arch", "debian", "fedora"} comes from detection (M2); 
 Ubuntu variant of the one apt provider (D4).
 
 ``PackageManager`` turns logical ids (data/packages.toml) into a plan:
-native repo installs (one batch), AUR installs (PKGBUILD review list), Flathub installs labelled "Flatpak" (D22),
+native repo installs (one batch), AUR installs (every AUR step carries its PKGBUILD review, K-201), Flathub installs labelled "Flatpak" (D22),
 and third-party repositories as separate, approval-gated lines (repos.py). The Flathub remote is added only after
 the one shared yes (D38 g: ``approvals`` reads the profile's ``[apps.install] approved_repos``); without it the
 Flatpak packages are reported as needing that yes. Installed packages are skipped
@@ -179,12 +179,26 @@ class PackageManager:
         plan.actions += [a for a in actions if a is not None]
         if self.aur and aur:
             plan.aur_review = self.aur.missing(aur)
+        self._review_aur(plan)
         lines = report.lines() + gated.messages
         if FLATHUB in refused:  # one note says it ("Flatpak needs your yes to Flathub …"), not three (v4.1.1 406)
             flathub = repo_for(FLATHUB).title
             lines = [n for n in lines if not n.endswith(f" ({FLATHUB})") and not n.startswith(flathub)]
         plan.notes += lines
         return plan
+
+    def _review_aur(self, plan: PackagePlan) -> None:
+        """K-201: every AUR step (helper bootstrap ``aur.*`` and ``aur.install``) carries one review: the staged
+        flow prints the PKGBUILDs and asks ``AurProvider.review_question`` (default no); a "no" or a batch run
+        leaves these steps out and reports them."""
+        steps = [a for a in plan.actions if a.id.startswith("aur.")]
+        if not steps or self.aur is None:
+            return
+        bootstrap = any(a.id == "aur.build" for a in steps)  # repos.enable_actions("aur") builds <helper>-bin
+        helper_pkg = f"{self.aur.helper}-bin" if bootstrap else ""
+        review = self.aur.review(plan.aur_review, bootstrap=helper_pkg, commit=self.aur_commit if bootstrap else "")
+        for action in steps:
+            action.review = review
 
     # ------------------------------------------------------------- remove
     def plan_remove(self, ids: Iterable[str] = (), *, names: Sequence[str] = (),

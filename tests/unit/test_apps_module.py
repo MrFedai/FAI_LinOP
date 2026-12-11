@@ -102,7 +102,10 @@ def test_approved_aur_adds_the_helper_bootstrap_and_review(make_ctx, tmp_path):
     plan = plan_of(module, ctx)
     assert "aur.clone" in ids(plan) and "aur.install" in ids(plan)
     assert action(plan, "aur.install").argv[-2:] == ("google-chrome", "localsend-bin")
-    assert "AUR: review the PKGBUILD of google-chrome, localsend-bin" in notes(plan)
+    # K-201: every AUR step (bootstrap + install) carries one PKGBUILD review, asked by the flow before it runs
+    reviews = {id(a.review) for a in plan.actions if a.id.startswith("aur.")}
+    assert len(reviews) == 1 and None not in {a.review for a in plan.actions if a.id.startswith("aur.")}
+    assert "google-chrome, localsend-bin" in action(plan, "aur.install").review.question.detail
 
 
 def test_debian_plan_maps_names_flatpak_and_refuses_contrib(make_ctx, tmp_path):
@@ -519,8 +522,9 @@ def test_parse_numbers():
 
 def test_staged_flow_saves_the_answers_to_the_profile(make_ctx, tmp_path):
     module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base"], extra=["google-chrome"]))
-    # configure? → checklist → summary → apply (FakeRunner); no second "Apply?" for package installs (D37)
-    ui = ConsoleUI(ctx.log, stream=io.StringIO("y\n" + PICK))
+    # configure? → checklist → summary → AUR PKGBUILD review (K-201: no) → apply (FakeRunner); no second "Apply?"
+    # for package installs (D37)
+    ui = ConsoleUI(ctx.log, stream=io.StringIO("y\n" + PICK + "n\n"))
     StagedFlow(ctx, ui, Preflight(runner, ctx.log)).run([module])
     data = tomllib.loads(ctx.profile.path.read_text(encoding="utf-8"))
     assert data["packages"]["groups"] == ["base", "recommended"] and data["packages"]["extra"] == SINGLES

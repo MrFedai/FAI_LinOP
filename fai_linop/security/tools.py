@@ -148,9 +148,7 @@ class ToolsModule(SecurityModule):
             state = "allowed" if approved else "NOT allowed — skipped"
             plan.notes.append("third-party source (shown separately, needs your yes): "
                               + ", ".join(f"{r.id} ({r.repo})" for r in third) + f" — {state}")
-        plan.notes += pkg.notes
-        if pkg.aur_review:
-            plan.notes.append(f"AUR: review the PKGBUILD of {', '.join(pkg.aur_review)} before it is built")
+        plan.notes += pkg.notes  # an AUR build carries its PKGBUILD review (K-201, core/flow.py)
         return plan
 
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:

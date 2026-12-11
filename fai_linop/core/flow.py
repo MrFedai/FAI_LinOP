@@ -1,9 +1,12 @@
 """Flows (ARCHITECTURE §4): staged (D30, `linop`), batch (`linop apply`) and dry run (`linop plan`).
 
 Staged, per module in execution order: one yes/no -> the module's own questions -> short summary ->
+the PKGBUILD of every AUR build printed + one question, default no (K-201; a "no" leaves the AUR steps out) ->
 a second confirmation only before a package removal (default no), a file overwrite or a ONE-WAY step (D37) ->
 (first mutating module only: preflight + snapshot) -> apply -> verify (not in a dry run) -> journal ->
 answers saved to the profile -> next module. Nothing is asked for a module before the previous one finished.
+Batch (`linop apply`, `--yes`, `linop resume`) never asks the PKGBUILD question: the AUR steps are left out and
+reported.
 
 The flows never print or prompt directly: they talk to an ``Interaction`` (implemented by ``ui``), so
 ``core`` imports nothing above it and tests drive the flows with scripted input.
@@ -18,7 +21,7 @@ from typing import Any, Protocol
 
 from fai_linop.core.errors import ExitCode, LinopError, UserAbort
 from fai_linop.core.log import brief
-from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Question
+from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Question, Review
 from fai_linop.core.preflight import Preflight
 from fai_linop.core.profile import MODULES
 from fai_linop.core.runner import os_reason
@@ -93,6 +96,7 @@ class _Base:
         self.resume = resume
         self._prepared = False
         self._snapshot_note = ""  # shown once, in the summary row of the first applied module
+        self._not_reviewed: dict[str, list[str]] = {}  # batch: module id -> reviews left out (K-201)
 
     def _start(self, flow: str, modules: Sequence[Module]) -> None:
         extra = {"resumes": self.resume.run_id} if self.resume is not None else {}
@@ -301,6 +305,14 @@ class StagedFlow(_Base):
             ctx.journal.record(module.id, MODULE, COMPLETED, phase="plan", message="nothing to do")
             return ModuleResult(module.id)
         self.ui.show_plan(module, plan, ctx.verbose)
+        # AUR PKGBUILD review (K-201, the one mid-run question D14 allows): printed, then asked, default no
+        not_reviewed: list[str] = []
+        for review in reviews(plan):
+            if not self._review(module, review):
+                drop_review(plan, review)
+                not_reviewed.append(review.skipped)
+        if not_reviewed and plan.empty:
+            return ModuleResult(module.id, status=SKIPPED, messages=not_reviewed)
         # package removal (cleanup orphans, debloat): the list is only known now, so it gets its own yes, default no
         # (v4.0.1 1.1; e.g. apt autoremove candidates include apps / fonts once a metapackage is gone)
         removes = list(dict.fromkeys(n for a in plan.actions for n in a.removes))
@@ -329,7 +341,17 @@ class StagedFlow(_Base):
                 ctx.journal.record(module.id, MODULE, SKIPPED, phase="confirm", message="one-way step not confirmed")
                 return ModuleResult(module.id, status=SKIPPED, messages=["not confirmed"])
         self._prepare_once(plan)
-        return self._apply(module, plan)
+        result = self._apply(module, plan)
+        result.messages += not_reviewed
+        return result
+
+    def _review(self, module: Module, review: Review) -> bool:
+        for title, text in review.texts():
+            self.ctx.log.block(title, text)
+        approved = bool(self.ui.ask(review.question, review.question.default))
+        if not approved:
+            self.ctx.journal.record(module.id, "review", SKIPPED, phase="confirm", message=review.skipped)
+        return approved
 
     def _nothing_to_do(self, module: Module) -> bool:
         try:
@@ -386,6 +408,17 @@ def one_way_prompt(count: int) -> str:
     return "Run the one-way step?" if count == 1 else f"Run {count} one-way steps?"
 
 
+# ------------------------------------------------------------ reviews (K-201: AUR PKGBUILD before the build)
+def reviews(plan: Plan) -> list[Review]:
+    """The distinct reviews the plan's actions carry, in plan order."""
+    return list({id(a.review): a.review for a in plan.actions if a.review is not None}.values())
+
+
+def drop_review(plan: Plan, review: Review) -> None:
+    """Not approved (a "no", or a batch run that never asks): every action carrying ``review`` leaves the plan."""
+    plan.actions = [a for a in plan.actions if a.review is not review]
+
+
 class BatchFlow(_Base):
     """`linop apply` (saved profile, one confirmation or --yes) and `linop plan` (dry run, SYS-017/018)."""
 
@@ -415,7 +448,9 @@ class BatchFlow(_Base):
             raise UserAbort("not confirmed; nothing was changed")
         for module, plan in outcome.planned:
             self._prepare_once(plan)
-            outcome.results.append(self._apply(module, plan))
+            result = self._apply(module, plan)
+            result.messages += self._not_reviewed.get(module.id, [])
+            outcome.results.append(result)
         self._finish(outcome)
         self._offer_reboot(outcome, ask=not yes)
         return outcome
@@ -460,5 +495,15 @@ class BatchFlow(_Base):
             ctx.log.error(f"{module.title}: planning failed: {os_reason(exc)}")
             ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=os_reason(exc))
             return ModuleResult(module.id, status=FAILED, messages=[f"planning failed: {os_reason(exc)}"])
+        # K-201: a batch run never asks the PKGBUILD question, so the AUR build is left out and reported
+        skipped: list[str] = []
+        for review in reviews(plan):
+            drop_review(plan, review)
+            skipped.append(review.skipped)
+            ctx.journal.record(module.id, "review", SKIPPED, phase="plan", message=review.skipped)
+        plan.notes += skipped
+        if skipped and plan.empty:
+            return ModuleResult(module.id, status=SKIPPED, messages=skipped)
+        self._not_reviewed[module.id] = skipped
         ctx.journal.record(module.id, MODULE, "planned", phase="plan", actions=[a.id for a in plan.actions])
         return plan

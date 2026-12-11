@@ -109,10 +109,7 @@ def read_text(ctx: Context, path: Path) -> str | None:
 def install_plan(ctx: Context, module_id: str, ids: Sequence[str], *, approved: Iterable[str] = ()) -> Plan:
     """Package Actions + notes for logical ids (data/packages.toml); installed ones are skipped (idempotent)."""
     pkg = package_manager(ctx).plan_install(list(ids), approved=list(approved), module_id=module_id)
-    plan = Plan(module_id, list(pkg.actions), list(pkg.notes))
-    if pkg.aur_review:
-        plan.notes.append(f"AUR: review the PKGBUILD of {', '.join(pkg.aur_review)} before it is built")
-    return plan
+    return Plan(module_id, list(pkg.actions), list(pkg.notes))  # AUR steps carry their PKGBUILD review (K-201)
 
 
 def resolvable(ctx: Context, pid: str) -> tuple[bool, str]:

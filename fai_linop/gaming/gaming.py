@@ -202,9 +202,7 @@ class SetupModule(GamingModule):
                 ids = [i for i in ids if i not in users]
         pkg = pm.plan_install(ids, approved=repos_ok, module_id=self.id)
         plan.actions += pkg.actions
-        plan.notes += pkg.notes
-        if pkg.aur_review:
-            plan.notes.append(f"AUR: review the PKGBUILD of {', '.join(pkg.aur_review)} before it is built")
+        plan.notes += pkg.notes  # an AUR build carries its PKGBUILD review (K-201, core/flow.py)
         if "gamemode" in items:
             self._gamemode(ctx, plan, installing="gamemode" in ids)
         plan.actions = drop_enabled_repos(ctx, plan.actions)

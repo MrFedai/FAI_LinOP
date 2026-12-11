@@ -191,6 +191,13 @@ class RunLog:
         self.record("info", message, **fields)
         self._print(short if short is not None and not self.verbose else message, None)
 
+    def block(self, title: str, text: str) -> None:
+        """A text the user must read as it is (a PKGBUILD before the AUR build, K-201): printed and logged verbatim,
+        never shortened or cleaned of codes / folders like the other console lines."""
+        self.record("info", title, text=text)
+        self.console.print(f"── {title} ──", style="bold", markup=False, highlight=False)
+        self.console.print(text.rstrip("\n"), markup=False, highlight=False)
+
     def success(self, message: str, **fields: Any) -> None:
         self.record("info", message, **fields)
         self._print(f"✓ {message}", "green")

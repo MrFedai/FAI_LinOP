@@ -108,7 +108,8 @@ def test_aur_helper_present_still_needs_the_explicit_yes(make_ctx, tmp_path):
     assert not any("burpsuite" in " ".join(a.argv or ()) for a in plan.actions)
     plan = plan_of(module, ctx, {"categories": ["web"], "third_party": True})
     assert any("burpsuite" in " ".join(a.argv or ()) for a in plan.actions)
-    assert "review the PKGBUILD" in notes(plan)
+    aur = next(a for a in plan.actions if a.id == "aur.install")
+    assert aur.review is not None and aur.review.question.key == "aur_review_ok"  # K-201: asked by the flow
 
 
 def test_category_picker(make_ctx, tmp_path):

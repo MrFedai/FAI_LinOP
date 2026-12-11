@@ -268,7 +268,7 @@ class GnomeModule(DesktopModule):
         method = self.clipboard_method(ctx)
         if method in ("unavailable", "unknown"):  # nothing to install here: not asked (owner 2026-11-30)
             return []
-        how = "; from the AUR, its PKGBUILD is reviewed first" if method == "aur" else ""
+        how = "; from the AUR: you read its PKGBUILD and say yes before it is built" if method == "aur" else ""
         return [Question("clipboard_indicator", "Add the clipboard history extension?", default=True,
                          detail=f"clipboard-indicator in the top bar, turned on{how}")]
 
@@ -312,9 +312,7 @@ class GnomeModule(DesktopModule):
             pkg = package_manager(ctx).plan_install(
                 ids, approved=("aur",) if clipboard and CLIPBOARD_PKG in ids else (), module_id=self.id)
             plan.actions += pkg.actions
-            plan.notes += pkg.notes
-            if pkg.aur_review:
-                plan.notes.append(f"AUR: review the PKGBUILD of {', '.join(pkg.aur_review)} before it is built")
+            plan.notes += pkg.notes  # an AUR build carries its PKGBUILD review (K-201, core/flow.py)
 
         trash = nautilus.trash_shortcut_actions(home_of())
         if trash:
@@ -411,10 +409,12 @@ class GnomeModule(DesktopModule):
         res = ctx.runner.run(EXTENSIONS_GET, mutating=False)
         if res.ok and CLIPBOARD_UUID in gvariant_strings(res.stdout):
             return
+        # built from the AUR in this run: turned on only when that build is approved (K-201 review, same question)
+        review = None if row.present else next((a.review for a in plan.actions if a.review is not None), None)
         plan.actions.append(ExtensionAction(
             id="extension:clipboard-indicator", kind="extension",
             description=f"Turn on the {CLIPBOARD_UUID} extension (gnome-extensions enable; after a fresh install it "
-                        "starts at the next login)", uuid=CLIPBOARD_UUID))
+                        "starts at the next login)", uuid=CLIPBOARD_UUID, review=review))
 
     # --------------------------------------------------------------- apply
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:

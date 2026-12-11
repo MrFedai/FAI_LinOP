@@ -184,8 +184,6 @@ class AppsModule(Module):
         if "flathub" in pkg.refused_repos:  # this module asks the Flathub question: its own line says it once
             flat = [n.removesuffix(" (flathub)") for n in pkg.report.needs_repo if n.endswith(" (flathub)")]
             plan.notes.append(f"skipped: Flathub not approved — {', '.join(flat)}")
-        if pkg.aur_review:
-            plan.notes.append(f"AUR: review the PKGBUILD of {', '.join(pkg.aur_review)} before it is built")
         if pkg.refused_repos:
             plan.notes.append("choose 'Applications' in the menu to allow a source (asked once, saved in the profile)")
         plan.notes += self._sizes(plan, providers)

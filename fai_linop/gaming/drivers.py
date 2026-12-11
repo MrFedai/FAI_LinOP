@@ -222,9 +222,7 @@ class DriversModule(GamingModule):
                     action.description = f"{action.description} — {step.title}"
                 actions.append(action)
             actions += step.actions
-            notes += step.notes + list(pkg.notes)
-            if pkg.aur_review:
-                notes.append(f"AUR: review the PKGBUILD of {', '.join(pkg.aur_review)} before it is built")
+            notes += step.notes + list(pkg.notes)  # an AUR build carries its PKGBUILD review (K-201)
             if any(a.kind == "package" for a in actions):
                 will.append(step.title)
                 nvidia_planned = nvidia_planned or step.key == "nvidia"

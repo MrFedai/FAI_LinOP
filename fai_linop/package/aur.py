@@ -4,27 +4,35 @@ The helper runs as the normal user and asks for sudo itself (makepkg / pacman); 
 (D15: FAI_LinOP never runs a whole tool as root). Packages are only sent to the AUR when the mapping table says
 ``aur`` — a name missing from the official repositories is reported, never guessed into the AUR (SYS-040).
 
-PKGBUILD review (the one unavoidable mid-run question, D14 remnant): ``pkgbuild(name)`` prints the PKGBUILD
-(``yay -Gp`` / ``paru -Gp``); the installing module shows it and asks ``review_question`` before the install.
-The helper's own diff / clean menus are then answered with "None" so the run stays non-interactive.
+PKGBUILD review (the one unavoidable mid-run question, D14 remnant; K-201): ``review()`` makes the ``Review`` that
+``PackageManager.plan_install`` puts on every AUR step (helper bootstrap and install). The staged flow prints each
+``pkgbuild(name)`` (``yay -Gp`` / ``paru -Gp``, or the AUR's plain PKGBUILD over https while no helper is
+installed) and then asks ``review_question`` (default no); a "no" leaves the AUR steps out. A batch run
+(`linop apply`, `--yes`, `linop resume`) never asks: the AUR steps are left out and reported. Only after that yes
+does the helper run, with its own diff / clean menus answered "None" so the build stays non-interactive.
 
 Helper bootstrap (F15): ``git clone`` of ``yay-bin`` / ``paru-bin`` from the AUR, optionally checked out at a
-commit pinned in the profile (``[aur] helper_commit``; no commit is hard-coded because it would go stale), the
-PKGBUILD is reviewed, then ``makepkg -si``. The clone lives in FAI_LinOP's state directory, not in the cwd.
+commit pinned in the profile (``[aur] helper_commit``; no commit is hard-coded because it would go stale), then
+``makepkg -si`` — every step only after the PKGBUILD review above (the pinned commit's PKGBUILD is the one shown).
+The clone lives in FAI_LinOP's state directory, not in the cwd.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from urllib.parse import quote
 
-from fai_linop.core.module import Action, Question
+from fai_linop.core.log import Note
+from fai_linop.core.module import Action, Question, Review
 from fai_linop.core.runner import CommandRunner
 from fai_linop.package.base import Impact, PackageInfo, PackageProvider, SearchHit
 from fai_linop.package.pacman import PacmanProvider, parse_info, parse_search
 
 HELPERS = ("yay", "paru")
 AUR_GIT = "https://aur.archlinux.org/{pkg}.git"
+AUR_PKGBUILD = "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h={pkg}"
+AUR_PAGE = "https://aur.archlinux.org/packages/{pkg}"
 
 
 class AurProvider(PackageProvider):
@@ -93,15 +101,39 @@ class AurProvider(PackageProvider):
         return self.pacman.orphans()
 
     # ----------------------------------------------------- PKGBUILD review
-    def pkgbuild(self, name: str) -> str:
-        """The PKGBUILD text to show before building (read-only download)."""
-        res = self._query([self.helper, "-Gp", name])
-        return res.stdout if res.ok else ""
+    def pkgbuild(self, name: str, commit: str = "") -> str:
+        """The PKGBUILD text to show before building (read-only download; "" = could not be read). The helper's
+        ``-Gp`` when it is installed; otherwise (helper bootstrap) or for a pinned commit, the AUR's plain file."""
+        if self.present() and not commit:
+            res = self._query([self.helper, "-Gp", name])
+        else:
+            url = AUR_PKGBUILD.format(pkg=quote(name, safe="")) + (f"&id={quote(commit, safe='')}" if commit else "")
+            res = self._query(["curl", "-fsSL", "--max-time", "30", "--", url])
+        return res.stdout if res.ok and res.stdout.strip() else ""
 
     @staticmethod
     def review_question(names: Sequence[str]) -> Question:
+        """K-201: asked right after the PKGBUILDs are printed; default no (short question, D37)."""
         return Question("aur_review_ok", "Build and install from the AUR?", default=False,
-                        detail=f"after you reviewed the PKGBUILD of {', '.join(names)}")
+                        detail=f"read the PKGBUILD above: {', '.join(names)} build as you, not checked by Arch")
+
+    def review(self, names: Sequence[str], *, bootstrap: str = "", commit: str = "") -> Review:
+        """The review for the AUR steps of one plan: ``bootstrap`` (``yay-bin``, at ``commit`` when pinned) first,
+        then the packages. The PKGBUILDs are downloaded only when the staged flow asks (never while planning)."""
+        builds = list(dict.fromkeys(([bootstrap] if bootstrap else []) + list(names)))
+
+        def texts() -> list[tuple[str, str]]:
+            out = []
+            for name in builds:
+                text = self.pkgbuild(name, commit if name == bootstrap else "")
+                out.append((f"PKGBUILD of {name}", text or f"could not be downloaded — read it at "
+                                                          f"{AUR_PAGE.format(pkg=name)} before you answer"))
+            return out
+
+        # a "no", or a batch run, which never asks: the next staged `linop` run shows the PKGBUILD and asks again
+        skipped = Note(f"skipped: the AUR build needs your yes after its PKGBUILD review — {', '.join(builds)}",
+                       short=f"skipped: {len(builds)} AUR build(s) need your yes after the PKGBUILD review")
+        return Review(self.review_question(builds), texts, skipped=skipped)
 
 
 def bootstrap_actions(build_root: Path, helper: str = "yay", commit: str = "") -> list[Action]:

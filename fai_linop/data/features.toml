@@ -744,7 +744,7 @@ migration = "keep (build in a temp dir, not CWD)"
 reversible = "yes"
 module = "package/aur.py"
 tests = "unit (FakeRunner, tmp_path)"
-notes = "Mid-run prompt allowed for PKGBUILD review (D14). M3: yay (default) / paru; helper runs as the user, never via sudo; pkgbuild() (yay/paru -Gp) + review_question() for the one mid-run question; bootstrap = git clone of <helper>-bin into the state dir + optional pinned commit from the profile ([aur] helper_commit; no hard-coded hash, it would go stale) + makepkg -si. AUR only when the table says aur and the AUR is approved (repos.py). UNIT TESTED; NATIVE NOT TESTED"
+notes = "Mid-run prompt allowed for PKGBUILD review (D14). M3: yay (default) / paru; helper runs as the user, never via sudo; K-201 (owner 2026-12-11): every AUR step (bootstrap + install) carries one review, the staged flow prints each PKGBUILD (yay/paru -Gp, or the AUR plain file over https while no helper is installed / at the pinned commit) and asks aur_review_ok (default no); a no, or any batch run (linop apply, --yes, resume), leaves the AUR steps out and reports them; bootstrap = git clone of <helper>-bin into the state dir + optional pinned commit from the profile ([aur] helper_commit; no hard-coded hash, it would go stale) + makepkg -si. AUR only when the table says aur and the AUR is approved (repos.py). UNIT TESTED; NATIVE NOT TESTED"
 
 [[feature]]
 id = "SYS-036"

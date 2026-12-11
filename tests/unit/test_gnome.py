@@ -522,7 +522,8 @@ def test_clipboard_question_only_where_the_extension_can_be_installed(make_ctx, 
     arch, _ = gnome_ctx(make_ctx, tmp_path, family="arch")
     assert [(q.prompt, q.detail) for q in module.questions(arch)] == [
         ("Add the clipboard history extension?",
-         "clipboard-indicator in the top bar, turned on; from the AUR, its PKGBUILD is reviewed first")]
+         "clipboard-indicator in the top bar, turned on; from the AUR: you read its PKGBUILD and say yes before it "
+         "is built")]
     ubuntu, _ = gnome_ctx(make_ctx, tmp_path, family="debian")  # Debian family (Ubuntu: same column state)
     assert module.questions(ubuntu) == []
     plan = module.plan(ubuntu, module.default_answers(ubuntu))

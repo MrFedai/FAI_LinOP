@@ -163,7 +163,9 @@ def test_pascal_uses_the_aur_legacy_branch_only_with_the_aur_yes(make_ctx, tmp_p
     yes(ctx, "aur")
     plan = module.plan(ctx, answers("nvidia", "aur"))
     assert {"nvidia-580xx-dkms", "nvidia-580xx-utils", "lib32-nvidia-580xx-utils"} <= tokens(plan)
-    assert "nvidia-open" not in tokens(plan) and "PKGBUILD" in notes(plan)
+    assert "nvidia-open" not in tokens(plan)
+    aur_steps = [a for a in plan.actions if ".aur." in a.id or a.id.startswith("aur.")]
+    assert aur_steps and all(a.review is not None for a in aur_steps)  # K-201: PKGBUILD review asked by the flow
 
 
 @pytest.mark.parametrize("distro", ["arch", "debian", "fedora"])
