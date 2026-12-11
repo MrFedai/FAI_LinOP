@@ -61,7 +61,7 @@ Start from `profiles/mrfedai.toml` or the template. An unknown module id or pack
 | ArCoN wallpapers in the public repo (DSK-025) | removed | D25: optional private repo |
 | x11vnc, stacer, stirling-pdf, pinokio, flameshot, switcheroo (APP-008…013) | removed | D28; e.g. x11vnc is X11-only: GNOME Remote Desktop / `remote` group |
 | Hyprland third-party theme installers (DSK-005) | deferred | D24 / D16: ONE-WAY; FAI_LinOP's own Hyprland config only (DSK-004) |
-| v4.1.0: `gaming.setup`, `gaming.drivers` (+ NVIDIA modeset step) | deferred | D38 a / c: FAI_LinOP never installs, changes or removes a driver; missing drivers → missing-driver module (v4.1.0 1.3); gaming: manual for now |
+| v4.1.0: `gaming.setup`, `gaming.drivers` (+ NVIDIA modeset step) | deferred | D38 a / c: FAI_LinOP never installs, changes or removes a driver; missing drivers → missing-driver module `hardware.drivers` (v4.1.0 1.3); gaming: manual for now |
 | v4.1.0: `desktop.hyprland`, `display.monitors` | deferred | D38 e: monitors are set in GNOME Settings (detection + report stay); `configs/hypr` stays byte-identical (D8) |
 | v4.1.0: `security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan` | deferred | D38 e: could break the system — configure manually; `security.tools` and `security.blackarch` stay (off by default) |
 
