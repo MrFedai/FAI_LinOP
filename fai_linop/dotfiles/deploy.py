@@ -177,37 +177,28 @@ def write_changes(plan: DeployPlan, *, journal: Journal, backup: BackupStore, dr
             continue
         if dry_run:
             continue
-        reason = _refuse_reason(change)
-        if reason:
-            journal.record(MODULE, action, SKIPPED, kind="file", phase="apply", path=str(change.target),
-                           message=reason)
-            result.failed.append(change.name)
-            result.messages.append(f"{change.name}: {reason}")
-            continue
-        copy = None
-        if change.status == UPDATE:
-            try:
-                record = backup.backup(change.target)
-            except BackupError as exc:
-                journal.record(MODULE, action, FAILED, kind="file", phase="apply", path=str(change.target),
-                               message=str(exc))
-                result.failed.append(change.name)
-                result.messages.append(f"{change.name}: not written — {exc}")
-                continue
-            copy = record.copy
-        journal.record(MODULE, action, STARTED, kind="file", phase="apply", path=str(change.target),
-                       before=sha256(change.old), after=sha256(change.new), backup=copy,
-                       created=change.status == CREATE, reversible=True)
         try:
+            reason = _refuse_reason(change)
+            if reason:
+                journal.record(MODULE, action, SKIPPED, kind="file", phase="apply", path=str(change.target),
+                               message=reason)
+                result.failed.append(change.name)
+                result.messages.append(f"{change.name}: {reason}")
+                continue
+            copy = backup.backup(change.target).copy if change.status == UPDATE else None
+            journal.record(MODULE, action, STARTED, kind="file", phase="apply", path=str(change.target),
+                           before=sha256(change.old), after=sha256(change.new), backup=copy,
+                           created=change.status == CREATE, reversible=True)
             write_atomic(change.target, change.new)
-        except OSError as exc:  # read-only folder, full disk: this file fails, the others still run
-            reason = exc.strerror or str(exc)
+            matches = read_bytes(change.target) == change.new
+        except (BackupError, OSError) as exc:  # read-only folder, full disk…: this file fails, the others still run
+            reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
             journal.record(MODULE, action, FAILED, kind="file", phase="apply", path=str(change.target),
                            message=reason)
             result.failed.append(change.name)
             result.messages.append(f"{change.name}: not written — {reason}")
             continue
-        if read_bytes(change.target) != change.new:
+        if not matches:
             journal.record(MODULE, action, FAILED, kind="file", phase="verify", path=str(change.target),
                            message="read-back does not match")
             result.failed.append(change.name)
