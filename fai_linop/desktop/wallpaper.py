@@ -19,6 +19,7 @@ from fai_linop.require.resolver import home_of
 WALL_DIR = "Pictures/wallp"  # v2.5 location (setup.sh:1208-1210)
 GIT_ENV = {"GIT_TERMINAL_PROMPT": "0"}
 TIMEOUT = 600.0
+REPO_PREFIXES = ("https://", "ssh://", "git@")  # nothing else: no options, ext:: helpers, file:// or local paths
 
 
 def expand(path: str, home: Path) -> Path:
@@ -43,8 +44,10 @@ def plan_wallpaper(ctx: Context) -> tuple[Action | None, list[str]]:
         text = f"Update your private wallpaper repository in ~/{WALL_DIR} (git pull --ff-only)"
     elif dest.exists() and any(dest.iterdir()):
         return None, [f"wallpaper: ~/{WALL_DIR} exists but is not a git checkout — left untouched; {file} is missing"]
+    elif not str(repo).startswith(REPO_PREFIXES):
+        return None, ["wallpaper: invalid repository address"]
     else:
-        argv = ("git", "clone", "--depth", "1", repo, str(dest))
+        argv = ("git", "-c", "protocol.ext.allow=never", "clone", "--depth", "1", "--", str(repo), str(dest))
         text = f"Clone your private wallpaper repository {repo} into ~/{WALL_DIR} with your own git credentials"
     action = Action("wallpaper:repo", text, kind="wallpaper", argv=argv, needs_network=True,
                     details=["git never prompts: without access the step fails and the background stays black"])
@@ -59,7 +62,7 @@ def handler(ctx: Context, module_id: str, action: Action) -> StepOutcome:
         return StepOutcome(False, f"wallpaper repository not reachable with your git credentials (exit code "
                                   f"{res.returncode}): the background stays solid black")
     ctx.journal.record(module_id, "wallpaper:clone", COMPLETED, kind="git", phase="apply", path=str(dest),
-                       created=created and action.argv[1] == "clone", dry_run=ctx.dry_run or None)
+                       created=created and "clone" in action.argv, dry_run=ctx.dry_run or None)
     return StepOutcome(True)
 
 

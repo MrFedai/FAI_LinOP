@@ -120,7 +120,7 @@ class AptProvider(PackageProvider):
         return (*NONINTERACTIVE, "apt-get", "remove", "-y", *names)  # never --autoremove: only the shown names
 
     def upgrade_argv(self) -> tuple[str, ...]:
-        return (*NONINTERACTIVE, "apt-get", "upgrade", "-y")
+        return (*NONINTERACTIVE, "apt-get", "upgrade", "--with-new-pkgs", "-y")  # new dependencies, no removal
 
     def clean_cache_argv(self, keep: int = 2) -> tuple[str, ...]:
         return ("apt-get", "autoclean")

@@ -280,11 +280,11 @@ def test_wallpaper_default_needs_no_repository(make_ctx, tmp_path):
 def test_wallpaper_repo_cloned_with_own_credentials_never_prompting(make_ctx, tmp_path, isolated_home):
     ctx, dconf = gnome_ctx(make_ctx, tmp_path, profile=WALL_PROFILE)
     action, _ = wallpaper.plan_wallpaper(ctx)
-    assert action.argv == ("git", "clone", "--depth", "1", "https://github.com/MrFedai/wallp",
-                           str(isolated_home / "Pictures/wallp"))
+    assert action.argv == ("git", "-c", "protocol.ext.allow=never", "clone", "--depth", "1", "--",
+                           "https://github.com/MrFedai/wallp", str(isolated_home / "Pictures/wallp"))
     outcome = wallpaper.handler(ctx, "desktop.gnome", action)
     assert outcome.ok and {"GIT_TERMINAL_PROMPT": "0"} in dconf.envs
-    ctx.runner.on(["git", "clone"], prefix=True, returncode=128)
+    ctx.runner.on(["git", "-c"], prefix=True, returncode=128)
     failed = wallpaper.handler(ctx, "desktop.gnome", action)
     assert not failed.ok and "stays solid black" in failed.message
 
@@ -300,6 +300,12 @@ def test_wallpaper_existing_checkout_is_pulled_foreign_folder_left(make_ctx, tmp
     assert action is None and "left untouched" in notes[0]
     (isolated_home / "Pictures/wallp/default.jpg").write_text("x")
     assert wallpaper.plan_wallpaper(ctx) == (None, ["wallpaper: ~/Pictures/wallp/default.jpg"])
+
+
+@pytest.mark.parametrize("repo", ["--upload-pack=x", "ext::sh -c x", "file:///tmp/x"])
+def test_wallpaper_unsafe_repository_address_is_refused(make_ctx, tmp_path, repo):
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, profile=WALL_PROFILE + f'repo = "{repo}"\n')
+    assert wallpaper.plan_wallpaper(ctx) == (None, ["wallpaper: invalid repository address"])
 
 
 @pytest.mark.parametrize("file", ["/elsewhere/a.jpg"])

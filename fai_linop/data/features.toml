@@ -930,7 +930,7 @@ migration = "fix (full -Syu, no partial -Sy window; bc no longer needed)"
 reversible = "no"
 module = "package/*"
 tests = "unit (FakeRunner, tmp_path); integration in distro containers (M11)"
-notes = "M3: PackageManager.plan_base() = git + base-devel / build-essential / @development-tools (+ reflector on Arch) from the mapping table; Arch: -Syu first, Debian: update -> install -> upgrade, Fedora: makecache -> install -> upgrade. UNIT TESTED. INTEGRATION NOT TESTED (M11)"
+notes = "M3: PackageManager.plan_base() = git + base-devel / build-essential / @development-tools (+ reflector on Arch) from the mapping table; Arch: -Syu first, Debian: update -> install -> upgrade, Fedora: makecache -> install -> upgrade. UNIT TESTED. INTEGRATION NOT TESTED (M11). v4.1.1: Debian / Ubuntu upgrade with --with-new-pkgs (new dependencies are installed, nothing is removed; owner 2026-12-11)"
 
 [[feature]]
 id = "SYS-045"

@@ -33,6 +33,14 @@ def test_debian_family_refresh_install_upgrade_no_questions(make_ctx, tmp_path):
     assert not any(i.startswith(("mirrors.", "keyring.")) for i in ids)
 
 
+def test_debian_family_upgrade_takes_new_packages_and_removes_nothing(make_ctx, tmp_path):
+    ctx = context(make_ctx, tmp_path, family="debian", runner=runner_for("debian"), dry_run=True)
+    actions = module(tmp_path).plan(ctx, {}).actions
+    assert "--with-new-pkgs" in actions[-1].argv
+    forbidden = {"remove", "purge", "autoremove", "--autoremove", "full-upgrade", "dist-upgrade"}
+    assert not any(forbidden & set(a.argv) for a in actions)
+
+
 def test_arch_mirrors_after_upgrade_and_keyring_only_on_request(make_ctx, tmp_path):
     ctx = context(make_ctx, tmp_path, family="arch", runner=runner_for("arch"))
     m = module(tmp_path)

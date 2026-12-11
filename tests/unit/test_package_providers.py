@@ -199,6 +199,12 @@ def test_apt_install_never_removes_other_packages():
     assert "--no-remove" not in AptProvider(runner).upgrade_argv()
 
 
+@pytest.mark.parametrize("cls", [AptProvider, UbuntuAptProvider])
+def test_apt_upgrade_installs_new_dependencies_and_never_removes(cls):
+    assert cls(FakeRunner()).upgrade_argv() == (
+        "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "upgrade", "--with-new-pkgs", "-y")
+
+
 def test_dnf_and_pacman_install_cannot_erase():
     runner = FakeRunner()
     for argv in (DnfProvider(runner).install_argv(["tlp"]), PacmanProvider(runner).install_argv(["tlp"])):
