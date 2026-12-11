@@ -51,7 +51,7 @@ def test_debian_flatpak_and_unavailable_rows(vc, monkeypatch):
     runner = FakeRunner(programs={"flatpak": "/usr/bin/flatpak"})
     runner.on(["apt-cache", "policy", "zsh", "ghost-pkg"], stdout="zsh:\n  Installed: (none)\n  Candidate: 5.9\n")
     runner.on(["flatpak", "remotes", "--columns=name"], stdout="flathub\n")
-    runner.on(["flatpak", "remote-info", "flathub", "com.google.Chrome"], stdout="ID: com.google.Chrome\n")
+    runner.on(["flatpak", "remote-ls", "--app", "--columns=application", "flathub"], stdout="com.google.Chrome\n")
     monkeypatch.setattr(vc, "RepoState", lambda r: _State(enabled=set()))
     rows = vc.verify(small_catalog(), "debian", runner, progress=lambda _m: None)
     got = {r.id: r.result for r in rows}

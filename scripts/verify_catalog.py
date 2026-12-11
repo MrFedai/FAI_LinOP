@@ -5,7 +5,7 @@
     uv run python scripts/verify_catalog.py --report out.md # also write a Markdown section
 
 Read-only: it only asks whether each mapped name exists (pacman -Si, apt-cache policy, dnf repoquery, AUR RPC,
-flatpak remote-info). Run as root in a fresh container it refreshes the package database first (apt-get update,
+flatpak remote-ls). Run as root in a fresh container it refreshes the package database first (apt-get update,
 pacman -Sy into the container, dnf makecache) so the answers are current; as a normal user it never changes anything.
 Meant for the CI distro containers (M11): exit code 1 when any mapped name is MISSING.
 Every command goes through FAI_LinOP's CommandRunner.
@@ -114,12 +114,14 @@ def verify(
                 rows |= {pid: Row(pid, "aur", r.name, OK if r.name in known else MISSING) for pid, r in aur.items()}
     flat = {r.id: r for r in resolutions if r.method == "flatpak"}
     can_flatpak = flatpak.present() and "flathub" in flatpak.remotes()
-    for i, (pid, r) in enumerate(flat.items(), 1):
+    if can_flatpak and flat:
+        progress(f"flatpak: {len(flat)} names, one remote-ls")
+    offered_flat = flatpak.available([r.name for r in flat.values()]) if can_flatpak and flat else set()
+    for pid, r in flat.items():
         if not can_flatpak:
             rows[pid] = Row(pid, "flatpak", r.name, NOT_CHECKED, "flatpak / flathub not set up here")
             continue
-        progress(f"[{i}/{len(flat)}] {100 * i // len(flat)}% flatpak {r.name}")
-        rows[pid] = Row(pid, "flatpak", r.name, OK if flatpak.is_available(r.name) else MISSING)
+        rows[pid] = Row(pid, "flatpak", r.name, OK if r.name in offered_flat else MISSING)
     for r in resolutions:
         if r.id not in rows:
             rows[r.id] = Row(r.id, r.method, r.name, UNAVAILABLE, r.reason)
