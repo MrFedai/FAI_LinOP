@@ -19,10 +19,8 @@ from pathlib import Path
 from typing import Any
 
 from rich.markup import escape
-from rich.prompt import Prompt
 
 from fai_linop.apps.catalog import APPS_TOML, dedupe
-from fai_linop.apps.checklist import parse_numbers
 from fai_linop.apps.install import PickerQuestion
 from fai_linop.core.errors import UnsupportedSystem
 from fai_linop.core.module import Context, ModuleResult, Plan, Problem, Question
@@ -32,6 +30,7 @@ from fai_linop.security.base import SecurityModule, wanted
 from fai_linop.security.dashboard import show_dashboard
 from fai_linop.ui import keys
 from fai_linop.ui.keys import question_text
+from fai_linop.ui.pick import pick_numbers
 
 DEFAULT_ITEMS = ("defence", "audit")  # [security] items = ["tools"] (v2.5 SEC-001 set)
 THIRD_PARTY = ("aur", "ppa", "copr")  # methods whose source needs the explicit yes (Flathub: D22 setting)
@@ -78,19 +77,7 @@ def category_picker(categories: dict[str, Category]):
             mark = "[green]x[/]" if cat.key in chosen else " "
             console.print(f"  [{mark}] {number}) [bold]{escape(cat.name)}[/]: {escape(', '.join(cat.tools))}",
                           highlight=False)
-        while True:
-            text = Prompt.ask("Tool categories (numbers such as 1 3-5, 'all', 'none'; Enter keeps the selection)",
-                              default="", show_default=False, console=console, stream=stream).strip().lower()
-            if not text:
-                return chosen
-            if text == "all":
-                return [c.key for c in items]
-            if text == "none":
-                return []
-            numbers = parse_numbers(text, len(items))
-            if numbers:
-                return [items[n - 1].key for n in numbers]
-            console.print(f"Not understood: '{escape(text)}' (numbers 1-{len(items)}, 'all' or 'none')", style="yellow")
+        return pick_numbers(console, stream, "Tool categories", [c.key for c in items], chosen)
 
     return pick
 

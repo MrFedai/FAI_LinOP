@@ -9,7 +9,8 @@ that works on an open driver is not missing (NVIDIA on nouveau included). Signal
   ``Driver=`` empty / ``[none]``;
 - kernel log of this boot (``journalctl -k -b``, else ``dmesg``): firmware load failures. A failure counts only
   while the file (or a file of the same stem — iwlwifi / rtw89 try several API versions and load an older one)
-  is absent from ``/usr/lib/firmware`` and ``/lib/firmware``: after the package is installed it no longer counts;
+  is absent from ``/usr/lib/firmware`` and ``/lib/firmware``: after the package is installed it no longer counts.
+  Optional files (``optional_firmware`` in data/drivers.toml) never count;
 - a Wi-Fi controller (PCI class 0280) with a driver bound but no ``/sys/class/ieee80211`` phy, and a Bluetooth
   controller (USB "Wireless" interface on btusb, PCI class 0d11) with no ``/sys/class/bluetooth`` hci — read from
   sysfs, which needs neither rfkill nor a running bluetoothd.
@@ -22,6 +23,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from fai_linop.core.runner import CommandRunner
@@ -265,11 +267,13 @@ def kernel_log(runner: CommandRunner) -> str | None:
 
 def detect_driver_state(runner: CommandRunner, *, root: Path = ROOT, pci_classes: tuple[str, ...] = (),
                         usb_classes: tuple[str, ...] = (), usb_rule_classes: tuple[str, ...] = (),
-                        usb_rule_vendors: frozenset[tuple[str, str]] = frozenset()) -> DriverState:
+                        usb_rule_vendors: frozenset[tuple[str, str]] = frozenset(),
+                        optional_firmware: tuple[str, ...] = ()) -> DriverState:
     """Survey the machine. ``pci_classes``: class prefixes that count when unbound (e.g. "02", "0d").
     ``usb_classes``: interface classes that count when unbound. ``usb_rule_classes`` / ``usb_rule_vendors``:
     classes (e.g. "Vendor Specific Class") that count only for a (vendor, class) a table rule names — such
-    interfaces are often driven from user space (fingerprint readers, RGB, SDR through libusb)."""
+    interfaces are often driven from user space (fingerprint readers, RGB, SDR through libusb).
+    ``optional_firmware``: shell patterns of firmware files whose failed load is not a signal."""
     problems: list[str] = []
     signals: list[Signal] = []
 
@@ -303,7 +307,9 @@ def detect_driver_state(runner: CommandRunner, *, root: Path = ROOT, pci_classes
     if log is None:
         problems.append("kernel log not readable without sudo (journalctl / dmesg): firmware errors not checked")
     else:
-        failures = [f for f in parse_firmware_failures(log) if not firmware_present(root, f.file)]
+        failures = [f for f in parse_firmware_failures(log)
+                    if not any(fnmatchcase(f.file, p) for p in optional_firmware)
+                    and not firmware_present(root, f.file)]
     for failure in failures:
         signals.append(Signal("firmware", failure.label, "the kernel could not load this firmware file",
                               firmware=failure.file))

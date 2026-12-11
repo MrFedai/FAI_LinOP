@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ from rich.prompt import Confirm, Prompt
 from fai_linop.core.backup import BackupRecord
 from fai_linop.core.errors import LinopError
 from fai_linop.core.module import Action, Context, Module, ModuleResult, Plan, Question
+from fai_linop.core.paths import sys_path as _sys_path
 from fai_linop.core.runner import CommandRunner
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import distribution, package_manager
@@ -38,6 +40,7 @@ HOME = "security.home"  # ctx.facts: the user's home (default $HOME)
 CONFIRMED = "security.confirmed"  # ctx.facts: typed confirmations given in THIS run
 UNATTENDED = ("needs the typed confirmation (D23), which only the interactive flow asks "
               "(`linop` → Cybersecurity); step skipped")
+sys_path = partial(_sys_path, root_key=ROOT)  # sys_path(ctx, "/etc/…")
 
 
 # ===================================================================== steps
@@ -62,12 +65,6 @@ class Step(Action):
 
 
 # ===================================================================== context helpers
-def sys_path(ctx: Context, absolute: str | Path) -> Path:
-    """A system path under the run's root (``/`` on a real system)."""
-    root = Path(ctx.facts.get(ROOT, "/"))
-    return root / str(absolute).lstrip("/")
-
-
 def home(ctx: Context) -> Path:
     return Path(ctx.facts.get(HOME) or home_of())
 

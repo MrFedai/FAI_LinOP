@@ -1,7 +1,10 @@
 """Base system module ``system.base`` (SYS-042, SYS-043, SYS-044; ArCoN F01 "Update Base System (Mirrors/Keyrings)").
 
 The first module of the staged run, as in v2.5: refresh + full upgrade and the build prerequisites (git, base-devel /
-build-essential / @development-tools) from ``PackageManager.plan_base()``. Arch adds two questions:
+build-essential / @development-tools) from ``PackageManager.plan_base()``.
+
+Arch checks the pacman database lock first (SYS-001): a stale lock is removed after a yes, before every other step;
+while another pacman holds it, the upgrade is left out and reported. Arch also adds two questions:
 
 - mirrors: rank the latest HTTPS mirrors with reflector (the old mirrorlist is backed up), then show the top 10;
   before the upgrade when reflector is already installed, otherwise after the step that installs it;
@@ -13,17 +16,26 @@ Upgrades are never claimed reversible (D6). Answers are saved in the profile tab
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Module, ModuleResult, Plan, Problem, Question
+from fai_linop.core.paths import sys_path
 from fai_linop.fonts.manager import distribution, package_manager, unsupported_family
 from fai_linop.package import PackageManager
 from fai_linop.package import pacman
+
+ROOT = "system.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
+BUSY = "pacman is running in another process — upgrade skipped"
 
 
 def _is_arch(ctx: Context) -> bool:
     dist = distribution(ctx)
     return dist is not None and dist.family == "arch"
+
+
+def _db_lock(ctx: Context) -> Path:
+    return sys_path(ctx, pacman.DB_LOCK, root_key=ROOT)
 
 
 class BaseSystemModule(Module):
@@ -46,7 +58,8 @@ class BaseSystemModule(Module):
     def questions(self, ctx: Context) -> list[Question]:
         if not _is_arch(ctx):
             return []
-        return [
+        stale = pacman.lock_state(ctx.runner, _db_lock(ctx)).stale
+        return ([pacman.lock_question()] if stale else []) + [
             Question("mirrors", "Use the fastest mirrors?", default=True,
                      detail="ranks the fastest HTTPS mirrors; the old mirror list is backed up"),
             Question("keyring", "Repair the package keyring?", default=False,
@@ -62,14 +75,25 @@ class BaseSystemModule(Module):
         plan = Plan(self.id, notes=list(base.notes) + base.report.lines())
         actions = list(base.actions)
         if _is_arch(ctx):
-            if answers.get("keyring"):
+            lock = pacman.lock_state(ctx.runner, _db_lock(ctx))
+            if lock.busy:  # every pacman step would fail on the lock: upgrade, installs and keyring repair wait
+                actions = []
+                plan.notes.insert(0, BUSY)
+            elif answers.get("keyring"):
                 conf = self.pacman_conf.read_text(encoding="utf-8") if self.pacman_conf.is_file() else ""
                 # the repair ends with a full upgrade (-Su): plan_base's own -Syu would only repeat it
                 actions = pacman.keyring_repair_actions(conf, self.pacman_conf) + actions[1:]
             if answers.get("mirrors"):
                 mirrors = pacman.mirror_actions(self.mirrorlist)
                 # reflector installed: rank first so the upgrade downloads from the new mirrors
-                actions = mirrors + actions if ctx.runner.which("reflector") else actions + mirrors
+                if ctx.runner.which("reflector"):
+                    actions = mirrors + actions
+                elif not lock.busy:  # a busy run installs no reflector
+                    actions = actions + mirrors
+            if answers.get("remove_stale_lock"):
+                actions = pacman.lock_actions(lock, _db_lock(ctx)) + actions
+            if lock.busy and not actions:
+                ctx.log.warning(BUSY)  # an empty plan shows no notes
         plan.actions = actions
         return plan
 

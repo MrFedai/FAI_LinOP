@@ -18,6 +18,7 @@ from __future__ import annotations
 import getpass
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -26,6 +27,7 @@ from rich.prompt import Confirm
 from fai_linop.core.backup import BackupRecord
 from fai_linop.core.errors import LinopError
 from fai_linop.core.module import Action, Context, ModuleResult, Question
+from fai_linop.core.paths import sys_path as _sys_path
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.detect.gpu import GPU, GPUs, detect_gpus
 from fai_linop.package import PackageManager
@@ -40,16 +42,12 @@ APPROVED = "gaming.approved"  # ctx.facts: {key: bool} explicit answers given in
 ENABLED_REPOS = "gaming.repos_enabled"  # ctx.facts: repositories a gaming module enabled in THIS run
 UNATTENDED = ("needs your explicit yes, which only the interactive flow asks (`linop` → Gaming); "
               "skipped in an unattended run")
+sys_path = partial(_sys_path, root_key=ROOT)  # sys_path(ctx, "/etc/…")
 
 
 # ===================================================================== context helpers
 def root(ctx: Context) -> Path:
     return Path(ctx.facts.get(ROOT, "/"))
-
-
-def sys_path(ctx: Context, absolute: str) -> Path:
-    """A system path under the run's root (``/`` on a real system)."""
-    return root(ctx) / absolute.lstrip("/")
 
 
 def home(ctx: Context) -> Path:

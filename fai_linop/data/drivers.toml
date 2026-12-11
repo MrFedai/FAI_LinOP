@@ -22,6 +22,10 @@ pci_classes = ["01", "02", "03", "04", "0d"]
 usb_classes = ["Wireless", "Audio", "Video"]
 # USB classes that count only for a vendor named by a usb rule (often driven from user space through libusb)
 usb_rule_classes = ["Vendor Specific Class"]
+# Firmware files a driver asks for but works without (shell patterns on the path under /lib/firmware): a failed
+# load is not a missing driver. regulatory.db: Wi-Fi keeps the built-in world domain; *.clm_blob: optional
+# regulatory blob of brcmfmac; intel/ibt-*.ddc: optional Bluetooth device configuration.
+optional_firmware = ["regulatory.db", "regulatory.db.p7s", "*.clm_blob", "intel/ibt-*.ddc"]
 
 [[rule]]
 id = "intel-wifi-dvm"
@@ -139,12 +143,3 @@ arch = "linux-firmware-nvidia"
 debian = "firmware-nvidia-graphics"
 ubuntu = "linux-firmware"
 fedora = "nvidia-gpu-firmware"
-
-[[rule]]
-id = "wireless-regdb"
-title = "Wireless regulatory database"
-firmware = ["regulatory.db"]
-arch = "wireless-regdb"
-debian = "wireless-regdb"
-ubuntu = "wireless-regdb"
-fedora = "wireless-regdb"

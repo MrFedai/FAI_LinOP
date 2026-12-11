@@ -21,10 +21,8 @@ from collections.abc import Callable
 from typing import Any
 
 from rich.markup import escape
-from rich.prompt import Prompt
 
 from fai_linop.apps.catalog import AppCatalog, dedupe
-from fai_linop.apps.checklist import parse_numbers
 from fai_linop.apps.install import PickerQuestion
 from fai_linop.core.module import Check, Context, Plan, Problem, Question
 from fai_linop.fonts.manager import distribution, package_manager, unsupported_family
@@ -44,6 +42,7 @@ from fai_linop.package.repos import repo_for
 from fai_linop.security.base import Step
 from fai_linop.ui import keys
 from fai_linop.ui.keys import detail_text, question_text
+from fai_linop.ui.pick import pick_numbers
 
 ITEMS = ("steam", "lutris", "heroic", "wine", "gamemode", "mangohud")  # [gaming] items (core/profile.py)
 V25_ITEMS = ("steam", "gamemode")  # GAM-002: the v2.5 set
@@ -113,17 +112,7 @@ def items_picker(catalog: AppCatalog, after: After | None = None):
             mark = "[green]x[/]" if app.id in chosen else " "
             console.print(f"  [{mark}] {number}) [bold]{escape(app.name)}[/]: {escape(app.description)}",
                           highlight=False)
-        while True:
-            text = Prompt.ask("Gaming applications (numbers such as 1 3-5, 'all', 'none'; Enter keeps the selection)",
-                              default="", show_default=False, console=console, stream=stream).strip().lower()
-            if not text:
-                return chosen
-            if text in ("all", "none"):
-                return [a.id for a in apps] if text == "all" else []
-            numbers = parse_numbers(text, len(apps))
-            if numbers:
-                return [apps[n - 1].id for n in numbers]
-            console.print(f"Not understood: '{escape(text)}' (numbers 1-{len(apps)}, 'all' or 'none')", style="yellow")
+        return pick_numbers(console, stream, "Gaming applications", [a.id for a in apps], chosen)
 
     def pick(console: Any, stream: Any, default: Any) -> list[str]:
         chosen = choose(console, stream, default)

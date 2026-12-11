@@ -17,9 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 from rich.markup import escape
-from rich.prompt import Prompt
 
-from fai_linop.apps.checklist import parse_numbers
 from fai_linop.apps.install import PickerQuestion
 from fai_linop.core.module import Check, Context, Plan, Problem, Question
 from fai_linop.core.profile import Profile
@@ -29,6 +27,7 @@ from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package.mapping import Catalog
 from fai_linop.ui import keys
 from fai_linop.ui.keys import question_text
+from fai_linop.ui.pick import pick_numbers
 
 MODULE_ID = "debloat.gnome"
 GROUP = "debloat"
@@ -85,19 +84,7 @@ def app_picker(apps: list[tuple[str, str]]) -> Callable[[Any, Any, Any], list[st
         for number, (pid, label) in enumerate(zip(ids, labels), start=1):
             mark = "[green]x[/]" if pid in chosen else " "
             console.print(f"  [{mark}] {number}) {label}", highlight=False)
-        while True:
-            text = Prompt.ask("Apps to remove (numbers such as 1 3-5, 'all', 'none'; Enter keeps the selection)",
-                              default="", show_default=False, console=console, stream=stream).strip().lower()
-            if not text:
-                return chosen + hidden
-            if text == "all":
-                return ids + hidden
-            if text == "none":
-                return hidden
-            numbers = parse_numbers(text, len(ids))
-            if numbers:
-                return [ids[n - 1] for n in numbers] + hidden
-            console.print(f"Not understood: '{escape(text)}' (numbers 1-{len(ids)}, 'all' or 'none')", style="yellow")
+        return pick_numbers(console, stream, "Apps to remove", ids, chosen) + hidden
 
     return pick
 

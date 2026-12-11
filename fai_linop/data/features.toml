@@ -44,9 +44,9 @@ portability = "arch-specific"
 safety = "medium: removes a root-owned lock file"
 migration = "fix (ask, never silent; refuse while pacman runs)"
 reversible = "n/a"
-module = "package/pacman.py (called by core/preflight.py)"
+module = "package/pacman.py (called by package/system.py, system.base)"
 tests = "unit (FakeRunner, tmp_path)"
-notes = "M3: lock_state / lock_question / lock_actions UNIT TESTED (tests/unit/test_package_repos.py); a busy lock is never touched. The preflight call is wired together with the M2 family link; NATIVE NOT TESTED"
+notes = "M3: lock_state / lock_question / lock_actions UNIT TESTED (tests/unit/test_package_repos.py); a busy lock is never touched. v4.1.1: wired into system.base (stale lock: asked, removed before the upgrade; busy lock: upgrade skipped with a note), UNIT TESTED (tests/unit/test_base_system.py); NATIVE NOT TESTED"
 
 [[feature]]
 id = "SYS-002"

@@ -21,16 +21,19 @@ import getpass
 import os
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Context
+from fai_linop.core.paths import sys_path as _sys_path
 from fai_linop.fonts.manager import distribution
 
 ROOT = "debloat.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
 PROCESSES = "debloat.processes"  # ctx.facts: executables this run descends from (default: walk /proc)
 LOGIN_SHELL = "debloat.login_shell"  # ctx.facts: the login shell path (default: getent passwd)
 CACHE = "debloat.protected"  # ctx.facts: the ProtectedSet of this run (built once)
+sys_path = partial(_sys_path, root_key=ROOT)  # sys_path(ctx, "/etc/…")
 
 # ------------------------------------------------------------------ static table
 COMMON: dict[str, tuple[str, ...]] = {
@@ -153,10 +156,6 @@ class ProtectedSet:
 
 
 # ------------------------------------------------------------------ detection
-def sys_path(ctx: Context, absolute: str) -> Path:
-    return Path(ctx.facts.get(ROOT, "/")) / absolute.lstrip("/")
-
-
 def family_of(ctx: Context) -> str:
     return str(getattr(distribution(ctx), "family", "") or "")
 

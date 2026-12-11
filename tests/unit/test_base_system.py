@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
 from fai_linop.core.registry import default_registry
-from fai_linop.package.system import BaseSystemModule
+from fai_linop.package.system import BUSY, ROOT, BaseSystemModule
 from m5kit import context, runner_for
 
 
@@ -68,3 +70,48 @@ def test_dry_run_changes_nothing(make_ctx, tmp_path):
     m.apply(ctx, plan)
     assert runner.executed_mutating == []
     assert m.verify(ctx, plan) == []
+
+
+# ------------------------------------------------------------------ SYS-001: the pacman database lock
+def locked(make_ctx, tmp_path, *, pacman_running=False, lock=True, reflector=False):
+    runner = runner_for("arch", programs={"reflector": "/usr/bin/reflector"} if reflector else {})
+    runner.on(["pgrep", "-x", "pacman"], returncode=0 if pacman_running else 1)
+    ctx = context(make_ctx, tmp_path, family="arch", runner=runner)
+    ctx.facts[ROOT] = str(tmp_path / "root")
+    if lock:
+        path = tmp_path / "root/var/lib/pacman/db.lck"
+        path.parent.mkdir(parents=True)
+        path.write_text("")
+    return ctx
+
+
+@pytest.mark.parametrize("reflector", [False, True])
+@pytest.mark.parametrize("keyring", [False, True])
+def test_stale_lock_is_asked_and_removed_before_everything(make_ctx, tmp_path, reflector, keyring):
+    ctx = locked(make_ctx, tmp_path, reflector=reflector)
+    m = module(tmp_path)
+    assert [q.key for q in m.questions(ctx)] == ["remove_stale_lock", "mirrors", "keyring"]
+    actions = m.plan(ctx, {"remove_stale_lock": True, "mirrors": True, "keyring": keyring}).actions
+    assert actions[0].id == "pacman.unlock"
+    assert actions[0].argv == ("rm", "-f", str(tmp_path / "root/var/lib/pacman/db.lck"))
+    declined = m.plan(ctx, {"remove_stale_lock": False, "mirrors": True, "keyring": keyring}).actions
+    assert "pacman.unlock" not in [a.id for a in declined]
+
+
+@pytest.mark.parametrize("reflector", [False, True])
+@pytest.mark.parametrize("keyring", [False, True])
+def test_busy_lock_skips_the_upgrade_with_a_note(make_ctx, tmp_path, reflector, keyring):
+    ctx = locked(make_ctx, tmp_path, pacman_running=True, reflector=reflector)
+    m = module(tmp_path)
+    assert "remove_stale_lock" not in [q.key for q in m.questions(ctx)]
+    plan = m.plan(ctx, {"remove_stale_lock": True, "mirrors": True, "keyring": keyring})
+    assert BUSY in plan.notes
+    assert [a.id for a in plan.actions] == (["mirrors.backup", "mirrors.rank"] if reflector else [])
+    assert not any("-Syu" in a.argv for a in plan.actions)
+
+
+def test_no_lock_means_no_question(make_ctx, tmp_path):
+    ctx = locked(make_ctx, tmp_path, lock=False)
+    m = module(tmp_path)
+    assert [q.key for q in m.questions(ctx)] == ["mirrors", "keyring"]
+    assert "pacman.unlock" not in [a.id for a in m.plan(ctx, {"remove_stale_lock": True}).actions]

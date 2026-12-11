@@ -9,7 +9,8 @@ bound, or whose firmware failed to load, gets the package that fixes it from the
    the repositories do not offer is reported, never sent to the AUR / Flathub, no repository is added.
 3. Staged flow (D30 / D37): nothing missing -> passed over with "no missing driver", nothing asked. Something
    missing but nothing installable -> passed over with the report. Otherwise ONE yes/no naming the packages ->
-   install -> verify (installed; "reboot needed" while the device still waits for its driver / firmware).
+   install -> verify (installed; "reboot needed" while the device still waits for its driver / firmware, and
+   always after a failed firmware load).
 
 A working driver is never replaced or removed: the module only installs, and only for a missing finding.
 Package installs are not rolled back (D6). Ubuntu's ``ubuntu-drivers`` is not used as a source: what it suggests
@@ -34,6 +35,8 @@ COLUMNS = ("arch", "debian", "ubuntu", "fedora")
 SURVEY = "hardware.drivers.survey"  # ctx.facts cache of the read-only survey
 ROOT = "hardware.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
 NO_MISSING = "no missing driver"
+UNBOUND_NOTE = "firmware package; if the device still has no driver after reboot, the kernel module is missing"
+RELOAD_NEEDED = "installed — reboot (or reload the driver) before the device uses it"
 
 
 @dataclass(frozen=True)
@@ -69,6 +72,7 @@ class DriverTable:
     pci_classes: tuple[str, ...] = ()
     usb_classes: tuple[str, ...] = ()
     usb_rule_classes: tuple[str, ...] = ()
+    optional_firmware: tuple[str, ...] = ()
 
     @classmethod
     def load(cls, path: Path = DRIVERS_TOML) -> DriverTable:
@@ -78,7 +82,7 @@ class DriverTable:
                            _pairs(r.get("usb", [])), {c: r[c] for c in COLUMNS if r.get(c)})
                       for r in data.get("rule", []))
         return cls(rules, tuple(detect.get("pci_classes", ())), tuple(detect.get("usb_classes", ())),
-                   tuple(detect.get("usb_rule_classes", ())))
+                   tuple(detect.get("usb_rule_classes", ())), tuple(detect.get("optional_firmware", ())))
 
     @property
     def usb_rule_vendors(self) -> frozenset[tuple[str, str]]:
@@ -143,7 +147,7 @@ def survey(ctx: Context, *, fresh: bool = False, table: DriverTable | None = Non
     table = table or DriverTable.load()
     state = detect_driver_state(ctx.runner, root=root_of(ctx), pci_classes=table.pci_classes,
                                 usb_classes=table.usb_classes, usb_rule_classes=table.usb_rule_classes,
-                                usb_rule_vendors=table.usb_rule_vendors)
+                                usb_rule_vendors=table.usb_rule_vendors, optional_firmware=table.optional_firmware)
     out = Survey(state)
     ctx.facts[SURVEY] = out
     if not state.missing:
@@ -229,6 +233,9 @@ class MissingDriversModule(Module):
         action.needs_reboot = True
         action.details = [f"{pkg} — for {'; '.join(found.install.get(pkg, []))}" for pkg in action.details]
         plan.actions.append(action)
+        plan.notes += [f"{f.signal.label}: {UNBOUND_NOTE}" for f in found.findings
+                       if f.package in found.install and f.signal.kind == "unbound" and f.signal.bus == "pci"
+                       and f.rule is not None and f.rule.firmware]
         plan.notes.append("only installs: no working driver is replaced or removed (D38)")
         return plan
 
@@ -242,12 +249,17 @@ class MissingDriversModule(Module):
         if not planned:
             return []
         installed = package_manager(ctx).native.installed(planned)
+        # from the plan's survey: once the file is on disk a new one no longer shows the failure, but the driver
+        # that failed to load it has not read it yet
+        firmware = {f.package for f in survey(ctx).findings if f.signal.firmware}
         after = survey(ctx, fresh=True)
         still = {f.package for f in after.findings if f.package}
         checks = []
         for pkg in planned:
             if pkg not in installed:
                 checks.append(Check(pkg, False, "not installed"))
+            elif pkg in firmware:
+                checks.append(Check(pkg, True, RELOAD_NEEDED))
             elif pkg in still:
                 checks.append(Check(pkg, True, "installed — reboot needed before the device uses it"))
             else:

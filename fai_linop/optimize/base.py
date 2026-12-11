@@ -10,20 +10,18 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from functools import partial
 from typing import Any
 
 from fai_linop.core.module import Context, Problem, Question
+from fai_linop.core.paths import sys_path as _sys_path
 from fai_linop.debloat.base import RemovalModule
 from fai_linop.fonts.manager import unsupported_family
 from fai_linop.optimize.catalog import Item, items_for
 from fai_linop.security.base import Step, is_active, is_enabled
 
 ROOT = "optimize.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
-
-
-def sys_path(ctx: Context, absolute: str) -> Path:
-    return Path(ctx.facts.get(ROOT, "/")) / absolute.lstrip("/")
+sys_path = partial(_sys_path, root_key=ROOT)  # sys_path(ctx, "/etc/…")
 
 
 def hardware(ctx: Context) -> Any:

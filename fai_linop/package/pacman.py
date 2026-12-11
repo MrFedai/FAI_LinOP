@@ -202,8 +202,8 @@ def lock_state(runner: CommandRunner, lock: Path = DB_LOCK) -> LockState:
 
 def lock_question() -> Question:
     """Asked only when the lock is stale (fix: v2.5 removed it silently)."""
-    return Question("remove_stale_lock", "Remove the stale package lock?", default=True,
-                    detail=f"{DB_LOCK} is left over and blocks package operations")
+    return Question("remove_stale_lock", "Remove the stale pacman lock?", default=True,
+                    detail="an old pacman lock file blocks updates")
 
 
 def lock_actions(state: LockState, lock: Path = DB_LOCK) -> list[Action]:

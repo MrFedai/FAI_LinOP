@@ -20,7 +20,14 @@ from fai_linop.detect.drivers import (
     parse_lspci,
     parse_lsusb,
 )
-from fai_linop.package.drivers import NO_MISSING, ROOT, DriverTable, MissingDriversModule
+from fai_linop.package.drivers import (
+    NO_MISSING,
+    RELOAD_NEEDED,
+    ROOT,
+    UNBOUND_NOTE,
+    DriverTable,
+    MissingDriversModule,
+)
 from test_package_manager import fake as package_fake
 from test_package_manager import manager as package_manager
 
@@ -297,6 +304,38 @@ def test_verify_says_reboot_needed_while_the_device_still_waits(make_ctx, tmp_pa
     checks = m.verify(ctx, plan)
     assert [(c.name, c.ok) for c in checks] == [("linux-firmware-intel", True)]
     assert "reboot needed" in checks[0].detail
+
+
+def test_verify_after_a_firmware_failure_says_reboot_or_reload(make_ctx, tmp_path):
+    root = make_root(tmp_path, firmware=FIRMWARE_OK[:1])
+    ctx = context(make_ctx, tmp_path, log=LOG_BT_FAIL, root=root)
+    m = MissingDriversModule()
+    plan = m.plan(ctx, {})
+    installed_file = root / "usr/lib/firmware/intel/ibt-0040-0041.sfi.zst"
+    installed_file.parent.mkdir(parents=True, exist_ok=True)
+    installed_file.write_bytes(b"fw")
+    after = context(make_ctx, tmp_path / "v", log=LOG_BT_FAIL, root=root, installed={"linux-firmware-intel"})
+    ctx.runner, ctx.facts["package_manager"] = after.runner, after.facts["package_manager"]
+    checks = m.verify(ctx, plan)
+    assert [(c.name, c.ok, c.detail) for c in checks] == [("linux-firmware-intel", True, RELOAD_NEEDED)]
+
+
+@pytest.mark.parametrize("name", ["regulatory.db", "regulatory.db.p7s", "brcm/brcmfmac43455-sdio.clm_blob",
+                                  "intel/ibt-0040-0041.ddc"])
+def test_optional_firmware_is_not_a_missing_driver(make_ctx, tmp_path, name):
+    log = LOG_OK + f"x 0000:00:14.3: Direct firmware load for {name} failed with error -2\n"
+    ctx = context(make_ctx, tmp_path, log=log)
+    m = MissingDriversModule()
+    assert m.skip_reason(ctx) == NO_MISSING and m.plan(ctx, {}).empty
+
+
+def test_unbound_pci_device_with_a_firmware_rule_carries_the_kernel_module_note(make_ctx, tmp_path):
+    unbound = LSPCI.replace("\tKernel driver in use: iwlwifi\n", "")
+    plan = MissingDriversModule().plan(context(make_ctx, tmp_path, lspci=unbound), {})
+    assert [n for n in plan.notes if UNBOUND_NOTE in n and "[8086:7a70]" in n]
+    other = context(make_ctx, tmp_path / "b", log=LOG_BT_FAIL,
+                    root=make_root(tmp_path / "b", firmware=FIRMWARE_OK[:1]))
+    assert not any(UNBOUND_NOTE in n for n in MissingDriversModule().plan(other, {}).notes)
 
 
 def test_rollback_claims_nothing(make_ctx, tmp_path):
