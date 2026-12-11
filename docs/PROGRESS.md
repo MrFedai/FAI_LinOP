@@ -1935,19 +1935,6 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 | Test results | both exit 0 (one test skipped in `unit`) |
 | Features carried forward | none |
 | Known issues | DBL-001 notes in `data/features.toml` still say "one question each" |
-
-## v4.1.0 — 1.2 Nine modules leave the flow (Deferred, D38 e) (2026-12-11)
-
-| Field (brief §13) | Value |
-|---|---|
-| Version | 4.1.0 in progress (list `V410_LISTE.md` 1.2; no bump, no tag — D33) |
-| Phase completed | task #43, branch `task/43-1-2-akistan-cikan-9-modul-deferr` |
-| Features implemented | D38 e: `gaming.setup`, `gaming.drivers` (+ NVIDIA modeset step), `desktop.hyprland`, `display.monitors`, `security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan` out of the flow |
-| Files created or modified | `fai_linop/core/registry.py`, `fai_linop/cli.py`, `fai_linop/ui/menu.py`, `fai_linop/core/profile.py` (comment), `fai_linop/data/features.toml`, `docs/FEATURE_REGISTRY.md`, `profiles/mrfedai.toml` (comments), `docs/ARCHITECTURE.md`, `docs/MIGRATION.md`, tests (`test_d38_deferred` new; `test_module_registry`, `test_m6a_rows`, `test_m6b_rows`, `test_m8a_rows`, `test_m8b_rows`, `test_m11_container`, `test_security_tools`, `test_terminal`), `docs/PROGRESS.md` |
-| Tests executed | devops `lint`, devops `unit` on the touched + dependent test files (see Evidence) |
-| Test results | all green |
-| Features carried forward | missing-driver module (v4.1.0 1.3) is the replacement named by the driver rows |
-| Known issues | none |
 | Next milestone | remaining V410 items |
 
 ### What was done
@@ -2021,6 +2008,26 @@ dated 2026-12-07; GNOME Settings / Mutter writes this file itself.
 - Package state after the 2026-11-28 v3.1 run (upgrade, installs, orphan removal) was not compared one by one. Undoing it is not offered (package changes are one-way, D6).
 - Observation outside FAI_LinOP: `/etc/bluetooth/main.conf` is owned by the user (`mrxc4`), not root, with mtime 2026-06-22; the v3.1 backup carries the same
   owner and mtime, so it predates FAI_LinOP. Left as is.
+
+### Questions for the owner
+
+- None.
+
+## v4.1.0 — 1.2 Nine modules leave the flow (Deferred, D38 e) (2026-12-11)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.1.0 in progress (list `V410_LISTE.md` 1.2; no bump, no tag — D33) |
+| Phase completed | task #43, branch `task/43-1-2-akistan-cikan-9-modul-deferr` |
+| Features implemented | D38 e: `gaming.setup`, `gaming.drivers` (+ NVIDIA modeset step), `desktop.hyprland`, `display.monitors`, `security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan` out of the flow |
+| Files created or modified | `fai_linop/core/registry.py`, `fai_linop/cli.py`, `fai_linop/ui/menu.py`, `fai_linop/core/profile.py` (comment), `fai_linop/data/features.toml`, `docs/FEATURE_REGISTRY.md`, `profiles/mrfedai.toml` (comments), `docs/ARCHITECTURE.md`, `docs/MIGRATION.md`, tests (`test_d38_deferred` new; `test_module_registry`, `test_m6a_rows`, `test_m6b_rows`, `test_m8a_rows`, `test_m8b_rows`, `test_m11_container`, `test_security_tools`, `test_terminal`), `docs/PROGRESS.md` |
+| Tests executed | devops `lint`, devops `unit` on the touched + dependent test files (see Evidence) |
+| Test results | all green |
+| Features carried forward | missing-driver module (v4.1.0 1.3) is the replacement named by the driver rows |
+| Known issues | none |
+| Next milestone | remaining V410 items |
+
+### What was done
 
 - ONE mechanism: `core/registry.py` `DEFERRED` (module id → reason) passed to `Registry`. `modules()` / `for_menu()` /
   `len()` leave deferred modules out, so the staged run, `linop menu`, `linop plan` / `apply`, resume and `-m list` never
