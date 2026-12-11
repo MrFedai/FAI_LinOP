@@ -30,7 +30,7 @@ jobs:
         python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # upstream has no moving v10 major tag (v4.1.2 204)
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
