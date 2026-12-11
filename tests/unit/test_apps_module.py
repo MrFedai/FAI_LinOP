@@ -418,7 +418,7 @@ def test_checklist_all_none_and_locked_base(make_ctx, tmp_path):
     ui = ConsoleUI(ctx.log, stream=io.StringIO(script))
     answers = {q.key: ui.ask(q, ctx.profile.setting("packages", q.key)) for q in module.questions(ctx)}
     assert answers == {"groups": ["base"], "extra": ["libreoffice", "obsidian", "planify"]}
-    assert "Git is part of base and always installed (D28)" in output(ctx.log.console)
+    assert "Git is part of base and always installed" in output(ctx.log.console)
 
 
 def test_parse_numbers():

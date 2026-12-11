@@ -311,7 +311,10 @@ class AppsModule(Module):
                            rc=res.returncode, dry_run=ctx.dry_run or None)
         if res.ok:
             result.done.append(action.id)
-            log.success(f"{provider.name}: {len(names)} package(s) installed")
+            if ctx.dry_run:  # nothing was installed: never a ✓ for it (v4.1.1 406)
+                log.info(f"{provider.name}: would install {len(names)} package(s)")
+            else:
+                log.success(f"{provider.name}: {len(names)} package(s) installed")
             log.debug(f"{provider.name}: {' '.join(names)}")
             return
         log.warning(f"{provider.name}: batch install failed (exit code {res.returncode}); "

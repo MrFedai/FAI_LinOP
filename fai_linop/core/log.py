@@ -41,10 +41,29 @@ _PARENS = re.compile(r"\s+\([^()]*\)")
 _BRACKETS = re.compile(r"\s+\[[^\[\]]*\]")
 # what a user must know: a fallback, something not available / skipped / refused / failed, a restart
 _ATTENTION = re.compile(
-    r"fallback|unsupported|unavailable|not available|skipped|needs your yes|not approved|not added|fail|missing|"
+    r"fallback|unsupported|unavailable|not available|no package|skipped|needs your yes|not approved|not added|fail|missing|"
     r"not installed|cannot|could not|restart|reboot|review the PKGBUILD|never removed|not removed|refused",
     re.IGNORECASE)
 _QUIET = re.compile(r"already present|already the default|nothing to do", re.IGNORECASE)
+
+
+class Note(str):
+    """A note that brings its own short console form (v4.1.1 406): ``short`` is a meaningful sentence of at most
+    92 characters, written where the note is made; the note itself stays the full text (-v, log file). Without
+    ``short`` the console falls back to ``brief()`` (last resort: it may cut the reason)."""
+
+    short: str
+
+    def __new__(cls, text: str, short: str = "") -> Note:
+        note = super().__new__(cls, text)
+        note.short = short
+        return note
+
+
+def short_note(note: str) -> str:
+    """The default-output form of a note: its own ``short`` when it has one and it fits, else ``brief()``."""
+    short = plain(getattr(note, "short", "") or "").strip()
+    return short if short and len(short) <= NOTE_MAX - len(NOTE_PREFIX) else brief(short or note)
 
 
 def plain(text: str) -> str:

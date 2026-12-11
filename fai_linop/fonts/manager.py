@@ -202,7 +202,7 @@ class FontsModule(Module):
                             flatpak_fallback=pm.flatpak_fallback, probe=lambda req: insp.has(req.name))
         used_chains: list[str] = []
         for row in resolver.resolve_all(requests):
-            plan.notes.append(row.line)
+            plan.notes.append(row.note)
             if row.present:
                 continue
             if row.path == "native" and row.package is not None:

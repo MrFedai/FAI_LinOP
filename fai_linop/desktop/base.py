@@ -51,4 +51,4 @@ class DesktopModule(Module):
     @staticmethod
     def report(plan: Plan, rows: Iterable[Resolved]) -> None:
         """Every dependency gets its summary line (D35: never silent)."""
-        plan.notes += [row.line for row in rows]
+        plan.notes += [row.note for row in rows]

@@ -14,9 +14,10 @@ from rich.console import Console
 from fai_linop import cli
 from fai_linop.cli import main
 from fai_linop.core.flow import SKIP_CHOICE
-from fai_linop.core.log import NOTE_MAX, RunLog, brief, needs_attention, plain, read_log
+from fai_linop.core.log import NOTE_MAX, RunLog, brief, needs_attention, plain, read_log, short_note
 from fai_linop.core.module import Action, Module, ModuleResult, Plan
-from fai_linop.ui.menu import ConsoleUI
+from fai_linop.require.resolver import Requirement, Resolved
+from fai_linop.ui.menu import ConsoleUI, _Answers
 from fai_linop.ui.progress import WIDE, track
 from fai_linop.ui.report import ROLLBACK_FOOTNOTE, Reporter
 from helpers import output
@@ -44,6 +45,9 @@ class YesUI(ConsoleUI):
         return True
 
     def ask(self, question, default):
+        picker = getattr(question, "picker", None)
+        if picker is not None:  # the apps checklist screen, numbered: Enter = done, then yes to every source
+            return picker(self.console, _Answers(io.StringIO("\n" + "y\n" * 9)), default)
         self.console.print(f">> {question.prompt}", markup=False, highlight=False)
         if question.key.startswith("choice:"):
             return next((c for c in question.choices if c.startswith(PICKS)), SKIP_CHOICE)
@@ -80,6 +84,7 @@ def notes(text: str) -> list[str]:
 def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolated_home, machine):
     text = dry_run(console, tmp_path, monkeypatch, isolated_home, machine)
     assert "[*] GNOME settings" in text and "[*] Terminator" in text  # the run reached both font users
+    assert "Presets: " in text  # the apps checklist screen (printed outside RunLog) is covered too
     assert not CODE.search(text), CODE.search(text)
     assert "configs/" not in text and "data/" not in text
     assert [line for line in text.splitlines() if "already present" in line] == []
@@ -87,6 +92,10 @@ def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolate
     assert lines, "a note the user must know is still shown"
     assert all(len(line) <= NOTE_MAX for line in lines), [line for line in lines if len(line) > NOTE_MAX]
     assert len(lines) == len(set(lines)), "the same note twice"
+    assert [line for line in lines if line.endswith("…")] == [], "a note cut short loses its reason"
+    # a dry run installs nothing: no ✓ "installed" line, the would-be count instead
+    assert not re.search(r"✓ \S+: \d+ package\(s\) installed", text)
+    assert re.search(r"\n\S+: would install \d+ package\(s\)\n", text), "the would-be install line"
     assert "Installing applications" not in text and "ETA" not in text  # no progress bar in a dry run
     assert text.count("not rolled back automatically") <= 1  # one footnote under the summary
     assert "Restart systemd-journald" not in text and "Reload systemd" not in text  # helper steps only with -v
@@ -127,6 +136,30 @@ def test_brief_is_one_short_line_without_source_head_and_reasons():
     assert len("  note: " + short) <= NOTE_MAX and not CODE.search(short)
     assert brief("TRIM: unsupported here (no fstrim.timer unit from util-linux)") == "TRIM: unsupported here"
     assert brief("10 app(s) selected (presets: base; 1 single)") == "10 app(s) selected"
+
+
+def _req(kind, name, **kw):
+    return Requirement(id=f"x.{name}", dotfile="configs/gno.conf", ref="", desktop="gnome", kind=kind, name=name, **kw)
+
+
+def test_resolver_note_has_a_meaningful_short_form():
+    ext = Resolved(_req("extension", "clipboard-indicator@tudmotu.com", package="gnome-shell-extension-clipboard-"
+                        "indicator", note="enabling it is the GNOME module's question (M6a, CFG-032)"),
+                   "ubuntu", "unsupported", "gnome-shell-extension-clipboard-indicator: not verified as a package")
+    note = ext.note
+    assert note == ext.line and "(M6a, CFG-032)" in note  # -v and the log file keep the full line
+    assert note.short == "extension clipboard-indicator: no package here — get it from extensions.gnome.org"
+    assert short_note(note) == note.short and needs_attention(note.short)
+    font = Resolved(_req("font", "Adwaita Mono", fallback="monospace"), "debian", "fallback",
+                    "fontconfig monospace: JetBrains Mono → DejaVu Sans Mono (requested font first when installed; "
+                    "D34e file written by the font manager, M5)")
+    assert font.short == "font Adwaita Mono: not packaged here, fallback JetBrains Mono"
+    theme = Resolved(_req("gtk-theme", "adw-gtk3-dark"), "fedora", "fallback",
+                     "Adwaita-dark: gtk-theme is rendered as GTK3's built-in dark theme (D18 #1, owner 2026-11-30)")
+    assert theme.short == "gtk-theme adw-gtk3-dark: fallback Adwaita-dark"
+    present = Resolved(_req("icon-theme", "default"), "arch", "native", "provided by GNOME", present=True)
+    assert not needs_attention(present.short)
+    assert short_note("plain note without a short form (D8)") == "plain note without a short form"
 
 
 @pytest.mark.parametrize("note, shown", [

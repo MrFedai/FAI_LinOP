@@ -302,7 +302,7 @@ def test_personal_configuration_runs_the_m5_modules(console):
     render_menu(ConsoleUI(RunLog(console)), registry)
     text = output(console)
     assert "1. Personal Configuration\n" in text and "3. Terminal & Shell\n" in text
-    assert "5. Gaming  (deferred — D38)\n" in text  # both gaming modules deferred (D38 c)
+    assert "5. Gaming  (deferred)\n" in text  # both gaming modules deferred (D38 c)
     assert "7. Optimization\n" in text and "8. Debloat\n" in text and "6. Cybersecurity\n" in text
 
 

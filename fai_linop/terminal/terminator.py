@@ -12,6 +12,7 @@ from __future__ import annotations
 from getpass import getuser
 from typing import Any
 
+from fai_linop.core.log import Note
 from fai_linop.core.module import Check, Context, Plan
 from fai_linop.dotfiles import deploy
 from fai_linop.dotfiles.diff import SAME, read_bytes
@@ -74,4 +75,4 @@ def dependency_lines(ctx: Context, dotfile: str) -> list[str]:
 
     resolver = Resolver(pm.column, catalog=pm.catalog, table=table, fonts=chains, version=pm.version,
                         flatpak_fallback=pm.flatpak_fallback, probe=present)
-    return [f"dependency {row.line}" for row in resolver.resolve_all(table.for_dotfiles([dotfile]))]
+    return [Note(f"dependency {row.line}", row.short) for row in resolver.resolve_all(table.for_dotfiles([dotfile]))]

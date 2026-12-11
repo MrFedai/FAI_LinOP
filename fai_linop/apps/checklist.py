@@ -25,6 +25,7 @@ from rich.table import Table
 from rich.text import Text
 
 from fai_linop.apps.catalog import BASE, PRESETS, App, AppCatalog, Selection
+from fai_linop.core.log import plain
 from fai_linop.package import PackageManager
 from fai_linop.package.base import human_size
 from fai_linop.package.mapping import Resolution
@@ -140,7 +141,8 @@ class Checklist:
         return Prompt.ask(prompt, console=self.console, stream=self.stream, default="", show_default=False).strip()
 
     def say(self, text: str, style: str = "") -> None:
-        self.console.print(escape(text), style=style or None, highlight=False)
+        # the checklist prints outside RunLog: the same rule, no internal codes / repository folders (v4.1.1 406)
+        self.console.print(escape(plain(text)), style=style or None, highlight=False)
 
     def state(self, app_id: str) -> AppState:
         if not self.states:
@@ -313,7 +315,7 @@ class Checklist:
             f"{marks[sel.preset_state(cat, g)]} {g} ({len(cat.preset(g))})" for g in PRESETS if g != BASE]
         self.console.print()
         self.say(f"Applications ({self.pm.column} mapping): {len(sel.apps)} selected", "bold")
-        self.say("Presets (D28): " + " · ".join(presets))
+        self.say("Presets: " + " · ".join(presets))
         for number, (key, title) in enumerate(cat.categories.items(), start=1):
             apps = self.shown(key)
             picked = sum(1 for a in apps if sel.is_selected(a.id))
@@ -327,7 +329,7 @@ class Checklist:
                 on = self.toggle_all_presets()
                 self.say(f"every preset: {'selected' if on else 'deselected'} (every app stays changeable)")
             elif name == BASE:
-                self.say("base is always installed (D28)", "yellow")
+                self.say("base is always installed", "yellow")
             elif name not in PRESETS:
                 self.say(f"Unknown preset '{name}' (presets: {', '.join(PRESETS)})", "yellow")
             else:
@@ -445,7 +447,7 @@ class Checklist:
                 continue
             note = f" ({info.note})" if info.note else ""
             question = f"{info.title}{note} is needed for: {', '.join(names)}. Allow it?"
-            if Confirm.ask(escape(question), default=repo in previous, console=self.console, stream=self.stream):
+            if Confirm.ask(escape(plain(question)),default=repo in previous, console=self.console, stream=self.stream):
                 approved.add(repo)
             else:
                 self.say(f"{repo} not allowed: {', '.join(names)} will be reported and skipped", "yellow")

@@ -31,7 +31,7 @@ def test_menu_matches_brief_section_8(console):
     render_menu(ConsoleUI(RunLog(console)), Registry([DemoModule]))
     text = output(console)
     assert "3. Terminal & Shell\n" in text  # Demo is registered there: no "not available" mark
-    assert "Gaming  (not available yet — M8b)" in text
+    assert "Gaming  (not available yet)\n" in text  # no milestone code on the console (v4.1.1 406)
 
 
 def test_report_short_by_default_details_with_verbose(tmp_path, console):

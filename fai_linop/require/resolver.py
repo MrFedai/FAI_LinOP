@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from fai_linop.core.log import Note
 from fai_linop.core.profile import Profile
 from fai_linop.core.runner import CommandRunner
 from fai_linop.package.mapping import DISTROS, Catalog, Resolution, column_for
@@ -89,6 +90,32 @@ class Resolved:
         if req.note and self.path != "native":
             extra.append(req.note)
         return text + (f" [{'; '.join(extra)}]" if extra else "")
+
+    @property
+    def short(self) -> str:
+        """The default console form of ``line`` (v4.1.1 406): one meaningful sentence, the reason in a few words,
+        no source head, no codes. ``note`` carries both: ``line`` for -v / the log file, this for the console."""
+        req = self.requirement
+        name = f"{req.kind} {req.name.split('@')[0]}"  # clipboard-indicator@tudmotu.com -> clipboard-indicator
+        if self.present:
+            return f"{name}: already present"
+        if self.path == "native":
+            return f"{name}: {self.detail.split(' (')[0]}"
+        if self.path == "flatpak":
+            return f"{name}: {self.detail}"
+        if self.path == "fallback":
+            if req.kind == "font":  # "fontconfig monospace: JetBrains Mono → DejaVu Sans Mono (…)"
+                first = self.detail.split(" (")[0].partition(": ")[2].split(" → ")[0]
+                return f"{name}: not packaged here, fallback {first}"
+            return f"{name}: fallback {self.detail.split(':')[0].split(' (')[0]}"
+        if req.kind == "extension":
+            return f"{name}: no package here — get it from extensions.gnome.org"
+        return f"{name}: no package on this distribution"
+
+    @property
+    def note(self) -> Note:
+        """The plan note of this row: the full ``line`` with its ``short`` console form."""
+        return Note(self.line, self.short)
 
 
 @dataclass

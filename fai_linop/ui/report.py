@@ -13,7 +13,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from fai_linop import DISPLAY_NAME, __version__
-from fai_linop.core.log import NOTE_PREFIX, RunLog, brief, needs_attention, plain
+from fai_linop.core.log import NOTE_PREFIX, RunLog, needs_attention, plain, short_note
 from fai_linop.core.module import Module, ModuleResult, Plan
 from fai_linop.detect.system import SystemInfo
 
@@ -186,7 +186,7 @@ class Reporter:
         if REMOVAL_LIST.search(note):  # every name before a removal is confirmed (D19): never cut short
             self.console.print(self.log.masker.mask(f"{NOTE_PREFIX}{plain(note)}"), markup=False, highlight=False)
             return
-        short = brief(note)
+        short = short_note(note)
         if needs_attention(short) and self.log.once(short):
             self.console.print(self.log.masker.mask(f"{NOTE_PREFIX}{short}"), markup=False, highlight=False)
 

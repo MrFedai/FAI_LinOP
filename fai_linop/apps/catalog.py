@@ -176,7 +176,7 @@ class Selection:
         """Select / deselect one app; returns what happened (one line)."""
         if app.locked:
             self.apps.add(app.id)
-            return f"{app.name} is part of base and always installed (D28)"
+            return f"{app.name} is part of base and always installed"
         if app.id in self.apps:
             self.apps.discard(app.id)
             return f"{app.name}: deselected"

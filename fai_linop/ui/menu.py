@@ -218,10 +218,10 @@ def _unavailable(entry: MenuEntry, registry: Registry, *, detail: bool = False) 
     deferred = [pair for key in (entry.key, *entry.includes) for pair in registry.deferred_for_menu(key)]
     if deferred:
         if not detail:
-            return "deferred — D38"
+            return "deferred"
         return "deferred (D38): " + "; ".join(f"{m.title}: {reason}" for m, reason in deferred)
     if not detail:
-        return f"not available yet — {entry.milestone}"
+        return "not available yet"
     return "not available yet (no module is registered for it in this build)."
 
 
