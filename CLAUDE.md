@@ -76,7 +76,7 @@ If you find a strong technical reason to deviate, STOP, explain the reason and w
 7. Report facts with evidence (command + output). If something was not run, say NOT TESTED.
 
 ## Status (2026-12-11)
-v4.0.0, v4.0.1 and v4.1.0 released (main = dev 883dc32, tag v4.1.0). v4.1.1 in progress on `dev` (audit fixes, short questions, application list, configs cleanup). Native checklist (`docs/TESTING.md`, D20), tags and `dev` → `main` are the owner's. Old v3 code: tag `v3.1.0`, branch `archive/kademeli-kurulum`.
+v4.0.0, v4.0.1 and v4.1.0 released (main 883dc32, tag v4.1.0). v4.1.1 closed on `dev` (2026-12-11: audit fixes, short questions and output, one application list, configs cleanup, private state). Native checklist (`docs/TESTING.md`, D20), tags and `dev` → `main` are the owner's. Old v3 code: tag `v3.1.0`, branch `archive/kademeli-kurulum`.
 
 ## Milestone roadmap (v4.0.0, continuous mode)
 Work through the milestones without waiting for approval between them. STOP only when a decision is genuinely the owner's (a new trade-off not covered by D1–D36). One Conventional commit per milestone (`feat(mN): …`). After every milestone: append the report to `docs/PROGRESS.md`.

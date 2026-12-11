@@ -45,7 +45,7 @@ flowchart TD
             m13 --> m14["14 bash (shell)"] --> m15["15 starship (prompt, after Fish / Bash)"]
             m15 --> m16["16 generic (desktop)"] --> m17["17 gnome (desktop)"]
         end
-        m17 --> m18["18 security"] --> m19["19 review"] --> m20["20 debloat"] --> m21["21 optimize"] --> m22["22 cleanup"]
+        m17 --> m18["18 review"] --> m19["19 debloat"] --> m20["20 optimize"] --> m21["21 cleanup"]
     end
 ```
 
@@ -79,7 +79,7 @@ From the cloned directory, `./setup.sh <arguments>` is the same as `linop <argum
 
 | Stage | Command | What happens |
 |---|---|---|
-| See the modules | `linop -m list` | lists the 22 modules by number and name, plus the choice groups `terminal` and `shell` |
+| See the modules | `linop -m list` | lists the 21 modules by number and name, plus the choice groups `terminal` and `shell` |
 | Try it safely | `linop --dry-run` | walks the staged run, asks the questions, changes nothing |
 | Preview the saved profile | `linop plan` | shows what `linop apply` would do; nothing is written |
 | Run it | `linop` | staged run from module 1 |
@@ -117,16 +117,17 @@ GNOME debloat: skipped — nothing to remove here
 
 $ linop plan
 [*] Terminator: 1 change(s)
-  • Deploy configs/terminator/config to ~/.config/terminator/config byte-identical (D8)
+  • Deploy terminator/config to ~/.config/terminator/config byte-identical
       --- live:~/.config/terminator/config
       +++ repo:configs/terminator/config (rendered)
 …
 [*] GNOME settings: 2 change(s)
   • Install 1 package(s) with apt (sudo)
-  • Load configs/gno.conf into dconf: 6 of 93 keys change (dconf dump / backup first)
+  • Load gno.conf into dconf: 8 of 78 keys change; 3 app-folder key(s) not in gno.conf removed (scoped reset
+    of /org/gnome/desktop/app-folders/) (dconf dump / backup first)
 
 $ linop -m gaming
-! Gaming: applications and GameMode (gaming.setup): deferred (D38): gaming is deferred for now; the code is kept
+! Gaming: applications and GameMode (gaming.setup): deferred: gaming is deferred for now; the code is kept
 ```
 
 ### Deferred (D38)
@@ -144,6 +145,7 @@ These modules are out of the flow. Their code is kept and saved profile answers 
 | `security.scan` | the security scans could break the system; configure them manually |
 | `gaming.drivers` | FAI_LinOP does not install, change or remove drivers (NVIDIA modeset included) |
 | `gaming.setup` | gaming is deferred for now |
+| `security.tools` | security tools are picked in the application list (Cybersecurity category, v4.1.1) |
 
 Missing drivers are handled by `hardware.drivers`: it installs firmware from the distribution's own repository after a
 yes, and no driver is changed.

@@ -3,6 +3,60 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## v4.1.1: short questions and output, one application list, safer writes (2026-12-11)
+
+Audit of v4.1.0 plus the owner's dry-run review (2026-12-11). Owner decisions: CLAUDE.md D37 (short questions), D18
+(wallpaper rule, BlackArch folder, Chrome desktop name), D22 / D38 g (one Flathub yes), D38 h (`security.tools` Deferred).
+Evidence: unit tests (FakeRunner, `tmp_path`; 1945 passed), dry runs on the owner's Ubuntu 26.04 machine; no real installs
+and no real `sudo` (rule 3). Per-item reports: `docs/PROGRESS.md`.
+
+### Changed
+- **Short questions (D37):** a question line is at most 50 characters, one verb, no brackets or codes; what it does is one
+  dim line before it. Questions whose answer cannot change the plan are no longer asked (login shell already set, Zsh theme
+  without Oh-My-Zsh, fonts already in place). The second confirmation names what it confirms (`Overwrite ~/.zshrc?`).
+- **Short output (D30):** by default a note is shown only when it needs attention (fallback, unsupported, skipped, needs
+  your yes, failed), one line of at most 100 characters, once per run, without internal codes or repository paths;
+  "already present" lines, helper steps (restart, reload) and full reasons only with `-v`. The log file keeps everything.
+  Dry runs print no progress bar and say "would install". The package rollback note is one footnote under the summary.
+- **One question per module:** System optimisation, System cleanup and the read-only review ask one yes/no; the steps come
+  from the profile (else the catalogue default) and each plan line says what it does and why.
+- **Application list:** a `preset all` row, a three-state box on every category (Space = the whole category, Enter = open
+  it), numbered mode `p all` / `t <n>`; Google Chrome is ticked on a first run (data field, never base).
+- **`security.tools` is Deferred (D38 h):** its tools are optional apps of the Cybersecurity category; the flow has 21
+  modules.
+- **Flathub is asked once for every module (D38 g):** fonts, desktop, terminal and apps share the one yes saved in
+  `approved_repos`; without it a Flatpak fallback is reported as needing your yes.
+- **`configs/gno.conf` (owner-approved content edits):** removed `last-selected-power-profile` and settings that only repeat
+  the default or do nothing on Wayland (`terminate:ctrl_alt_bksp`, `toolbar-*`); app folders also list the Flatpak desktop
+  names; apps removed in D28 left the folders. New D18 substitutions: the `blackArch` folder only when BlackArch is
+  selected; `google-chrome.desktop` → `com.google.Chrome.desktop` when only the Flatpak is installed.
+- **Wallpaper (D18):** without a profile `wallpaper` setting, a wallpaper you chose is kept ("wallpaper: kept (yours)");
+  only the distribution default becomes solid black.
+- **Adwaita Sans / Mono** map to `fonts-adwaita` on Ubuntu (verified); other distributions keep the fontconfig fallback.
+- Debian / Ubuntu upgrade uses `--with-new-pkgs` (never removes); a stale pacman lock is handled by `system.base`.
+
+### Fixed
+- **Failure reasons:** a failed command says why — "timed out after N s", "<program> not found" or "exit code N: <last
+  stderr line>" — in package steps, fonts, wallpaper clone, sudo check, lspci and chsh; a failed step has its own line.
+- **Write errors:** a read-only folder or full disk fails that file or module only (journal entry closed, no temporary file
+  left, the next module runs) instead of a traceback; a missing or failed snapshot is shown in the summary (D6).
+- **Root writes:** files for root (`/etc/pacman.conf`, repository files, sysctl, sshd) go to `sudo install` on stdin, no
+  staging file the user could change during the password prompt; BlackArch `strap.sh` runs from a root-only copy that is
+  hashed again before it runs.
+- **Private state:** `~/.config/linop`, `~/.local/state/linop` and its runs, logs and backups are 0700, journals, logs and
+  backup copies 0600 (existing folders are narrowed on start).
+- Broken journal lines are skipped, a refused preflight is "failed", a failed `dconf load` keeps a way back;
+  `wallpaper.repo` accepts only https / ssh / git@ addresses; BlackArch off → the cyber tools still install; the driver
+  report is accurate; dead code removed.
+
+### Removed
+- `configs/scrn/` (ArCoN v2.5 wizard screenshots, unused; kept in tag `v2.5.0`).
+
+### Notes
+- CI: Ubuntu 26.04 is a required job; every job records the distribution version; `setup.sh` pins uv between bounds.
+- NOT TESTED: real `sudo` paths (`install /dev/stdin`, BlackArch root copy), the new application list on a real terminal
+  with ↑/↓, other distributions natively. The owner's native checklist is `docs/TESTING.md`.
+
 ## v4.1.0: no driver changes, risky modules out of the flow, debloat as one list (2026-12-11)
 
 Owner decisions D38 (2026-12-08 / 2026-12-11): FAI_LinOP does not touch drivers, parts that could break the system leave the

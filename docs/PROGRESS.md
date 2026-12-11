@@ -2250,3 +2250,77 @@ No row changed.
 ### Questions for the owner
 
 - None.
+
+
+## v4.1.1 — Closing: 34 items (audit + owner dry-run review) (2026-12-11)
+
+| Field | Value |
+|---|---|
+| Version | 4.1.1 |
+| Milestone | v4.1.1 closing (list `V411_LISTE.md`, 34 items, all done) |
+| Features | short questions (D37), short output (D30), one application list + `security.tools` Deferred (D38 h), one Flathub yes (D38 g), gno.conf cleanup + two D18 substitutions + wallpaper rule, failure reasons, OSError net, stdin root writes, private state dirs |
+| Files created or modified | see `git log v4.1.0..dev` (24 commits); `CHANGELOG.md` v4.1.1, `README.md`, `CLAUDE.md` status, `fai_linop/__init__.py` 4.1.1, `docs/FEATURE_REGISTRY.md` (generated) |
+| Tests executed | full unit suite in every task worktree before merge (last: 1945 passed); devops `lint`; `ci` after every merge (all ok); dry runs on the owner's Ubuntu 26.04 machine per session (before / after in `~/fai_notes/fai-linop/bakis/`) |
+| Test results | green; no red gate round |
+| Features carried forward | none |
+| Known issues | see "What is NOT tested" |
+| Next milestone | owner: native checklist (`docs/TESTING.md`), tag `v4.1.1`, `dev` → `main` |
+
+### What was done
+
+- Sessions O1–O15 of the v4.1.1 run, each merged into `dev` after the gates; look sessions shown to the owner
+  (O4, O12 approved; O2, O7, O8, O10 merged after the look timeout with green gates and the orchestrator's own clean look).
+- Registry: SYS-047 Removed (`configs/scrn`), SEC-019 Deferred (`security.tools`, replacement: Cybersecurity category),
+  OPT-008 note updated, APP notes for the list; `docs/FEATURE_REGISTRY.md` regenerated (225 rows, none dropped).
+
+### Evidence
+
+`uv run linop --dry-run` on the owner's machine (answers: defaults), first lines:
+
+```
+FAI_LinOP 4.1.1
+Operating System: Ubuntu
+Version: 26.04
+Desktop: GNOME
+Session: wayland
+Package Manager: apt
+GPU: NVIDIA Corporation AD106M [GeForce RTX 4070 Max-Q / Mobile] (nvidia); AMD Advanced Micro Devices, Inc. 
+[AMD/ATI] Phoenix1 (amdgpu)
+Monitors: AUO cdab (no serial) 2560x1600@60
+   full upgrade, git and build tools
+>> Update the system? [y/n] (y): [*] Base system: 2 change(s)
+  • Refresh the apt package database (sudo)
+  • Upgrade all packages with apt (sudo)
+✓ Base system: done
+Missing drivers: skipped — no missing driver
+BlackArch: skipped — Arch only
+   pick by category; recommended apps are marked
+>> Install applications? [y/n] (n): ✓ Fonts: nothing to do
+>> Which terminal emulator do you want to install / use?
+   1) Terminator  (advanced tiling, your saved config)
+   2) Kitty  (GPU accelerated, themes)
+   3) Alacritty  (fastest, minimal, themes)
+```
+
+### What is NOT tested
+
+- Real `sudo` paths: `sudo install … /dev/stdin`, the BlackArch root copy + rehash, `chsh`, apt / flatpak installs — NOT TESTED (no real changes on this machine).
+- ↑/↓ list on a real terminal for the new `preset all` row and category boxes — UNIT TESTED (key sequences) only.
+- Arch, Debian, Fedora natively — NOT TESTED in this release (CI container matrix covers install paths only).
+
+### Risks
+
+- `Paths.secure()` narrows FAI_LinOP's own existing folders to 0700 on every start, also in dry runs (own state only).
+- The note filter in `core/log.py` hides "already present" lines by default; a needed note that matches no attention word would be hidden too (shown with `-v`).
+
+### Deviations from the rules
+
+- None.
+
+### Registry comparison
+
+SYS-047 → Removed, SEC-019 → Deferred (reasons and replacement recorded); no row dropped.
+
+### Questions for the owner
+
+- None.
