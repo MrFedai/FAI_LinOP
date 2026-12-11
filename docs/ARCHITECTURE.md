@@ -132,7 +132,8 @@ facts; none → "unsupported" in the compatibility report (never a crash, D34j).
 
 **Deferred modules (D38 e, v4.1.0).** One set in the registry, `DEFERRED` (module id → reason), no per-module `if`:
 `gaming.setup`, `gaming.drivers` (with the NVIDIA modeset step), `desktop.hyprland`, `display.monitors`,
-`security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan`. They stay registered
+`security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan`, `security.tools`
+(D38 h: security tools are picked in the application list). They stay registered
 (`get()` finds them, so `linop rollback` of an older run still works; `all_modules()` lists them for feature claims and
 profile keys) but `modules()` / `for_menu()` leave them out: no staged run, menu, `plan` / `apply` or `-m list` sees them.
 `linop -m <id or short name>` prints `deferred (D38): <reason>` and exits 0 before the profile is loaded or anything is
@@ -150,16 +151,20 @@ linop
  ├─ `linop` (D37): straight into the loop below from the first module; `linop menu` (numbered, brief §8):
  │   pick a section (then Enter = next section, n = back) or 11 "full run"
  └─ for module in execution order:
-      1. "Configure <module>?"  (one yes/no; default from profile)
+      1. one dim detail line (what the module does), then a short question (D37: ≤ 50 characters, one verb, no brackets;
+         one yes/no; default from profile)
       2. module.questions()      (only now — nothing is asked for a module before the previous one finished)
       3. plan = module.plan()   → short summary (one line per action; -v: package names, full tables; diffs ALWAYS shown, D10)
-      4. one confirmation
+      4. the module applies at once; a second confirmation only when the plan overwrites a file (the question names it,
+         e.g. "Overwrite ~/.zshrc?"), has a ONE-WAY step (D16) or removes packages (default no). In a dry run there is
+         no second question: the plan prints a "would overwrite" line instead (K-3)
       5. first mutating module only: preflight (disk, network, sudo) + snapshot (D6, SYS-033)
       6. apply → verify → journal → save answers to the profile (tomlkit, keeps comments)
       7. next module
  end: report from the journal (SYS-030) · reboot prompt only if an applied action needs it (SYS-031)
 ```
-Mid-module prompts only when unavoidable: sudo password, AUR PKGBUILD review (D14 remnant).
+Mid-module prompts only when unavoidable: sudo password, AUR PKGBUILD review (D14 remnant). The review (K-201) prints the
+PKGBUILD and asks "Build and install from the AUR?" (default no); batch (`linop apply`) and `--yes` skip the AUR package.
 
 ### 4.2 Batch flow — `linop apply` [SYS-017]
 

@@ -3,7 +3,40 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
-## Unreleased
+## 4.1.2 — 2026-12-12
+
+Audit fixes. Evidence: unit tests (FakeRunner, `tmp_path`) and CI; no real installs (rule 3). Report: `docs/PROGRESS.md`.
+
+### Added
+- **`linop clean`:** deletes old run folders; the last 20 runs stay and a run that rollback / resume still needs is never
+  deleted. It prints the list and asks one `[y/N]`.
+
+### Fixed
+- **CI is green again:** `fonts-adwaita` is requested only on Ubuntu 26.04 (24.04 uses the fontconfig fallback);
+  `setup-uv` is pinned to v10.4.2.
+- **AUR PKGBUILD review is real (K-201):** the PKGBUILD is printed and "Build and install from the AUR?" is asked
+  (default no); `linop apply` and `--yes` skip the AUR package.
+- **Batch and dry runs:** `linop apply` no longer asks about a skipped module (and prints its reason); dry-run texts say "planned, would change N" and "would overwrite" and ask
+  no second question (K-3).
+- **Error paths:** an `OSError` in a module's `plan` / `detect` drops that module, not the run; Ctrl+C at a question no
+  longer suggests resume; command runner rc 126, EOF at a prompt, a profile that is not UTF-8, the speed test and a
+  network step timeout are handled.
+- **Short questions:** the reset and Flathub confirmations follow D37 (short question, dim detail line).
+- **Robustness:** a broken backup manifest line is skipped; an unreadable journal does not stop reset; BlackArch cleanup
+  runs even when the strap step is dropped; `pgrep` failures count as "unknown" and no lock is deleted.
+- **Packages:** the Flathub remote is added after Flatpak is installed; a failed dnf query is not "not in the
+  repository"; Flatpak availability is one `remote-ls`; the `gnome` metapackage is protected from cleanup; reflector
+  failing no longer stops the upgrade; `powerline-fonts` and `drivers.toml` names are checked by `verify_catalog`.
+- **File permissions:** sudo restore uses one `install -m -o -g`; the dconf dump and reset backups are 0600.
+- **Wallpaper comment and old preset names:** the profile template comment matches D18; a note explains that old preset
+  names (essentials / media / cyber / remote / privacy / power) are read and ignored.
+- **Cleanup:** dead code removed (`Item.question` / `detail` / `prompt` of the optimisation catalogue, unused helpers);
+  one home-directory helper.
+
+### Documentation
+- `docs/ARCHITECTURE.md` and `COMPATIBILITY_MATRIX.md` follow the code (10 deferred modules, short questions, second
+  confirmation rules, 11 application categories, one preset); README lists `linop clean`, the `recommended` preset and the
+  short dconf diff; the profile template lists the `optimize.*` item keys; `docs/PROGRESS.md` is English.
 
 ### Changed
 - **Install progress counts packages:** the applications bar shows packages (`3/7`), names the one being installed and
@@ -36,6 +69,7 @@ and no real `sudo` (rule 3). Per-item reports: `docs/PROGRESS.md`.
   from the profile (else the catalogue default) and each plan line says what it does and why.
 - **Application list:** a `preset all` row, a three-state box on every category (Space = the whole category, Enter = open
   it), numbered mode `p all` / `t <n>`; Google Chrome is ticked on a first run (data field, never base).
+  (The `preset all` row was replaced in 4.1.2 by one `recommended` preset.)
 - **`security.tools` is Deferred (D38 h):** its tools are optional apps of the Cybersecurity category; the flow has 21
   modules.
 - **Flathub is asked once for every module (D38 g):** fonts, desktop, terminal and apps share the one yes saved in

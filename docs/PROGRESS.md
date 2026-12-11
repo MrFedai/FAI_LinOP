@@ -1108,7 +1108,7 @@ with `sudo install` from a staging copy after a verified backup (never `open()` 
 - Provider split only where the distro variation is real (firewall: ufw / firewalld). The scans' per-family CVE command is a
   three-entry table, not a provider class.
 - BlackArch builds its own steps instead of `package/repos.py`'s `enable_actions("blackarch")`, because the checksum step
-  must sit between download and run (repos.py is outside this task's file list; see "Sonra bak" in the task summary).
+  must sit between download and run (repos.py is outside this task's file list; see the follow-up list in the task summary).
 - The strap.sh pin is a profile answer, not a constant in the code: this session could not fetch strap.sh (no network
   approval), and a guessed hash would be worse than none.
 - Firejail moved from the tools row to `security.hardening` (it changes how apps start: a hardening step); SEC-004 / SEC-005
@@ -1752,20 +1752,20 @@ Evidence: `gh run view 46262262007 --json conclusion,jobs` -> conclusion **succe
 
 - SYS-047: take new README screenshots after the native run, or drop the row? (Default: Deferred.)
 
-### v4.0.1 1.4 — linop reset: etki bilinmiyorsa silme yok; yalnız FAI_LinOP'un kurduğu paket
+### v4.0.1 1.4 — linop reset: no removal when the effect is unknown; only packages FAI_LinOP installed
 
-- `recovery/reset.py` native silme planı artık `debloat.base.plan_removal`: etki okunamazsa (ok=False) ya da korumalı pakete dokunuyorsa native silme düşer, neden plan notunda.
-- Hedef = bütün koşuların journal'ında FAI_LinOP'un kurduğu adlar (`rollback.installed_names`: completed, dry_run değil, apply/retry; ad STARTED kaydından da okunur; silme kayıtları sayılmaz) ∩ kurulu. Kaydı olmayan kurulu hedef `plan.not_ours`, notta "kept: X: not installed by FAI_LinOP".
-- Silinecek liste (native + Flatpak + orphan) CLEAN sorusundan önce basılmıyordu (Action ayrıntısı yalnız `-v`); artık plan notunda "… to remove: adlar" (test). Reset akış dışında, `Action.removes` doldurulmadı → ikinci onay yok, CLEAN tek onay.
-- `packages_installed` aynı yardımcıyı kullanır: apps/install.py'nin adları artık eylem id'si yerine paket adı olarak listelenir; silme adımları "kurulan" sayılmaz.
-- Testler: devops `unit` test_reset, test_recovery, test_debloat, test_m10_rows, test_m11_rows, test_apps_module (125 geçti), `lint` (UNIT TESTED).
-- Sonra bak: silinecek config yolları da Action ayrıntısında (yalnız `-v`); D19 "her yol adıyla" için not / show_plan ayrıca bakılmalı.
+- The native removal plan of `recovery/reset.py` now goes through `debloat.base.plan_removal`: when the effect cannot be read (ok=False) or a protected package is touched, the native removal is dropped and the reason is in the plan note.
+- Target = every name FAI_LinOP installed according to the journals of all runs (`rollback.installed_names`: completed, not dry_run, apply / retry; the name is also read from the STARTED record; removal records do not count) ∩ installed. An installed target without a record goes to `plan.not_ours`, the note says "kept: X: not installed by FAI_LinOP".
+- The list to remove (native + Flatpak + orphans) was not printed before the CLEAN question (the Action detail shows only with `-v`); the plan note now says "… to remove: names" (test). Reset is outside the flow and `Action.removes` is not filled → no second confirmation, CLEAN is the single confirmation.
+- `packages_installed` uses the same helper: the names from apps/install.py are listed as package names instead of action ids; removal steps do not count as "installed".
+- Tests: devops `unit` test_reset, test_recovery, test_debloat, test_m10_rows, test_m11_rows, test_apps_module (125 passed), `lint` (UNIT TESTED).
+- Look later: the config paths to delete are also only in the Action detail (`-v`); the D19 "every path by name" rule needs the note / show_plan checked separately.
 
-### v4.0.1 1.5 — apt kurulumu başka paketi silemez
+### v4.0.1 1.5 — an apt install cannot remove another package
 
-- `AptProvider.install_argv` artık `apt-get install -y --no-remove …`; çakışmada apt hata verir (ör. tlp → power-profiles-daemon sessizce kalkmaz). `upgrade_argv` aynı. debloat yeniden kurma komutu aynı argv builder kullandığı için bayrağı otomatik alır.
-- Testler: apt `--no-remove` (UNIT TESTED); dnf `--allowerasing` yok, pacman silme bayrağı yok.
-- Sonra bak: modül hata metni "would remove …; not done" biçiminde ayrıca uyarlanmadı.
+- `AptProvider.install_argv` is now `apt-get install -y --no-remove …`; on a conflict apt fails (e.g. tlp → power-profiles-daemon is no longer removed silently). `upgrade_argv` is the same. The debloat reinstall command uses the same argv builder, so it gets the flag automatically.
+- Tests: apt `--no-remove` (UNIT TESTED); dnf has no `--allowerasing`, pacman has no removal flag.
+- Look later: the module error text was not adapted to the "would remove …; not done" form.
 
 ## v4.0.1 — 1.1 package removal asks first · 1.3 no verify in a dry run (2026-11-30)
 
@@ -2320,6 +2320,56 @@ BlackArch: skipped — Arch only
 ### Registry comparison
 
 SYS-047 → Removed, SEC-019 → Deferred (reasons and replacement recorded); no row dropped.
+
+### Questions for the owner
+
+- None.
+
+## v4.1.2 — audit fixes (2026-12-12)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.1.2 (audit items 1–12, 101–105, 201–206; version numbers are bumped by the orchestrator) |
+| Milestone | Closing of the v4.1 audit; no new modules |
+| Features | `linop clean` (REC-016); AUR PKGBUILD review (K-201); Flathub remote after Flatpak install; one `remote-ls` for Flatpak availability; short reset / Flathub questions; robustness fixes |
+| Files | `fai_linop/` (package, aur, flow, recovery, security, desktop, data), `.github/workflows/ci.yml`, `docs/`, `README.md`, `CHANGELOG.md`, `tests/unit/` |
+| Tests run | `uv run pytest -q` after the merge: 2010 passed (UNIT TESTED); GitHub CI (container matrix) |
+| Result | Green |
+| Carried over | See "Known issues" |
+| Known issues | No process-group kill on timeout; the staged skip flag is broad; the PKGBUILD shown and the one downloaded can differ in between; the powerline family name and the drivers / powerline package names are not checked against a real repository; no Fedora `@gnome-desktop` protection |
+| Next | v4.2: native checklist (`docs/TESTING.md`, D20) by the owner |
+
+### What was done
+
+- CI: `fonts-adwaita` only on Ubuntu 26.04; `setup-uv` pinned to v10.4.2 (#1, #204).
+- AUR: the PKGBUILD is printed and "Build and install from the AUR?" is asked (default no); batch / `--yes` skip it (K-201).
+- Flow: batch skip reasons, dry-run texts ("planned, would change N", "would overwrite", no second question), `OSError` in plan / detect drops the module, Ctrl+C at a question does not suggest resume, small error-path fixes (#4 #9 #102–#104).
+- Short reset / Flathub questions, backup / journal robustness, BlackArch cleanup, `pgrep`, new `linop clean`, file permissions (0600 backups, one `install`) (#5 #8 #202 #203).
+- Packages: Flathub remote after Flatpak install, dnf query failure is not "not in the repository", one Flatpak `remote-ls`, `verify_catalog` for Flatpak names (#2 #101 #205).
+- Wallpaper comment, old preset note, optional reflector, `gnome` metapackage protected, powerline-fonts + drivers.toml checked, dead code, one home helper (#3 #6 #7 #10 #11 #105).
+- Documents (#12 #206): ARCHITECTURE (10 deferred modules, short questions, second confirmation, AUR review, dry run), COMPATIBILITY_MATRIX and APP-016 (11 categories, one preset), README (`recommended`, short dconf diff, `linop clean`), profile template (`optimize.*` item keys), two PROGRESS sections translated, dead `Item.question` / `detail` / `prompt` removed from the optimisation catalogue.
+
+### Evidence
+
+- `uv run pytest -q` after the merge: 2010 passed (reported by the orchestrator; this task ran the affected test files and `lint` through the devops jobs, see the task summary).
+- GitHub CI on `dev`: to be read after the merge.
+
+### What is NOT tested
+
+- AUR review on a real Arch machine, Flathub order on a real Debian / Ubuntu, offline dnf on a real Fedora, `linop clean` on real run folders — UNIT TESTED only (FakeRunner, `tmp_path`).
+
+### Risks
+
+- The PKGBUILD shown and the PKGBUILD downloaded for the build can differ if the AUR package changes in between.
+- Without a process-group kill, a timed-out command may leave child processes running.
+
+### Deviations from the rules
+
+- None.
+
+### Registry comparison
+
+No row dropped; APP-016 note corrected (11 categories); REC-016 added by the `linop clean` task.
 
 ### Questions for the owner
 

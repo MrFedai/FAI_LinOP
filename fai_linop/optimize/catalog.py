@@ -32,23 +32,12 @@ class Item:
     level: str
     default: bool
     title: str
-    question: str
     what: str
     why: str
     risk: str
     reversible: str
     short: str  # what it does and why, on the plan line
     features: tuple[str, ...] = ()
-    note: str = ""  # [item.*] detail: what it does, shown dim before the question
-
-    @property
-    def prompt(self) -> str:
-        """The short question (D37: one verb, no brackets); the level moved to ``detail``."""
-        return self.question
-
-    @property
-    def detail(self) -> str:
-        return f"{self.level}: {self.note}" if self.note else self.level
 
     def explain(self) -> list[str]:
         """The four explanation lines (plan details, shown with -v)."""
@@ -66,7 +55,7 @@ def problems(data: Mapping[str, Any]) -> list[str]:
         if not isinstance(raw, dict):
             out.append(f"{where}: not a table")
             continue
-        for key in ("title", "question", "short", *EXPLAIN):
+        for key in ("title", "short", *EXPLAIN):
             if not isinstance(raw.get(key), str) or not raw[key].strip():
                 out.append(f"{where}.{key}: required text missing")
         if isinstance(raw.get("short"), str) and len(raw["short"]) > SHORT_MAX:
@@ -92,9 +81,8 @@ def parse(data: Mapping[str, Any]) -> dict[str, Item]:
     found = problems(data)
     if found:
         raise CatalogError("data/optimizations.toml: " + "; ".join(found))
-    return {iid: Item(iid, raw["module"], raw["level"], raw["default"], raw["title"], raw["question"], raw["what"],
-                      raw["why"], raw["risk"], raw["reversible"], raw["short"], tuple(raw.get("features", ())),
-                      str(raw.get("detail", "")))
+    return {iid: Item(iid, raw["module"], raw["level"], raw["default"], raw["title"], raw["what"],
+                      raw["why"], raw["risk"], raw["reversible"], raw["short"], tuple(raw.get("features", ())))
             for iid, raw in data["item"].items()}
 
 

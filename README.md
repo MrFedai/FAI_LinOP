@@ -164,12 +164,18 @@ yes, and no driver is changed.
 | `linop runs` | list journaled runs |
 | `linop rollback [RUN] [-y]` | undo a run (default: the newest that changed something) |
 | `linop resume [RUN] [-y]` | continue an interrupted run |
+| `linop clean` | delete old run folders: the last 20 runs stay, a run that rollback / resume still needs is never deleted; prints the list, one `[y/N]` |
 | `linop reset [--confirm CLEAN]` | Smart Factory Reset (D19): explicit plan, verified backup first, typed confirmation |
 
 Global flags: `-v` / `--verbose` (package names, full tables), `--profile PATH` (default `~/.config/linop/profile.toml`),
 `--version`. Without the bootstrap: `python3 main.py --dry-run` and `python3 main.py --check` reach the same CLI.
 
-Output is short by default (one line per action); everything is also written to the log file.
+Output is short by default (one line per action); everything is also written to the log file. The GNOME settings diff is
+short too: one line per changed dconf key (a list shows only the items it gains / loses); the full diff comes with `-v`
+and is always in the log file. File diffs are always shown.
+
+Applications: one preset, ★ `recommended` = 8 apps — Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop,
+Fastfetch, Proton VPN. Every other app is listed, unticked; an installed app is never removed by deselecting it.
 
 ## Documentation
 

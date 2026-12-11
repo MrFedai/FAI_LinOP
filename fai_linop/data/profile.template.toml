@@ -111,3 +111,21 @@ items = []                # Deferred / ignored (D38): steam lutris heroic wine g
 [cleanup]
 orphans = true            # Deferred / ignored (D38 f): orphans are not removed
 cache = "trim"            # trim keeps the last package versions (never pacman -Scc) | keep
+
+# Optimisation items: one true / false per item; a missing key = the item's default (data/optimizations.toml).
+#   optimize.steps:   trim journald power zram bluetooth ananicy boot network disk memory
+#   optimize.cleanup: cache temp
+# ["optimize.steps"]
+# trim = true             # weekly SSD TRIM timer
+# journald = true         # cap the system journal at 500 MB
+# power = true            # power profiles switch
+# zram = true             # compressed swap in RAM
+# bluetooth = true        # Bluetooth on after boot
+# ananicy = false         # lower background task priority (Arch only)
+# boot = true             # boot time and failed services report
+# network = false         # link, route and DNS check
+# disk = true             # SMART health and free space
+# memory = true           # RAM, swap and largest processes report
+# ["optimize.cleanup"]
+# cache = true            # delete old package downloads
+# temp = true             # remove files left by interrupted runs
