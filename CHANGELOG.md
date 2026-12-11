@@ -28,7 +28,7 @@ Audit fixes. Evidence: unit tests (FakeRunner, `tmp_path`) and CI; no real insta
   repository"; Flatpak availability is one `remote-ls`; the `gnome` metapackage is protected from cleanup; reflector
   failing no longer stops the upgrade; `powerline-fonts` and `drivers.toml` names are checked by `verify_catalog`.
 - **File permissions:** sudo restore uses one `install -m -o -g`; the dconf dump and reset backups are 0600.
-- **Wallpaper comment and old preset names:** the profile template comment matches D18; a note explains that old preset
+- **Wallpaper comment and old preset names:** the owner profile comment matches D18 (`mode = "none"` keeps your own picture); a note explains that old preset
   names (essentials / media / cyber / remote / privacy / power) are read and ignored.
 - **Cleanup:** dead code removed (`Item.question` / `detail` / `prompt` of the optimisation catalogue, unused helpers);
   one home-directory helper.
