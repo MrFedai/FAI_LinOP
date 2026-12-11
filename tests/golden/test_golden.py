@@ -100,7 +100,7 @@ def test_gno_default_wallpaper_is_solid_black():
     full = render("gno", src("gno.conf"), Inputs(USER, HOME, blackarch=True))
     assert full == golden("gno.blackarch.conf")
     assert check("gno", src("gno.conf"), full, inputs=Inputs(USER, HOME, blackarch=True)) == []
-    assert changed_numbers(src("gno.conf"), full) == {3, 4, 5, 6, 42, 43}  # 3 + 2 wallpaper keys, 1 placeholder
+    assert changed_numbers(src("gno.conf"), full) == {2, 3, 4, 5, 35, 36}  # 3 + 2 wallpaper keys, 1 placeholder
     text = out.decode()
     assert "picture-uri=''\n" in text and "picture-uri-dark=''\n" in text and text.count("picture-options='none'") == 2
     assert "primary-color='#000000000000'" in text and "USER_PLACEHOLDER" not in text
@@ -122,7 +122,7 @@ def test_gno_owner_values_survive():
 
 def test_gno_distro_theme_changes_only_the_two_theme_keys():
     out = render("gno", src("gno.conf"), Inputs(USER, HOME, distro_theme="Yaru-blue-dark"))
-    assert changed_numbers(golden("gno.none.conf"), out) == {24, 25}
+    assert changed_numbers(golden("gno.none.conf"), out) == {22, 23}
     assert check("gno", src("gno.conf"), out, USER, "Yaru-blue-dark") == []
     assert check("gno", src("gno.conf"), out, USER)  # without the theme input the same bytes violate D8
     with pytest.raises(SubstitutionError):
@@ -133,8 +133,8 @@ def test_gno_gtk_theme_fallback_changes_only_the_gtk_theme_line():
     """D18 #1 (owner 2026-11-30, v4.0.1): adw-gtk3 not installable here -> gtk-theme='Adwaita-dark', nothing else."""
     out = render("gno", src("gno.conf"), Inputs(USER, HOME, gtk_theme="Adwaita-dark"))
     none = golden("gno.none.conf").decode().replace("gtk-theme='adw-gtk3-dark'\n", "gtk-theme='Adwaita-dark'\n")
-    assert out == none.encode()  # = the solid-black golden with line 24 only
-    assert changed_numbers(golden("gno.none.conf"), out) == {24}
+    assert out == none.encode()  # = the solid-black golden with line 22 only
+    assert changed_numbers(golden("gno.none.conf"), out) == {22}
     assert check("gno", src("gno.conf"), out, USER, gtk_theme="Adwaita-dark") == []
     assert check("gno", src("gno.conf"), out, USER)  # without the fallback input the same bytes violate D8
     assert check("gno", src("gno.conf"), out, USER, gtk_theme="Adwaita")  # only the given name is allowed
@@ -197,8 +197,8 @@ def test_gno_blackarch_folder_only_when_selected():
 def test_gno_chrome_flatpak_favourite():
     inputs = Inputs(USER, HOME, chrome_desktop="com.google.Chrome.desktop")
     out = render("gno", src("gno.conf"), inputs)
-    assert changed_numbers(golden("gno.none.conf"), out) == {99}
-    line = out.decode().splitlines()[98]
+    assert changed_numbers(golden("gno.none.conf"), out) == {92}
+    line = out.decode().splitlines()[91]
     assert line == ("favorite-apps=['org.gnome.Nautilus.desktop', 'terminator.desktop', 'com.google.Chrome.desktop', "
                     "'org.telegram.desktop.desktop', 'com.anthropic.Claude.desktop']")
     assert check("gno", src("gno.conf"), out, inputs=inputs) == []

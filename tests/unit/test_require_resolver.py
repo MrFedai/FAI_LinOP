@@ -31,8 +31,8 @@ ARCH_ONLY = (N, U, U, U)  # packaged on Arch only: Fedora's Hyprland is COPR-onl
 
 # columns: arch, debian, ubuntu, fedora
 EXPECTED = {
-    "gno.font.adwaita-sans": ALL_FALLBACK,  # adwaita-fonts not mapped yet -> fontconfig chain, reported
-    "gno.font.adwaita-mono": ALL_FALLBACK,
+    "gno.font.adwaita-sans": (B, B, N, B),  # fonts-adwaita verified on Ubuntu only; elsewhere fontconfig chain, reported
+    "gno.font.adwaita-mono": (B, B, N, B),
     "gno.gtk-theme.adw-gtk3-dark": (N, B, B, N),  # adw-gtk-theme / adw-gtk3-theme; Debian family: Adwaita dark
     "gno.icon-theme.adwaita": ALL_NATIVE,
     "gno.cursor.default": ALL_NATIVE,
@@ -43,7 +43,7 @@ EXPECTED = {
     "gno.app.google-chrome": (N, F, F, F),  # AUR on Arch, Flathub elsewhere (D22)
     "gno.app.telegram-desktop": (N, F, F, F),  # Arch repo, Flathub elsewhere (v3.1.0 choice)
     "gno.path.wallpaper": ALL_FALLBACK,  # solid black (D18)
-    "terminator.font.adwaita-mono": ALL_FALLBACK,
+    "terminator.font.adwaita-mono": (B, B, N, B),
     "terminator.app.terminator": ALL_NATIVE,
     "hyprland.app.terminator": ALL_NATIVE,
     "hyprland.app.nautilus": ALL_NATIVE,
@@ -120,7 +120,7 @@ def test_missing_mappings_are_reported_never_guessed():
                 assert r.path in ("fallback", "unsupported") and r.package is None
             else:
                 assert not r.missing_mapping
-    assert set(TABLE.unmapped) == {"adwaita-fonts", "font-iosevka-nerd", "wireplumber", "playerctl"}
+    assert set(TABLE.unmapped) == {"font-iosevka-nerd", "wireplumber", "playerctl"}
     assert all(pid not in CATALOG for pid in TABLE.unmapped)
 
 
@@ -148,7 +148,7 @@ def test_font_fallback_uses_the_profile_order_without_the_requested_font():
 
 def test_font_without_a_fallback_chain_is_unsupported_and_says_why():
     r = resolver("debian", fonts={}).resolve(TABLE.get("terminator.font.adwaita-mono"))
-    assert r.path == "unsupported" and "not in data/packages.toml" in r.line
+    assert r.path == "unsupported" and "not verified" in r.line  # Debian: fonts-adwaita not verified (packages.toml)
 
 
 def test_flatpak_only_where_it_makes_sense_and_when_allowed():

@@ -97,7 +97,7 @@ apply = true              # GNOME / Hyprland use their native files (D8); KDE / 
 #   description = ""
 
 [wallpaper]
-mode = "none"             # none = solid black (D18 default) | file
+mode = "none"             # none = solid black (D18 default; your own wallpaper is kept) | file
 file = ""                 # image path when mode = "file"
 options = "zoom"          # GNOME picture-options when mode = "file": none wallpaper centered scaled stretched zoom spanned
 repo = "https://github.com/MrFedai/wallp"   # optional private wallpaper repo, cloned with your git credentials (D25)

@@ -1368,6 +1368,14 @@ debian = { unavailable = "Debian status not verified; D35 reports the missing th
 ubuntu = { unavailable = "not packaged for 24.04 (v3.1.0 catalog); D35 reports the missing theme" }
 fedora = "adw-gtk3-theme"
 
+[pkg.adwaita-fonts]
+groups = ["gnome"]
+description = "Adwaita Sans / Adwaita Mono fonts (gno.conf font-name / monospace-font-name, terminator config; D35)"
+arch = { unavailable = "adwaita-fonts is a known name, not verified against the repository (2026-12-11); fontconfig fallback + report (D34e)" }
+debian = { unavailable = "fonts-adwaita is a known name, not verified for Debian 13 (2026-12-11); fontconfig fallback + report (D34e)" }
+ubuntu = { repo = "fonts-adwaita", note = "verified on Ubuntu 26.04 (apt-cache policy fonts-adwaita: Candidate 49.0+dfsg-2, 2026-12-11); that it ships both Sans and Mono was not checked" }
+fedora = { unavailable = "adwaita-sans-fonts / adwaita-mono-fonts are known names, not verified against the repository (2026-12-11); fontconfig fallback + report (D34e)" }
+
 [pkg.gnome-shell-extension-clipboard-indicator]
 groups = ["gnome"]
 description = "Clipboard indicator extension"

@@ -125,13 +125,13 @@ def test_gnome_fonts_are_requested_with_their_chains(make_ctx, tmp_path, isolate
 
 # ------------------------------------------------------------------ plan / apply / verify
 def test_missing_requested_font_falls_back_and_is_reported(make_ctx, tmp_path, isolated_home):
-    """Arch, Adwaita Mono not installed and not mapped (reported), JetBrains Mono installed -> fallback file only."""
+    """Arch, Adwaita Mono not installed, no verified Arch package (reported), JetBrains Mono installed -> fallback only."""
     fonts = Fonts(["JetBrains Mono", "DejaVu Sans Mono"], match={"Adwaita Mono": "JetBrains Mono"})
     ctx = context(make_ctx, tmp_path, runner=runner_for(fonts=fonts), profile=OWNER)
     plan, result, checks = run(FontsModule(), ctx)
     assert [a.id for a in plan.actions] == ["file:50-linop-fallback.conf", "fc-cache"]
     notes = "\n".join(plan.notes)
-    assert "Adwaita Mono: fallback" in notes and "not in data/packages.toml" in notes
+    assert "Adwaita Mono: fallback" in notes and "not verified" in notes
     assert result.status == "completed" and all(c.ok for c in checks), checks
     assert ("fc-cache", "-f") in [c.argv for c in ctx.runner.calls]
     assert b"<family>Adwaita Mono</family>" in target(isolated_home).read_bytes()
