@@ -1,6 +1,7 @@
 """Private wallpaper repository (D25, DSK-024) — a step of the GNOME module.
 
-Default = no image: solid black (D18). Only with ``wallpaper.mode = "file"`` whose file is missing and lies inside
+Default = no image: solid black (D18) — unless the user already chose a picture in dconf and the profile names none
+(owner 2026-12-11, v4.1.1): then gno.conf's wallpaper keys are left out and the picture stays ("kept (yours)"). Only with ``wallpaper.mode = "file"`` whose file is missing and lies inside
 ``~/Pictures/wallp`` does FAI_LinOP clone (or fast-forward) ``wallpaper.repo`` there, with the user's OWN git
 credentials (credential helper / SSH key); git never prompts (``GIT_TERMINAL_PROMPT=0``), so without access the step
 fails with a clear message and the background stays black. Nothing is downloaded from the public repo (D25).
@@ -22,13 +23,35 @@ TIMEOUT = 600.0
 REPO_PREFIXES = ("https://", "ssh://", "git@")  # nothing else: no options, ext:: helpers, file:// or local paths
 
 
+PICTURE_KEYS = ("/org/gnome/desktop/background/picture-uri", "/org/gnome/desktop/background/picture-uri-dark")
+
+
 def expand(path: str, home: Path) -> Path:
     return home / path[2:] if path.startswith("~/") else Path(path)
 
 
-def plan_wallpaper(ctx: Context) -> tuple[Action | None, list[str]]:
+def user_picture(ctx: Context) -> bool:
+    """The user chose a picture themselves (D18, owner 2026-12-11): ``picture-uri`` or ``picture-uri-dark`` is set
+    in the user's dconf database to a non-empty URI. Unset (empty output = the distribution default) or ``''`` (an
+    earlier FAI_LinOP run made it solid black) is not a choice. Read-only; dconf missing = not chosen."""
+    for key in PICTURE_KEYS:
+        res = ctx.runner.run(("dconf", "read", key), mutating=False)
+        value = res.stdout.strip() if res.ok else ""
+        if value not in ("", "''", '""'):
+            return True
+    return False
+
+
+def kept(ctx: Context) -> bool:
+    """No profile picture (``wallpaper.mode`` is not "file") and the user's own picture is set: leave it alone."""
+    return ctx.profile.setting("wallpaper", "mode") != "file" and user_picture(ctx)
+
+
+def plan_wallpaper(ctx: Context, keep: bool = False) -> tuple[Action | None, list[str]]:
     profile = ctx.profile
     mode, file, repo = (profile.setting("wallpaper", k) for k in ("mode", "file", "repo"))
+    if keep:
+        return None, ["wallpaper: kept (yours)"]
     if mode != "file":
         return None, ["wallpaper: none — solid black background (D18 default); the private repo is not needed"]
     home = home_of()

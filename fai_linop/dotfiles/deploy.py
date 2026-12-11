@@ -92,7 +92,7 @@ def render_dotfile(dotfile: Dotfile, inputs: Inputs, repo_root: Path = REPO_ROOT
     """The bytes to deploy; refuses (PlanError) a rendering that differs from the repo by more than D18."""
     source = (repo_root / dotfile.source).read_bytes()
     rendered = render(dotfile.rule, source, inputs)
-    problems = check(dotfile.rule, source, rendered, inputs.user, inputs.distro_theme, inputs.gtk_theme)
+    problems = check(dotfile.rule, source, rendered, inputs=inputs)
     if problems:
         raise PlanError(f"{dotfile.name}: rendering violates D8/D18, not deployed: {'; '.join(problems[:3])}")
     return rendered

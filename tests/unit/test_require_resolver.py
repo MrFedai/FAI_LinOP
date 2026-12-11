@@ -42,7 +42,6 @@ EXPECTED = {
     "gno.app.terminator": ALL_NATIVE,
     "gno.app.google-chrome": (N, F, F, F),  # AUR on Arch, Flathub elsewhere (D22)
     "gno.app.telegram-desktop": (N, F, F, F),  # Arch repo, Flathub elsewhere (v3.1.0 choice)
-    "gno.app.power-profiles-daemon": ALL_NATIVE,
     "gno.path.wallpaper": ALL_FALLBACK,  # solid black (D18)
     "terminator.font.adwaita-mono": ALL_FALLBACK,
     "terminator.app.terminator": ALL_NATIVE,
@@ -98,7 +97,7 @@ def test_inventory_section_3_is_covered():
     section = audit.split("## 9. Configuration dependencies", 1)[1].split("## 10.", 1)[0]
     names = {r.name.casefold() for r in TABLE} | {r.package for r in TABLE}
     for needed in ("adwaita sans", "adwaita mono", "adw-gtk3-dark", "clipboard-indicator@tudmotu.com", "nautilus",
-                   "terminator", "google-chrome", "power-profiles-daemon", "wofi", "nm-applet", "wpctl",
+                   "terminator", "google-chrome", "wofi", "nm-applet", "wpctl",  # power profile: removed 2026-12-11
                    "brightnessctl", "playerctl", "hyprlock", "iosevka nerd font", "~/.current.wall", ".face.icon",
                    "loginctl", "hyprctl", "systemctl", "jetbrainsmono nerd font"):
         assert needed in names, needed

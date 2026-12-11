@@ -19,8 +19,15 @@ Elsewhere (owner 2026-11-30, v4.0.1, D18 #1): when adw-gtk3-dark is neither inst
 ``~/.themes``, ``~/.local/share/themes``) nor installed by this run (D35 resolver: not packaged here), ``gtk-theme``
 alone is rendered as GTK's built-in ``Adwaita-dark``; the plan says so. Yaru wins when both apply.
 
-What gno.conf references and this distribution lacks (adw-gtk3 theme, Adwaita fonts, the Flatpak desktop id of
-Chrome in ``favorite-apps``) is reported by the D35 resolver, never patched into the file.
+D18 #1 additions (owner 2026-12-11, v4.1.1), all detected read-only:
+  * the ``blackArch`` app folder (its section + the item in ``folder-children``) is written only when BlackArch is
+    selected (profile ``security.blackarch`` on with action install) or already active in pacman.conf;
+  * ``google-chrome.desktop`` in ``favorite-apps`` -> ``com.google.Chrome.desktop`` when only the Flatpak Chrome is
+    installed (its exported .desktop file exists, the native one does not); both or native only: gno.conf's name;
+  * no profile picture and the user's own picture set in dconf: the wallpaper keys are left out ("kept (yours)").
+
+What gno.conf references and this distribution lacks (adw-gtk3 theme, Adwaita fonts) is reported by the D35
+resolver, never patched into the file.
 """
 
 from __future__ import annotations
@@ -40,9 +47,12 @@ from fai_linop.desktop import nautilus, wallpaper
 from fai_linop.desktop.theme import BUILTIN_GTK_DARK
 from fai_linop.desktop.base import DesktopModule, running_desktop, session_of
 from fai_linop.dotfiles import deploy as dot_deploy
+from fai_linop.dotfiles.substitute import CHROME_DESKTOP, Wallpaper
 from fai_linop.fonts.manager import (StepOutcome, apply_actions, distribution, package_manager, rollback_files,
                                      verify_files)
+from fai_linop.package.pacman import PACMAN_CONF
 from fai_linop.require.resolver import home_of
+from fai_linop.security import blackarch as blackarch_module
 
 GNO_DOTFILE = "configs/gno.conf"
 APP_FOLDERS = "org/gnome/desktop/app-folders"
@@ -54,6 +64,10 @@ EXTENSIONS_GET = ("gsettings", "get", "org.gnome.shell", "enabled-extensions")
 GTK_REQUIREMENT = "gno.gtk-theme.adw-gtk3-dark"  # gno.conf's gtk-theme (requirements.toml)
 THEME_REQUIREMENTS = (GTK_REQUIREMENT, "gno.icon-theme.adwaita")  # replaced by distro_theme()
 ACCENT_GET = ("gsettings", "get", "org.gnome.desktop.interface", "accent-color")
+CHROME_FLATPAK_DESKTOP = "com.google.Chrome.desktop"
+NATIVE_APPLICATIONS = "usr/share/applications"  # under DesktopModule.root
+FLATPAK_APPLICATIONS = "var/lib/flatpak/exports/share/applications"  # system installation, under root
+USER_FLATPAK_APPLICATIONS = ".local/share/flatpak/exports/share/applications"  # user installation, under $HOME
 
 Keyfile = dict[str, dict[str, str]]
 
@@ -243,8 +257,10 @@ class GnomeModule(DesktopModule):
             plan.actions += trash
             plan.notes.append("Files: Ctrl+D works after Files restarts (close its windows, or nautilus -q)")
 
-        rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), self._inputs(ctx, theme, gtk)).decode(
-            "utf-8", "surrogateescape")
+        inputs = self._inputs(ctx, theme, gtk)
+        if inputs.chrome_desktop:
+            plan.notes.append(f"gno.conf · favorite-apps: Chrome from Flatpak ({inputs.chrome_desktop})")
+        rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), inputs).decode("utf-8", "surrogateescape")
         wanted = parse_keyfile(rendered)
         dump = ctx.runner.run(DUMP, mutating=False)
         current = parse_keyfile(dump.stdout) if dump.ok else {}
@@ -264,7 +280,7 @@ class GnomeModule(DesktopModule):
 
         if clipboard:
             self._plan_extension(ctx, rows, plan)
-        action, notes = wallpaper.plan_wallpaper(ctx)
+        action, notes = wallpaper.plan_wallpaper(ctx, keep=inputs.wallpaper_kept)
         plan.notes += notes
         if action is not None:
             plan.actions.append(action)
@@ -274,10 +290,28 @@ class GnomeModule(DesktopModule):
         theme = self.distro_theme(ctx)
         return self._inputs(ctx, theme, "" if theme else self.gtk_fallback(self.requirements(ctx)))
 
-    @staticmethod
-    def _inputs(ctx: Context, theme: str, gtk: str) -> Any:
-        return dataclasses.replace(dot_deploy.inputs_from(ctx.profile, user=getuser(), home=home_of()),
-                                   distro_theme=theme, gtk_theme=gtk)
+    def _inputs(self, ctx: Context, theme: str, gtk: str) -> Any:
+        home = home_of()
+        base = dot_deploy.inputs_from(ctx.profile, user=getuser(), home=home)
+        return dataclasses.replace(base, distro_theme=theme, gtk_theme=gtk, blackarch=self.blackarch_selected(ctx),
+                                   chrome_desktop=self.chrome_desktop(home),
+                                   wallpaper=Wallpaper("keep") if wallpaper.kept(ctx) else base.wallpaper)
+
+    def blackarch_selected(self, ctx: Context) -> bool:
+        """D18 #1: the blackArch app folder belongs in the rendering — BlackArch is chosen in the profile (on, action
+        install) or already active in pacman.conf (read-only)."""
+        profile = ctx.profile
+        if profile.module_enabled(blackarch_module.MODULE_ID) and \
+                profile.get(blackarch_module.MODULE_ID, "action", "install") == "install":
+            return True
+        return blackarch_module.blackarch_active(ctx, self.root / PACMAN_CONF.relative_to("/"))
+
+    def chrome_desktop(self, home: Path) -> str:
+        """D18 #1: ``com.google.Chrome.desktop`` when only the Flatpak Chrome is installed; "" = gno.conf's name."""
+        native = (self.root / NATIVE_APPLICATIONS / CHROME_DESKTOP).is_file()
+        flatpak = any((folder / CHROME_FLATPAK_DESKTOP).is_file()
+                      for folder in (self.root / FLATPAK_APPLICATIONS, home / USER_FLATPAK_APPLICATIONS))
+        return CHROME_FLATPAK_DESKTOP if flatpak and not native else ""
 
     @staticmethod
     def gtk_fallback(rows: list[Any]) -> str:

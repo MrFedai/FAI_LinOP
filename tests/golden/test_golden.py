@@ -1,9 +1,15 @@
 """D8 / D18 acceptance (CFG-004, CFG-012, CFG-013): repo dotfile vs deployed rendering differs ONLY by D18.
 
-Golden files in this folder were built from configs/ with plain text tools (sed / head / tail), never by the
-code under test: gno.none.conf + hyprlock.no-axshell.conf are the v3.1.0 goldens (re-verified with diff),
-gno.file.conf = sed s/USER_PLACEHOLDER/arcontest/g, hyprland.*.conf = lines 1-18 + block + lines 24-end.
-configs.sha256 locks every file of configs/ (byte for byte unchanged since v3.1.0).
+Golden files in this folder were built from configs/ with plain text tools (sed / head / tail / cp + hand edits),
+never by the code under test: hyprlock.no-axshell.conf is the v3.1.0 golden (re-verified with diff),
+hyprland.*.conf = lines 1-18 + block + lines 24-end. gno.*.conf were rebuilt on 2026-12-11 (v4.1.1, owner-approved
+gno.conf content change) by copying configs/gno.conf and editing only the D18 lines by hand:
+gno.blackarch.conf = wallpaper keys solid black + USER_PLACEHOLDER -> arcontest (BlackArch selected);
+gno.none.conf = gno.blackarch.conf without the blackArch folder section and without 'blackArch' in folder-children;
+gno.file.conf = USER_PLACEHOLDER -> arcontest, blackArch left out; gno.kept.conf = gno.file.conf without the five
+wallpaper key lines (the user's own picture is kept).
+configs.sha256 locks every file of configs/ (gno.conf changed by the owner on 2026-12-11, the rest unchanged since
+v3.1.0).
 """
 
 from __future__ import annotations
@@ -91,7 +97,10 @@ def test_gno_default_wallpaper_is_solid_black():
     out = render("gno", src("gno.conf"), Inputs(USER, HOME))
     assert out == golden("gno.none.conf")
     assert check("gno", src("gno.conf"), out, USER) == []
-    assert changed_numbers(src("gno.conf"), out) == {3, 4, 5, 6, 42, 43}  # 3 + 2 wallpaper keys, 1 placeholder
+    full = render("gno", src("gno.conf"), Inputs(USER, HOME, blackarch=True))
+    assert full == golden("gno.blackarch.conf")
+    assert check("gno", src("gno.conf"), full, inputs=Inputs(USER, HOME, blackarch=True)) == []
+    assert changed_numbers(src("gno.conf"), full) == {3, 4, 5, 6, 42, 43}  # 3 + 2 wallpaper keys, 1 placeholder
     text = out.decode()
     assert "picture-uri=''\n" in text and "picture-uri-dark=''\n" in text and text.count("picture-options='none'") == 2
     assert "primary-color='#000000000000'" in text and "USER_PLACEHOLDER" not in text
@@ -113,7 +122,7 @@ def test_gno_owner_values_survive():
 
 def test_gno_distro_theme_changes_only_the_two_theme_keys():
     out = render("gno", src("gno.conf"), Inputs(USER, HOME, distro_theme="Yaru-blue-dark"))
-    assert changed_numbers(src("gno.conf"), out) == {3, 4, 5, 6, 24, 25, 42, 43}
+    assert changed_numbers(golden("gno.none.conf"), out) == {24, 25}
     assert check("gno", src("gno.conf"), out, USER, "Yaru-blue-dark") == []
     assert check("gno", src("gno.conf"), out, USER)  # without the theme input the same bytes violate D8
     with pytest.raises(SubstitutionError):
@@ -143,6 +152,78 @@ def test_gno_check_rejects_anything_else():
     assert any("gtk-theme" in p for p in check("gno", src("gno.conf"), bad, USER))
     dropped = out.replace("picture-uri-dark=''\n", "").encode()
     assert check("gno", src("gno.conf"), dropped, USER)
+    other_line = out.replace("show-banners=false\n", "").encode()
+    assert check("gno", src("gno.conf"), other_line, USER)  # only the D18 lines may be left out
+
+
+# ------------------------------------------------------------------ gno.conf D18 #1 additions (owner 2026-12-11)
+D18_GNO_KEYS = ("picture-uri=", "picture-uri-dark=", "picture-options=", "# Script buradaki", "folder-children=")
+
+
+def test_gno_diff_is_only_the_d18_list():
+    """repo gno.conf vs every rendering: removed / added lines are D18 lines only (two new items included)."""
+    renders = {
+        "none": Inputs(USER, HOME),
+        "blackarch": Inputs(USER, HOME, blackarch=True),
+        "chrome": Inputs(USER, HOME, chrome_desktop="com.google.Chrome.desktop"),
+        "kept": Inputs(USER, HOME, Wallpaper("keep")),
+        "file": Inputs(USER, HOME, Wallpaper("file", "~/Pictures/wallp/default.jpg")),
+    }
+    blackarch_section = golden("gno.blackarch.conf").decode().split("[org/gnome/desktop/app-folders/folders/blackArch]")
+    blackarch_lines = {"[org/gnome/desktop/app-folders/folders/blackArch]\n",
+                       *blackarch_section[1].split("[org/gnome/desktop/app-folders/folders/devtools]")[0]
+                       .splitlines(True)}
+    for name, inputs in renders.items():
+        out = render("gno", src("gno.conf"), inputs)
+        assert check("gno", src("gno.conf"), out, inputs=inputs) == [], name
+        removed, added = changed_lines(src("gno.conf"), out)
+        for line in removed + added:
+            assert (line.startswith(D18_GNO_KEYS) or line in blackarch_lines
+                    or (name == "chrome" and line.startswith("favorite-apps="))), (name, line)
+
+
+def test_gno_blackarch_folder_only_when_selected():
+    off = render("gno", src("gno.conf"), Inputs(USER, HOME)).decode()
+    assert "blackArch" not in off and "BlackArch" not in off
+    assert "folder-children=['devtools', 'social', 'office', 'media', 'util', 'remote']\n" in off
+    on = render("gno", src("gno.conf"), Inputs(USER, HOME, blackarch=True))
+    assert on == golden("gno.blackarch.conf")
+    assert "folder-children=['blackArch','devtools'," in on.decode()
+    # the check follows the input: the full folder is a violation when BlackArch is off, and the other way round
+    assert check("gno", src("gno.conf"), on, USER)
+    assert check("gno", src("gno.conf"), off.encode(), inputs=Inputs(USER, HOME, blackarch=True))
+
+
+def test_gno_chrome_flatpak_favourite():
+    inputs = Inputs(USER, HOME, chrome_desktop="com.google.Chrome.desktop")
+    out = render("gno", src("gno.conf"), inputs)
+    assert changed_numbers(golden("gno.none.conf"), out) == {99}
+    line = out.decode().splitlines()[98]
+    assert line == ("favorite-apps=['org.gnome.Nautilus.desktop', 'terminator.desktop', 'com.google.Chrome.desktop', "
+                    "'org.telegram.desktop.desktop', 'com.anthropic.Claude.desktop']")
+    assert check("gno", src("gno.conf"), out, inputs=inputs) == []
+    assert check("gno", src("gno.conf"), out, USER)  # without the Chrome input the same bytes violate D8
+    with pytest.raises(SubstitutionError):
+        render("gno", src("gno.conf"), Inputs(USER, HOME, chrome_desktop="x'; rm"))
+
+
+def test_gno_users_wallpaper_is_kept():
+    inputs = Inputs(USER, HOME, Wallpaper("keep"))
+    out = render("gno", src("gno.conf"), inputs)
+    assert out == golden("gno.kept.conf")
+    assert "picture-" not in out.decode()  # dconf load leaves the user's picture alone
+    assert check("gno", src("gno.conf"), out, inputs=inputs) == []
+    assert check("gno", src("gno.conf"), out, USER)  # without the keep input the missing keys violate D8
+    assert check("gno", src("gno.conf"), golden("gno.none.conf"), inputs=inputs)  # kept means NOT written
+
+
+def test_gno_conf_owner_cleanup():
+    """Owner-approved content changes (2026-12-11): removed lines stay removed, D28 removals out of the folders."""
+    text = src("gno.conf").decode()
+    assert "last-selected-power-profile" not in text
+    for app in ("x11vnc", "stacer", "stirling", "pinokio", "flameshot", "switcheroo"):
+        assert app not in text.casefold(), app
+    assert "sources=[('xkb', 'us')]" in text and "lv3:ralt_switch" in text
 
 
 def test_gno_wallpaper_path_must_be_a_safe_dconf_string():
@@ -222,7 +303,9 @@ def test_verbatim_files_are_byte_identical(rel):
 def test_line_endings_are_kept():
     crlf = src("gno.conf").replace(b"\n", b"\r\n")
     out = render("gno", crlf, Inputs(USER, HOME))
-    assert out.count(b"\r\n") == crlf.count(b"\r\n") and check("gno", crlf, out, USER) == []
+    assert b"\n" not in out.replace(b"\r\n", b"") and check("gno", crlf, out, USER) == []
+    full = render("gno", crlf, Inputs(USER, HOME, blackarch=True))  # nothing left out: every line ending kept
+    assert full.count(b"\r\n") == crlf.count(b"\r\n")
     hypr = src("hypr/hyprland.conf").replace(b"\n", b"\r\n")
     out = render("hyprland", hypr, Inputs(USER, HOME, monitor_block=monitor_block([], [])))
     assert b"\n" not in out.replace(b"\r\n", b"") and check("hyprland", hypr, out) == []

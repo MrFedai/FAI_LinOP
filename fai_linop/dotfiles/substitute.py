@@ -6,8 +6,12 @@
                Ubuntu with Yaru installed: gtk-theme / icon-theme in [org/gnome/desktop/interface] -> the
                distribution's dark Yaru (owner 2026-11-30: adw-gtk3 is not packaged there, Yaru looks right);
                elsewhere, adw-gtk3 neither installed nor installable: gtk-theme alone -> GTK's built-in
-               Adwaita-dark (owner 2026-11-30, v4.0.1); Yaru wins when both apply
-    hyprland   every `monitor=` line (active or commented) -> ONE generated block between the markers,
+               Adwaita-dark (owner 2026-11-30, v4.0.1); Yaru wins when both apply;
+               wallpaper "keep" (owner 2026-12-11, v4.1.1: no profile picture and the user chose one in dconf): the
+               wallpaper keys of both sections are left out, so `dconf load` leaves the user's picture alone;
+               BlackArch not selected: the [.../folders/blackArch] section and 'blackArch' in folder-children are left
+               out; only the Flatpak Chrome installed: 'google-chrome.desktop' in favorite-apps -> its desktop name
+    hyprland  every `monitor=` line (active or commented) -> ONE generated block between the markers,
                placed where the first monitor line was; every other line untouched
     hyprlock   Ax-Shell absent: the Ax-Shell colours `source` line -> ~/.config/hypr/linop-colors.conf
     verbatim   byte-identical (terminator/config, hypridle.conf, linop-colors.conf)
@@ -30,6 +34,13 @@ WALLPAPER_SECTIONS = ("org/gnome/desktop/background", "org/gnome/desktop/screens
 WALLPAPER_KEYS = ("picture-uri", "picture-uri-dark", "picture-options")
 THEME_SECTION = "org/gnome/desktop/interface"
 THEME_KEYS = ("gtk-theme", "icon-theme")
+FOLDERS_SECTION = "org/gnome/desktop/app-folders"
+FOLDERS_KEY = "folder-children"
+BLACKARCH_FOLDER = "blackArch"
+BLACKARCH_SECTION = f"{FOLDERS_SECTION}/folders/{BLACKARCH_FOLDER}"
+FAVORITES_SECTION = "org/gnome/shell"
+FAVORITES_KEY = "favorite-apps"
+CHROME_DESKTOP = "google-chrome.desktop"  # gno.conf's favourite (native Chrome)
 
 MONITOR_BEGIN = "# >>> FAI_LinOP monitors (generated) >>>"
 MONITOR_END = "# <<< FAI_LinOP monitors <<<"
@@ -46,7 +57,7 @@ class SubstitutionError(ValueError):
 
 @dataclass(frozen=True)
 class Wallpaper:
-    mode: str = "none"  # none | file
+    mode: str = "none"  # none | file | keep (the user's own picture: the wallpaper keys are left out)
     file: str = ""
     options: str = "zoom"
 
@@ -62,6 +73,12 @@ class Inputs:
     axshell: bool = False  # Ax-Shell installed (its colors.conf exists)
     distro_theme: str = ""  # gno.conf: gtk-theme + icon-theme replaced by this (Ubuntu: "Yaru-blue-dark"); "" = keep
     gtk_theme: str = ""  # gno.conf: gtk-theme alone replaced by this (adw-gtk3 not installable: "Adwaita-dark")
+    blackarch: bool = False  # gno.conf: the blackArch app folder is written only when BlackArch is selected
+    chrome_desktop: str = ""  # gno.conf favorite-apps: google-chrome.desktop -> this ("" = keep gno.conf's name)
+
+    @property
+    def wallpaper_kept(self) -> bool:
+        return self.wallpaper.mode == "keep"
 
 
 # ------------------------------------------------------------------ helpers
@@ -92,6 +109,8 @@ def _key(line: str) -> str | None:
 def wallpaper_values(inputs: Inputs) -> dict[str, str]:
     """GVariant values of the three wallpaper keys (D18 #1)."""
     wp = inputs.wallpaper
+    if wp.mode == "keep":  # the keys are left out of the rendering (render_gno)
+        return {}
     if wp.mode == "none":
         return {"picture-uri": "''", "picture-uri-dark": "''", "picture-options": "'none'"}
     if wp.mode != "file" or not wp.file:
@@ -122,6 +141,32 @@ def theme_for(section: str | None, key: str | None, distro_theme: str, gtk_theme
     return gtk_theme if key == "gtk-theme" else ""
 
 
+def gno_dropped(section: str | None, key: str | None, blackarch: bool, wallpaper_kept: bool) -> bool:
+    """A gno.conf line D18 #1 leaves out: the blackArch folder (BlackArch not selected), the wallpaper keys (kept)."""
+    if section == BLACKARCH_SECTION:
+        return not blackarch
+    return wallpaper_kept and section in WALLPAPER_SECTIONS and key in WALLPAPER_KEYS
+
+
+def without_blackarch(line: str) -> str:
+    """The folder-children line without its 'blackArch' item (separator and spacing of the rest untouched)."""
+    item = f"'{BLACKARCH_FOLDER}'"
+    for pattern in (rf"{item}\s*,\s*", rf"\s*,\s*{item}", item):
+        new = re.sub(pattern, "", line, count=1)
+        if new != line:
+            return new
+    return line
+
+
+def gno_line(section: str | None, key: str | None, line: str, blackarch: bool, chrome: str) -> str:
+    """folder-children / favorite-apps after D18 #1 (blackArch item, Chrome desktop name); other lines unchanged."""
+    if not blackarch and section == FOLDERS_SECTION and key == FOLDERS_KEY:
+        return without_blackarch(line)
+    if chrome and section == FAVORITES_SECTION and key == FAVORITES_KEY:
+        return line.replace(f"'{CHROME_DESKTOP}'", theme_value(chrome), 1)
+    return line
+
+
 # ------------------------------------------------------------------ renderers (D18 #1-#3)
 def render_gno(source: bytes, inputs: Inputs) -> bytes:
     values = wallpaper_values(inputs)
@@ -130,6 +175,9 @@ def render_gno(source: bytes, inputs: Inputs) -> bytes:
     for line in _decode(source).splitlines(keepends=True):
         section = _section(line) or section
         key = _key(line)
+        if gno_dropped(section, key, inputs.blackarch, inputs.wallpaper_kept):
+            continue
+        line = gno_line(section, key, line, inputs.blackarch, inputs.chrome_desktop)
         if section in WALLPAPER_SECTIONS and key in WALLPAPER_KEYS:
             out.append(f"{key}={values[key]}{_ending(line)}")
             continue
@@ -205,13 +253,18 @@ def _compare(expected: Sequence[str], got: Sequence[str], label: str) -> list[st
     return [f"{label}:{i}: expected {e!r}, got {g!r}" for i, (e, g) in enumerate(zip(expected, got), 1) if e != g]
 
 
-def _check_gno(src: list[str], dep: list[str], user: str, theme: str = "", gtk_theme: str = "") -> list[str]:
-    if len(src) != len(dep):
-        return [f"gno: line count {len(dep)} != {len(src)}"]
-    problems: list[str] = []
+def _check_gno(src: list[str], dep: list[str], user: str, theme: str = "", gtk_theme: str = "", *,
+               blackarch: bool = False, chrome: str = "", wallpaper_kept: bool = False) -> list[str]:
+    kept: list[tuple[int, str | None, str]] = []  # (line number, section, line) of the source lines D18 keeps
     section = None
-    for i, (s, d) in enumerate(zip(src, dep), 1):
+    for i, s in enumerate(src, 1):
         section = _section(s) or section
+        if not gno_dropped(section, _key(s), blackarch, wallpaper_kept):
+            kept.append((i, section, s))
+    if len(kept) != len(dep):
+        return [f"gno: line count {len(dep)} != {len(kept)} (D18 leaves out {len(src) - len(kept)} of {len(src)})"]
+    problems: list[str] = []
+    for (i, section, s), d in zip(kept, dep):
         key = _key(s)
         if section in WALLPAPER_SECTIONS and key in WALLPAPER_KEYS:
             if _key(d) != key or _ending(d) != _ending(s):
@@ -223,7 +276,7 @@ def _check_gno(src: list[str], dep: list[str], user: str, theme: str = "", gtk_t
             if want != d:
                 problems.append(f"gno:{i}: expected {want!r}, got {d!r}")
             continue
-        want = s.replace(PLACEHOLDER, user)
+        want = gno_line(section, key, s, blackarch, chrome).replace(PLACEHOLDER, user)
         if want != d:
             problems.append(f"gno:{i}: expected {want!r}, got {d!r}")
     return problems
@@ -264,12 +317,20 @@ def _check_hyprlock(src: list[str], dep: list[str]) -> list[str]:
     return problems
 
 
-def check(rule: str, source: bytes, deployed: bytes, user: str = "", theme: str = "", gtk_theme: str = "") -> list[str]:
-    """Every difference between ``source`` and ``deployed`` that D18 does not allow ([] = D8 holds)."""
+def check(rule: str, source: bytes, deployed: bytes, user: str = "", theme: str = "", gtk_theme: str = "", *,
+          inputs: Inputs | None = None) -> list[str]:
+    """Every difference between ``source`` and ``deployed`` that D18 does not allow ([] = D8 holds).
+
+    ``inputs`` (the rendering's own inputs) supplies user, themes, BlackArch, Chrome and the kept wallpaper at once;
+    without it BlackArch counts as not selected, Chrome keeps gno.conf's name and the wallpaper keys must be there.
+    """
     src = _decode(source).splitlines(keepends=True)
     dep = _decode(deployed).splitlines(keepends=True)
     if rule == "gno":
-        return _check_gno(src, dep, user, theme, gtk_theme)
+        if inputs is None:
+            return _check_gno(src, dep, user, theme, gtk_theme)
+        return _check_gno(src, dep, inputs.user, inputs.distro_theme, inputs.gtk_theme, blackarch=inputs.blackarch,
+                          chrome=inputs.chrome_desktop, wallpaper_kept=inputs.wallpaper_kept)
     if rule == "hyprland":
         return _check_hyprland(src, dep)
     if rule == "hyprlock":

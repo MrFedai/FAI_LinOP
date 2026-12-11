@@ -59,6 +59,10 @@ class Dconf:
     def handle(self, argv, data):
         if argv == ("dconf", "dump", "/"):
             return Result(argv, 0, render_keyfile(self.db))
+        if argv[:2] == ("dconf", "read"):  # unset key: empty output (the distribution default)
+            section, _, key = argv[2].strip("/").rpartition("/")
+            value = self.db.get(section, {}).get(key)
+            return Result(argv, 0, f"{value}\n" if value is not None else "")
         if argv[:3] == ("dconf", "reset", "-f"):
             root = argv[3].strip("/")
             for section in [s for s in self.db if s == root or s.startswith(root + "/")]:
@@ -127,9 +131,10 @@ def test_keyfile_helpers():
 # ------------------------------------------------------------------ D8 / D18 acceptance
 def test_rendered_gno_conf_differs_from_the_repo_only_by_d18(make_ctx, tmp_path):
     ctx, _ = gnome_ctx(make_ctx, tmp_path)
-    rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), GnomeModule().inputs(ctx))
-    user = GnomeModule().inputs(ctx).user
-    assert check("gno", REPO_GNO.read_bytes(), rendered, user) == []
+    inputs = module_for(tmp_path).inputs(ctx)
+    rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), inputs)
+    assert check("gno", REPO_GNO.read_bytes(), rendered, inputs=inputs) == []
+    assert check("gno", REPO_GNO.read_bytes(), rendered, inputs.user) == []  # BlackArch off is the default
     text = rendered.decode()
     for kept in ("color-scheme='prefer-dark'", "gtk-theme='adw-gtk3-dark'", "font-name='Adwaita Sans 11'",
                  "monospace-font-name='Adwaita Mono 11'", "binding='<Alt>Return'",
@@ -140,9 +145,175 @@ def test_rendered_gno_conf_differs_from_the_repo_only_by_d18(make_ctx, tmp_path)
 
 def test_wallpaper_file_mode_drives_only_the_wallpaper_keys(make_ctx, tmp_path, isolated_home):
     ctx, _ = gnome_ctx(make_ctx, tmp_path, profile='[wallpaper]\nmode = "file"\nfile = "~/Pictures/wallp/a b.jpg"\n')
-    rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), GnomeModule().inputs(ctx))
+    inputs = module_for(tmp_path).inputs(ctx)
+    rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), inputs)
     assert f"picture-uri='file://{isolated_home}/Pictures/wallp/a%20b.jpg'" in rendered.decode()
-    assert check("gno", REPO_GNO.read_bytes(), rendered, GnomeModule().inputs(ctx).user) == []
+    assert check("gno", REPO_GNO.read_bytes(), rendered, inputs=inputs) == []
+
+
+# ------------------------------------------------------------------ app folders are portable (owner 2026-12-11)
+# gno.conf folder entry (native .desktop name) -> data/packages.toml id; the BlackArch folder is Arch-only (skipped)
+FOLDER_PACKAGES = {
+    "code-oss.desktop": "code", "localsend.desktop": "localsend", "net.fasterland.converseen.desktop": "converseen",
+    "fr.romainvigier.MetadataCleaner.desktop": "metadata-cleaner", "nvim.desktop": "neovim",
+    "devtoys.desktop": "devtoys", "spotify.desktop": "spotify", "org.telegram.desktop.desktop": "telegram-desktop",
+    "riseup-vpn.desktop": "riseup-vpn", "discord.desktop": "discord", "protonvpn.desktop": "protonvpn",
+    "libreoffice-writer.desktop": "libreoffice", "obsidian.desktop": "obsidian", "audacity.desktop": "audacity",
+    "blender.desktop": "blender", "gimp.desktop": "gimp", "timeshift-gtk.desktop": "timeshift",
+    "org.kde.kdenlive.desktop": "kdenlive", "vlc.desktop": "vlc", "losslesscut-bin.desktop": "losslesscut",
+    "com.obsproject.Studio.desktop": "obs-studio", "com.github.wwmm.easyeffects.desktop": "easyeffects",
+    "org.inkscape.Inkscape.desktop": "inkscape", "io.github.alainm23.planify.desktop": "planify",
+    "de.haeckerfelix.Shortwave.desktop": "shortwave", "org.upscayl.Upscayl.desktop": "upscayl",
+    "steam.desktop": "steam", "vim.desktop": "vim", "org.bleachbit.BleachBit.desktop": "bleachbit",
+    "btop.desktop": "btop", "org.remmina.Remmina.desktop": "remmina", "anydesk.desktop": "anydesk",
+    "rustdesk.desktop": "rustdesk",
+}
+D28_REMOVED = ("x11vnc", "stacer", "stirling-pdf", "pinokio", "flameshot", "switcheroo")
+
+
+def flatpak_ids(entry: dict) -> set[str]:
+    """Flathub ids of a packages.toml entry: its `flatpak` key and the Ubuntu / Fedora `{ flatpak = … }` columns."""
+    ids = {entry["flatpak"]} if entry.get("flatpak") else set()
+    for distro in ("ubuntu", "fedora"):
+        column = entry.get(distro)
+        if isinstance(column, dict) and column.get("flatpak"):
+            ids.add(column["flatpak"])
+    return ids
+
+
+def test_every_folder_app_lists_its_flatpak_desktop_name():
+    import tomllib
+
+    packages = tomllib.loads((dot_deploy.REPO_ROOT / "fai_linop/data/packages.toml").read_text())["pkg"]
+    folders = {s: gvariant_strings(k["apps"]) for s, k in parse_keyfile(REPO_GNO.read_text()).items()
+               if s.startswith("org/gnome/desktop/app-folders/folders/")}
+    checked = 0
+    for section, apps in folders.items():
+        if section.endswith("/blackArch"):
+            continue
+        for app in apps:
+            if app not in FOLDER_PACKAGES:
+                continue
+            for flatpak in flatpak_ids(packages[FOLDER_PACKAGES[app]]):
+                assert f"{flatpak}.desktop" in apps, (section, app, flatpak)
+                checked += 1
+    assert checked >= 20  # the mapping above really reaches packages.toml
+    every = " ".join(app for apps in folders.values() for app in apps).casefold()
+    assert not [name for name in D28_REMOVED if name in every]
+
+
+# ------------------------------------------------------------------ D18 #1 additions (owner 2026-12-11, v4.1.1)
+BLACKARCH_ON = '[modules]\n"security.blackarch" = true\n'
+
+
+def rendered_text(module, ctx) -> tuple[str, object]:
+    inputs = module.inputs(ctx)
+    rendered = dot_deploy.render_dotfile(dot_deploy.get("gno"), inputs)  # refuses anything check() rejects
+    assert check("gno", REPO_GNO.read_bytes(), rendered, inputs=inputs) == []
+    return rendered.decode(), inputs
+
+
+def test_blackarch_folder_only_when_blackarch_is_selected(make_ctx, tmp_path):
+    module = module_for(tmp_path)
+    ctx, _ = gnome_ctx(make_ctx, tmp_path)
+    text, _ = rendered_text(module, ctx)
+    assert "blackArch" not in text and "BlackArch" not in text
+    assert "folder-children=['devtools', 'social', 'office', 'media', 'util', 'remote']" in text
+
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, profile=BLACKARCH_ON)
+    text, inputs = rendered_text(module, ctx)
+    assert inputs.blackarch and "[org/gnome/desktop/app-folders/folders/blackArch]" in text
+    assert "folder-children=['blackArch','devtools'," in text
+
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, profile=BLACKARCH_ON + '\n["security.blackarch"]\naction = "remove"\n')
+    assert not module.inputs(ctx).blackarch  # removing BlackArch does not bring the folder
+
+    conf = tmp_path / "sysroot/etc/pacman.conf"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    conf.write_text("[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[blackarch]\nInclude = /etc/pacman.d/blackarch-mirrorlist\n")
+    ctx, _ = gnome_ctx(make_ctx, tmp_path)
+    text, inputs = rendered_text(module, ctx)  # already active in pacman.conf (read-only)
+    assert inputs.blackarch and "[org/gnome/desktop/app-folders/folders/blackArch]" in text
+
+
+@pytest.mark.parametrize("native, flatpak, want", [
+    (True, None, "google-chrome.desktop"),  # native only: gno.conf's name
+    (False, "system", "com.google.Chrome.desktop"),  # Flatpak only (system installation)
+    (False, "user", "com.google.Chrome.desktop"),  # Flatpak only (user installation)
+    (True, "system", "google-chrome.desktop"),  # both: gno.conf's name
+    (False, None, "google-chrome.desktop"),  # neither: unchanged (the D35 resolver reports it)
+])
+def test_chrome_favourite_follows_the_installed_chrome(make_ctx, tmp_path, isolated_home, native, flatpak, want):
+    module = module_for(tmp_path)
+    if native:
+        path = tmp_path / "sysroot/usr/share/applications/google-chrome.desktop"
+        path.parent.mkdir(parents=True)
+        path.write_text("[Desktop Entry]\n")
+    if flatpak:
+        base = tmp_path / "sysroot/var/lib/flatpak" if flatpak == "system" else isolated_home / ".local/share/flatpak"
+        path = base / "exports/share/applications/com.google.Chrome.desktop"
+        path.parent.mkdir(parents=True)
+        path.write_text("[Desktop Entry]\n")
+    ctx, _ = gnome_ctx(make_ctx, tmp_path)
+    text, _ = rendered_text(module, ctx)
+    favourites = next(line for line in text.splitlines() if line.startswith("favorite-apps="))
+    assert f"'terminator.desktop', '{want}', 'org.telegram.desktop.desktop'" in favourites
+    other = "com.google.Chrome.desktop" if want == "google-chrome.desktop" else "google-chrome.desktop"
+    assert other not in favourites
+
+
+WALLPAPER_KEYS_RE = ("picture-uri=", "picture-uri-dark=", "picture-options=")
+
+
+def wallpaper_lines(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith(WALLPAPER_KEYS_RE)]
+
+
+def test_wallpaper_unset_in_dconf_becomes_solid_black(make_ctx, tmp_path):
+    ctx, dconf = gnome_ctx(make_ctx, tmp_path)  # the key is not in the user's database: distribution default
+    text, _ = rendered_text(module_for(tmp_path), ctx)
+    assert wallpaper_lines(text) == ["picture-options='none'", "picture-uri=''", "picture-uri-dark=''",
+                                     "picture-options='none'", "picture-uri=''"]
+    assert ("dconf", "read", "/org/gnome/desktop/background/picture-uri") in dconf.log
+
+
+def test_wallpaper_made_black_earlier_stays_black(make_ctx, tmp_path):
+    dconf = Dconf("[org/gnome/desktop/background]\npicture-uri=''\npicture-uri-dark=''\n")
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=dconf)
+    text, inputs = rendered_text(module_for(tmp_path), ctx)
+    assert not inputs.wallpaper_kept and "picture-uri=''" in text
+
+
+def test_users_own_wallpaper_is_kept(make_ctx, tmp_path):
+    mine = "'file:///home/me/Pictures/sea.jpg'"
+    dconf = Dconf(f"[org/gnome/desktop/background]\npicture-uri={mine}\npicture-options='zoom'\n"
+                  f"[org/gnome/desktop/screensaver]\npicture-uri={mine}\n")
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=dconf)
+    module = module_for(tmp_path)
+    text, inputs = rendered_text(module, ctx)
+    assert inputs.wallpaper_kept and wallpaper_lines(text) == []  # dconf load leaves the picture alone
+    assert "primary-color='#000000000000'" in text and "lock-delay=uint32 30" in text
+    plan = module.plan(ctx, {"clipboard_indicator": False})
+    assert "wallpaper: kept (yours)" in plan.notes
+    action = next(a for a in plan.actions if a.kind == "dconf")
+    assert "picture-" not in action.diff and not any("picture-" in d for d in action.details)
+    module.apply(ctx, plan)
+    assert dconf.db["org/gnome/desktop/background"]["picture-uri"] == mine
+    assert dconf.db["org/gnome/desktop/screensaver"]["picture-uri"] == mine
+
+
+def test_dark_only_wallpaper_counts_as_the_users_choice(make_ctx, tmp_path):
+    dconf = Dconf("[org/gnome/desktop/background]\npicture-uri-dark='file:///w/night.png'\n")
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=dconf)
+    assert module_for(tmp_path).inputs(ctx).wallpaper_kept
+
+
+def test_profile_wallpaper_wins_over_the_users_picture(make_ctx, tmp_path, isolated_home):
+    dconf = Dconf("[org/gnome/desktop/background]\npicture-uri='file:///home/me/Pictures/sea.jpg'\n")
+    ctx, _ = gnome_ctx(make_ctx, tmp_path, dconf=dconf, profile=WALL_PROFILE)
+    text, inputs = rendered_text(module_for(tmp_path), ctx)
+    assert not inputs.wallpaper_kept
+    assert f"picture-uri='file://{isolated_home}/Pictures/wallp/default.jpg'" in text
 
 
 # ------------------------------------------------------------------ plan / apply / verify
@@ -159,7 +330,7 @@ def test_plan_apply_verify_on_arch(make_ctx, tmp_path):
     assert dconf_action.diff and "color-scheme" in dconf_action.diff  # key diff always shown (D10)
     assert result.status == "completed", result.messages
     assert all(c.ok for c in checks), [c for c in checks if not c.ok]
-    sequence = [c for c in dconf.log if c[0] == "dconf"]
+    sequence = [c for c in dconf.log if c[0] == "dconf" and c[1] != "read"]  # reads: wallpaper rule (D18)
     assert sequence[:3] == [("dconf", "dump", "/"), ("dconf", "dump", "/"),
                             ("dconf", "reset", "-f", "/org/gnome/desktop/app-folders/")]
     assert sequence[3] == ("dconf", "load", "/")
@@ -243,11 +414,11 @@ def test_dry_run_executes_nothing(make_ctx, tmp_path, paths):
 
 
 # ------------------------------------------------------------------ D35 reports
-def test_chrome_flatpak_favourite_is_reported_not_edited(make_ctx, tmp_path):
+def test_chrome_flatpak_favourite_is_reported(make_ctx, tmp_path):
     ctx, _ = gnome_ctx(make_ctx, tmp_path, family="debian")
     plan = module_for(tmp_path).plan(ctx, {"clipboard_indicator": True})
     text = "\n".join(plan.notes)
-    assert "com.google.Chrome.desktop" in text and "gno.conf is not edited" in text
+    assert "com.google.Chrome.desktop" in text and "rendered with that name (D18 #1" in text
     assert "adw-gtk3-dark: fallback" in text  # not packaged on Debian: fallback + report (D35)
     assert f"{CLIPBOARD_UUID}: not installable on this distribution" in text
     assert "font Adwaita Sans: fallback" in text  # CFG-016: fonts via the fontconfig chain, keys via dconf

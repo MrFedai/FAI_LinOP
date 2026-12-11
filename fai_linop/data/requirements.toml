@@ -27,7 +27,7 @@ schema = 1
 source = "docs/SOURCE_AUDIT.md §9"
 
 [meta.unmapped]
-adwaita-fonts = "Adwaita Sans / Mono are not in data/packages.toml yet (names not verified per distro)"
+adwaita-fonts = "Adwaita Sans / Mono are not in data/packages.toml yet: no per-distro name verified against a repository (checked 2026-12-11: Arch adwaita-fonts, Fedora adwaita-sans-fonts / adwaita-mono-fonts, Debian / Ubuntu fonts-adwaita are known names, not verified) — fontconfig fallback + report (D34e)"
 font-iosevka-nerd = "Iosevka Nerd Font is not in data/packages.toml (ArCoN never installed it, audit N-10)"
 wireplumber = "wireplumber (wpctl) is not in data/packages.toml yet (audit §10 catalog gap)"
 playerctl = "playerctl is not in data/packages.toml yet (audit §10 catalog gap)"
@@ -132,7 +132,7 @@ name = "google-chrome"
 package = "google-chrome"
 command = "google-chrome-stable"
 flatpak = true
-note = "the Flatpak's desktop id is com.google.Chrome.desktop, so the favourite google-chrome.desktop stays empty there (gno.conf is not edited, D8)"
+note = "the Flatpak's desktop id is com.google.Chrome.desktop: when only the Flatpak is installed the favourite is rendered with that name (D18 #1, owner 2026-12-11); native or both: google-chrome.desktop"
 
 [[requirement]]
 id = "gno.app.telegram-desktop"
@@ -145,16 +145,6 @@ package = "telegram-desktop"
 command = "telegram-desktop"
 flatpak = true
 note = "native package and Flatpak both install org.telegram.desktop.desktop (owner added it to the dock 2026-11-30)"
-
-[[requirement]]
-id = "gno.app.power-profiles-daemon"
-dotfile = "configs/gno.conf"
-ref = "gno.conf:100 last-selected-power-profile='performance'"
-desktop = "gnome"
-kind = "app"
-name = "power-profiles-daemon"
-package = "power-profiles-daemon"
-command = "powerprofilesctl"
 
 [[requirement]]
 id = "gno.path.wallpaper"
