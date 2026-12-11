@@ -24,6 +24,88 @@ cd FAI_LinOP
 environment and runs `linop`. Everything after the first word is passed on, so `./setup.sh plan` works too.
 Details: [`docs/INSTALL.md`](docs/INSTALL.md).
 
+## How a run works
+
+`linop` walks the modules one at a time, in a fixed order (D30, D37). Nothing is asked for a module before the previous
+one has finished.
+
+```mermaid
+flowchart TD
+    boot["./setup.sh<br/>bootstrap: uv, environment, linop"] --> detect["Detection<br/>distro, session, hardware"]
+    detect --> m1
+
+    subgraph order["Modules, in execution order"]
+        direction TB
+        m1["1 base"] --> m2["2 missing-drivers"] --> m3["3 blackarch"] --> m4["4 apps"] --> m5["5 fonts"]
+        m5 --> term["terminal: one numbered pick<br/>6 terminator · 7 kitty · 8 alacritty · 9 gnome-terminal"]
+        term --> m10
+        subgraph mixed["Shell (one numbered pick) and desktop (the one matching your session)"]
+            direction TB
+            m10["10 zsh (shell)"] --> m11["11 kde (desktop)"] --> m12["12 fish (shell)"] --> m13["13 xfce (desktop)"]
+            m13 --> m14["14 bash (shell)"] --> m15["15 starship (prompt, after Fish / Bash)"]
+            m15 --> m16["16 generic (desktop)"] --> m17["17 gnome (desktop)"]
+        end
+        m17 --> m18["18 security"] --> m19["19 review"] --> m20["20 debloat"] --> m21["21 optimize"] --> m22["22 cleanup"]
+    end
+```
+
+Every module goes through the same loop. A module that cannot apply here (other desktop, BlackArch off Arch) is skipped
+with a reason.
+
+```mermaid
+flowchart TD
+    ask{"yes / no<br/>(or the numbered pick)"} -- no --> next["next module"]
+    ask -- yes --> questions["module questions"]
+    questions --> summary["short summary of what changes"]
+    summary --> confirm{"second confirmation, only for<br/>package removal, file overwrite<br/>or a ONE-WAY step"}
+    confirm -- declined --> save
+    confirm -- "confirmed or not needed" --> first{"first module of the run<br/>that really changes something?"}
+    first -- yes --> pre["preflight + snapshot<br/>(once per run)"]
+    first -- no --> apply
+    pre --> apply["apply"]
+    apply --> verify["verify"]
+    verify --> save["save answers to the profile"]
+    save --> next
+    apply -. records .-> journal[("journal")]
+    journal -. drives .-> undo["linop rollback / linop resume"]
+```
+
+A package removal defaults to **no**. A dry run takes no snapshot and skips verification. Package installs are not
+promised to be rolled back (D6).
+
+### Examples
+
+From the cloned directory, `./setup.sh <arguments>` is the same as `linop <arguments>`.
+
+| Stage | Command | What happens |
+|---|---|---|
+| See the modules | `linop -m list` | lists the 22 modules by number and name, plus the choice groups `terminal` and `shell` |
+| Try it safely | `linop --dry-run` | walks the staged run, asks the questions, changes nothing |
+| Preview the saved profile | `linop plan` | shows what `linop apply` would do; nothing is written |
+| Run it | `linop` | staged run from module 1 |
+| Run one module | `linop -m debloat` | GNOME debloat only: installed candidates in one list (↑/↓, Space, Enter); add `--dry-run` to preview |
+| Pick from a menu | `linop menu` | numbered main menu |
+| Run unattended | `linop apply --yes` | applies the saved profile without asking; **this changes the system** |
+
+### Deferred (D38)
+
+These modules are out of the flow. Their code is kept and saved profile answers are ignored, not deleted.
+
+| Module | Why |
+|---|---|
+| `desktop.hyprland` | out of the flow; `configs/hypr` stays byte-identical in the repository |
+| `display.monitors` | monitors are set in GNOME Settings; detection and the report stay (`linop check`) |
+| `security.firewall` | the firewall could break the system; configure it manually |
+| `security.hardening` | sysctl / Firejail hardening could break the system; configure it manually |
+| `security.ssh` | SSH hardening could break the system; configure it manually |
+| `security.hardened` | Hardened Mode (OpenSnitch, USBGuard) could break the system; configure it manually |
+| `security.scan` | the security scans could break the system; configure them manually |
+| `gaming.drivers` | FAI_LinOP does not install, change or remove drivers (NVIDIA modeset included) |
+| `gaming.setup` | gaming is deferred for now |
+
+Missing drivers are handled by `hardware.drivers`: it installs firmware from the distribution's own repository after a
+yes, and no driver is changed.
+
 ## Commands
 
 | Command | What it does |

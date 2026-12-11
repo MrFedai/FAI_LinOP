@@ -2202,3 +2202,50 @@ Removed 7, Tested 155.
 ### Questions for the owner
 
 - None.
+
+## v4.1.0 — 1.5 README: how a run works (2026-12-11)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.1.0 in progress (list `V410_LISTE.md` 1.5; no bump, no tag — D33) |
+| Phase completed | task #48, branch `task/48-1-5-readme-akis-semasi-kisa-orne` |
+| Features implemented | none (documentation only) |
+| Files created or modified | `README.md`, `docs/PROGRESS.md` |
+| Tests executed | devops `lint` |
+| Test results | `lint` 20261211-092024-a118-lint → exit 0 |
+| Features carried forward | real command output in the README examples |
+| Known issues | the examples carry no pasted output |
+| Next milestone | remaining V410 items |
+
+### What was done
+
+- README section "How a run works": two mermaid charts (bootstrap → detection → the 22 modules in execution order; the
+  per-module loop with the D37 second confirmation, preflight + snapshot, journal), a command table, the nine Deferred
+  modules (D38).
+
+### Evidence
+
+- Module order: `linop -m list` output of `dev` as given in the task by the orchestrator. Loop: `fai_linop/core/flow.py`.
+  Deferred reasons: `fai_linop/core/registry.py` `DEFERRED`.
+
+### What is NOT tested
+
+- No `linop` command was run: `uv run --frozen linop …` needed an approval this headless run could not get. No output
+  was written by hand in its place.
+- Mermaid rendering on GitHub: NOT TESTED.
+
+### Risks
+
+- The module order in the chart is hand-written and goes stale when a module's `order` changes.
+
+### Deviations from the rules
+
+- None.
+
+### Registry comparison
+
+No row changed.
+
+### Questions for the owner
+
+- None.
