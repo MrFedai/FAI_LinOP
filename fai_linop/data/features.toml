@@ -1419,7 +1419,7 @@ migration = "keep (D8) + fontconfig fallback (D34e)"
 reversible = "yes"
 module = "fonts/ + desktop/gnome.py"
 tests = "golden byte diff (only D18 substitutions, D8); unit (FakeRunner, tmp_path)"
-notes = "Outside Arch = fallback + report, no download. gno.conf itself is never edited (D8, D34e). M5 font side: the Fonts module requests Adwaita Sans / Adwaita Mono, writes their aliases (profile sans / monospace chains) into 50-linop-fallback.conf and verifies them with fc-match — UNIT TESTED (M5): tests/unit/test_fonts.py. M6a closes the GNOME half: desktop/gnome.py loads font-name / monospace-font-name / antialiasing / hinting with dconf and reports each font's D35 line (adwaita-fonts is mapped on Ubuntu only — fonts-adwaita, verified on 26.04 in v4.1.1; elsewhere fallback + report) — UNIT TESTED (M6a): tests/unit/test_gnome.py. Rendering in a GNOME session: NATIVE NOT TESTED"
+notes = "Outside Arch = fallback + report, no download. gno.conf itself is never edited (D8, D34e). M5 font side: the Fonts module requests Adwaita Sans / Adwaita Mono, writes their aliases (profile sans / monospace chains) into 50-linop-fallback.conf and verifies them with fc-match — UNIT TESTED (M5): tests/unit/test_fonts.py. M6a closes the GNOME half: desktop/gnome.py loads font-name / monospace-font-name / antialiasing / hinting with dconf and reports each font's D35 line (adwaita-fonts is mapped on Ubuntu 26.04+ only — fonts-adwaita, verified on 26.04 in v4.1.1, not packaged on 24.04 (v4.1.2); elsewhere fallback + report) — UNIT TESTED (M6a): tests/unit/test_gnome.py. Rendering in a GNOME session: NATIVE NOT TESTED"
 
 [[feature]]
 id = "CFG-017"
@@ -1823,7 +1823,7 @@ migration = "keep (D8) + fallback (D34e)"
 reversible = "yes"
 module = "terminal/terminator.py + fonts/"
 tests = "golden byte diff (only D18 substitutions, D8); unit (FakeRunner, tmp_path)"
-notes = "Outside Arch = fallback + report, no download (owner 2026-11-29). M5: the dotfile keeps 'Adwaita Mono 10'; the Fonts module writes the alias Adwaita Mono -> profile monospace chain into 50-linop-fallback.conf (requested font wins when installed, fc-match verified). adwaita-fonts is mapped on Ubuntu only (fonts-adwaita, verified on 26.04 in v4.1.1); Arch / Debian / Fedora names are not verified, so there it is fallback + report until a mapping is verified. UNIT TESTED (M5): tests/unit/test_fonts.py, test_terminal.py"
+notes = "Outside Arch = fallback + report, no download (owner 2026-11-29). M5: the dotfile keeps 'Adwaita Mono 10'; the Fonts module writes the alias Adwaita Mono -> profile monospace chain into 50-linop-fallback.conf (requested font wins when installed, fc-match verified). adwaita-fonts is mapped on Ubuntu 26.04+ only (fonts-adwaita, verified on 26.04 in v4.1.1, not packaged on 24.04 (v4.1.2)); Arch / Debian / Fedora names are not verified, so there it is fallback + report until a mapping is verified. UNIT TESTED (M5): tests/unit/test_fonts.py, test_terminal.py"
 
 [[feature]]
 id = "TRM-005"

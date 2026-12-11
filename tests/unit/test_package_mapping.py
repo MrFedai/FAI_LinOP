@@ -138,6 +138,14 @@ def test_since_uses_older_entry_for_older_releases(catalog):
     assert old.method == "unavailable" and "24.04" in old.reason
 
 
+def test_adwaita_fonts_only_from_ubuntu_26_04(catalog):
+    # v4.1.2: fonts-adwaita is missing on Ubuntu 24.04 (CI verify_catalog was red for 12 pushes)
+    old = catalog.resolve("adwaita-fonts", "ubuntu", "24.04")
+    assert old.method == "unavailable" and "not packaged before Ubuntu 26.04" in old.reason
+    new = catalog.resolve("adwaita-fonts", "ubuntu", "26.04")
+    assert (new.method, new.name) == ("repo", "fonts-adwaita")
+
+
 def test_since_without_older_is_unavailable_with_fallback():
     pkg = Package("x", {"description": "x", "flatpak": "org.x.X", "ubuntu": {"repo": "x", "since": "25.10"}})
     cat = Catalog({"x": pkg})

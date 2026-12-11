@@ -42,7 +42,7 @@ kind = "font"
 name = "Adwaita Sans"
 package = "adwaita-fonts"
 fallback = "sans"
-note = "adwaita-fonts is mapped on Ubuntu only (fonts-adwaita, verified on 26.04, 2026-12-11); Arch / Debian / Fedora names are not verified: fontconfig fallback + report (D34e)"
+note = "adwaita-fonts is mapped on Ubuntu 26.04+ only (fonts-adwaita, verified on 26.04, 2026-12-11; not packaged on 24.04); Arch / Debian / Fedora names are not verified: fontconfig fallback + report (D34e)"
 
 [[requirement]]
 id = "gno.font.adwaita-mono"
