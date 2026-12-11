@@ -1,4 +1,7 @@
-"""Per-file backup (D6, D10, REC-011): taken before any write, verified by sha256, permissions preserved.
+"""Per-file backup (D6, D10, REC-011): taken before any write, verified by sha256, permissions recorded.
+
+Copies are 0600 in 0700 directories (v4.1.1 301); the original mode / owner live in the record and come back on
+restore.
 
 Layout: ``<backup root>/<absolute path of the original>`` inside the run directory (the run id is
 timestamped), plus ``manifest.jsonl`` with one record per file. The first backup of a path in a run is
@@ -19,8 +22,22 @@ from pathlib import Path
 from fai_linop.core.errors import BackupError
 from fai_linop.core.log import utc_now
 from fai_linop.core.runner import CommandRunner
+from fai_linop.core.state import PRIVATE_FILE, private_dir, private_open
 
 MANIFEST = "manifest.jsonl"
+
+
+def _private_copy(original: Path, copy: Path, st: os.stat_result) -> None:
+    """Copy the bytes into a new 0600 file (``O_EXCL``: never another user's or an older file) + timestamps.
+
+    The original permission bits live in the record (restore puts them back), not on the copy, so the copy is
+    never readable by other users, not even for a moment (v4.1.1 301).
+    """
+    copy.unlink(missing_ok=True)  # a leftover of an interrupted run (not in the manifest): start clean
+    fd = os.open(copy, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), PRIVATE_FILE)
+    with os.fdopen(fd, "wb") as out, original.open("rb") as src:
+        shutil.copyfileobj(src, out)
+    os.utime(copy, ns=(st.st_atime_ns, st.st_mtime_ns))
 
 
 def sha256_file(path: Path) -> str:
@@ -81,9 +98,8 @@ class BackupStore:
         )
         if self.dry_run:
             return record
-        copy.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(original, copy)  # content + mode + timestamps
-        os.chmod(copy, record.mode)
+        private_dir(copy.parent)
+        _private_copy(original, copy, st)
         self._verify_copy(record)
         self._remember(record)
         return record
@@ -164,7 +180,7 @@ class BackupStore:
         )
         if self.dry_run:
             return record
-        copy.parent.mkdir(parents=True, exist_ok=True)
+        private_dir(copy.parent)  # owner-only: root's copy is unreachable for others until it is handed over
         # copy as root, then hand the copy to the user so it can be verified and kept readable only by them
         self.runner.run(["cp", "--preserve=timestamps", str(original), str(copy)], sudo=True, check=True)
         self.runner.run(["chown", f"{os.getuid()}:{os.getgid()}", str(copy)], sudo=True, check=True)
@@ -179,8 +195,8 @@ class BackupStore:
 
     def _remember(self, record: BackupRecord) -> None:
         self._records[record.original] = record
-        self.root.mkdir(parents=True, exist_ok=True)
-        with (self.root / MANIFEST).open("a", encoding="utf-8") as fh:
+        private_dir(self.root)
+        with open(self.root / MANIFEST, "a", encoding="utf-8", opener=private_open) as fh:
             fh.write(json.dumps(asdict(record)) + "\n")
 
     def _load_manifest(self) -> dict[str, BackupRecord]:

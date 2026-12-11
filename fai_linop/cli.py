@@ -147,6 +147,7 @@ def main(
 
     command, dry_run = resolve_command(args)
     paths = Paths.from_env(env)
+    paths.secure()  # journals, logs, backups: owner-only, also those older versions left 0755 (v4.1.1 301)
     run_id = new_run_id()
     log = RunLog(console, paths.log_file(run_id), verbose=args.verbose, run_id=run_id)
     log.record("info", "start", argv=list(argv if argv is not None else sys.argv[1:]), command=command,

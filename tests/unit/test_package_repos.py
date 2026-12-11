@@ -246,8 +246,9 @@ def test_failed_keyring_repair_still_restores_blackarch(make_ctx, tmp_path):
     target = tmp_path / "pacman.conf"
     target.write_text(BLACKARCH_CONF)
 
-    def install(argv):  # `sudo install -m MODE STAGING TARGET`
-        Path(argv[-1]).write_text(Path(argv[-2]).read_text())
+    def install(argv):  # `sudo install -m MODE /dev/stdin TARGET`, the content on stdin
+        assert argv[-2] == "/dev/stdin"
+        Path(argv[-1]).write_text(runner.calls[-1].input)
         return Result(argv, 0)
 
     runner = FakeRunner()

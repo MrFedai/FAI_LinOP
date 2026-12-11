@@ -76,6 +76,7 @@ class Call:
     sudo: bool
     mutating: bool
     executed: bool  # False when skipped by dry run
+    input: str | None = None  # stdin (root files are written this way, never through a user-writable file)
 
 
 def validate_argv(argv: Sequence[str]) -> tuple[str, ...]:
@@ -119,10 +120,10 @@ class CommandRunner(ABC):
         final = ("sudo", "--", *args) if sudo else args
         shown = self.log.masker.mask(" ".join(final))
         if self.dry_run and mutating:
-            self.calls.append(Call(final, sudo, mutating, executed=False))
+            self.calls.append(Call(final, sudo, mutating, executed=False, input=input))
             self.log.debug(f"[dry-run] would run: {shown}", argv=list(final), dry_run=True)
             return Result(final, 0, dry_run=True)
-        self.calls.append(Call(final, sudo, mutating, executed=True))
+        self.calls.append(Call(final, sudo, mutating, executed=True, input=input))
         result = self._execute(final, timeout=timeout or self.default_timeout, input=input, env=env, cwd=cwd)
         self.log.record(
             "debug",

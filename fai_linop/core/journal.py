@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from fai_linop.core.log import Masker, utc_now
+from fai_linop.core.state import private_dir, private_open
 
 _LOG = logging.getLogger(__name__)  # readers have no RunLog; without handlers this prints to stderr
 
@@ -65,8 +66,8 @@ class Journal:
     def _open(self) -> TextIO:
         if self._fh is None:
             assert self.path is not None
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._fh = self.path.open("a", encoding="utf-8")
+            private_dir(self.path.parent)  # the run folder: owner-only (v4.1.1 301)
+            self._fh = open(self.path, "a", encoding="utf-8", opener=private_open)  # noqa: SIM115 - closed in close()
         return self._fh
 
     def close(self) -> None:

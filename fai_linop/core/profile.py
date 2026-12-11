@@ -22,6 +22,7 @@ from tomlkit.items import Table
 from tomlkit.toml_document import TOMLDocument
 
 from fai_linop.core.errors import ProfileError
+from fai_linop.core.state import private_dir
 
 MODULES = "modules"
 
@@ -84,8 +85,8 @@ class Profile:
         """Write atomically when something changed; never in dry run. Returns True when written."""
         if dry_run or not self.dirty:
             return False
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_name(f".{self.path.name}.tmp")
+        private_dir(self.path.parent, narrow=False)  # a folder the user chose keeps its mode (Paths.secure)
+        tmp =self.path.with_name(f".{self.path.name}.tmp")
         tmp.write_text(self.dumps(), encoding="utf-8")
         if self.path.exists():
             os.chmod(tmp, self.path.stat().st_mode & 0o777)

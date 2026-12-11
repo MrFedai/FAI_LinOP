@@ -379,19 +379,22 @@ class PackageProvider(ABC):
 def write_root_file(ctx: Context, path: Path, content: str, mode: str = "0644") -> bool:
     """Back up ``path`` (verified copy, journal-able) and replace it with ``content`` via ``sudo install``.
 
-    In dry run nothing is written. Returns True when the file was (or would be) changed.
+    The content goes to root on stdin (``install … /dev/stdin <path>``), never through a file the user can
+    change between the plan and the sudo prompt (v4.1.1 301). In dry run nothing is written. Returns True when
+    the file was (or would be) changed.
     """
     current = path.read_text(encoding="utf-8") if path.is_file() else None
     if current == content:
         return False
     if current is not None:
         ctx.backup.backup(path)
-    staging = ctx.paths.run_dir(ctx.journal.run_id or "staging") / "staging" / path.name
-    if not ctx.dry_run:
-        staging.parent.mkdir(parents=True, exist_ok=True)
-        staging.write_text(content, encoding="utf-8")
-    ctx.runner.run(["install", "-m", mode, str(staging), str(path)], sudo=True, mutating=True, check=True)
+    ctx.runner.run(stdin_install_argv(path, mode), sudo=True, mutating=True, check=True, input=content)
     return True
+
+
+def stdin_install_argv(path: Path, mode: str, *, parents: bool = False) -> list[str]:
+    """``install [-D] -m <mode> /dev/stdin <path>``: the root file is written from stdin, never from a staging file."""
+    return ["install", *(["-D"] if parents else []), "-m", mode, "/dev/stdin", str(path)]
 
 
 def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> ModuleResult:

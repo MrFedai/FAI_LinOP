@@ -32,7 +32,7 @@ from fai_linop.core.paths import sys_path as _sys_path
 from fai_linop.core.runner import CommandRunner
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import distribution, package_manager
-from fai_linop.package.base import INSTALL_TIMEOUT
+from fai_linop.package.base import INSTALL_TIMEOUT, stdin_install_argv
 from fai_linop.require.resolver import home_of
 
 ROOT = "security.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
@@ -125,7 +125,10 @@ def resolvable(ctx: Context, pid: str) -> tuple[bool, str]:
 
 # ===================================================================== files
 def write_file(ctx: Context, path: Path, content: str, mode: str = "0644") -> Outcome:
-    """Back up ``path`` (verified copy) and replace it with ``content`` through ``sudo install``; dry run writes nothing."""
+    """Back up ``path`` (verified copy) and replace it with ``content`` through ``sudo install``; dry run writes nothing.
+
+    The content goes to root on stdin, never through a user-writable staging file (v4.1.1 301).
+    """
     current = read_text(ctx, path)
     extra: dict[str, Any] = {"path": str(path)}
     if current == content:
@@ -133,12 +136,7 @@ def write_file(ctx: Context, path: Path, content: str, mode: str = "0644") -> Ou
     extra["created"] = current is None
     if current is not None:
         extra["backup"] = asdict(ctx.backup.backup(path))
-    staging = ctx.paths.run_dir(ctx.journal.run_id or "staging") / "staging" / path.name
-    if not ctx.dry_run:
-        staging.parent.mkdir(parents=True, exist_ok=True)
-        staging.write_text(content, encoding="utf-8")
-        staging.chmod(0o600)
-    res = ctx.runner.run(["install", "-D", "-m", mode, str(staging), str(path)], sudo=True)
+    res = ctx.runner.run(stdin_install_argv(path, mode, parents=True), sudo=True, input=content)
     return Outcome(res.ok, "" if res.ok else f"writing {path} failed (exit code {res.returncode})", extra)
 
 

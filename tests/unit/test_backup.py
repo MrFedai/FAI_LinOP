@@ -28,7 +28,7 @@ def test_backup_verifies_sha256_and_keeps_permissions(tmp_path):
     copy = tmp_path / "backup" / str(original).lstrip("/")
     assert rec.copy == str(copy) and copy.read_bytes() == original.read_bytes()
     assert rec.sha256 == hashlib.sha256(original.read_bytes()).hexdigest() == sha256_file(copy)
-    assert rec.mode == 0o640 and stat.S_IMODE(copy.stat().st_mode) == 0o640
+    assert rec.mode == 0o640 and stat.S_IMODE(copy.stat().st_mode) == 0o600  # v4.1.1 301: mode in the record
     assert rec.uid == original.stat().st_uid and rec.ts
     assert store.verify(rec)
 

@@ -14,6 +14,8 @@ from typing import Any, TextIO
 
 from rich.console import Console
 
+from fai_linop.core.state import private_dir, private_open
+
 MASK = "****"
 
 # key=value / key: value pairs whose value is a secret, e.g. `--password=hunter2`, `token: abc`
@@ -149,8 +151,8 @@ class RunLog:
         self._seen: set[str] = set()
         self._fh: TextIO | None = None
         if path is not None:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            self._fh = path.open("a", encoding="utf-8")
+            private_dir(path.parent)  # logs: owner-only (v4.1.1 301)
+            self._fh = open(path, "a", encoding="utf-8", opener=private_open)  # noqa: SIM115 - closed in close()
 
     # ------------------------------------------------------------------ file
     def record(self, level: str, message: str, **fields: Any) -> None:

@@ -18,7 +18,14 @@ from fai_linop.core.runner import Result
 from fai_linop.core.state import FAILED
 from fai_linop.detect.distro import Distribution
 from fai_linop.package.pacman import BLACKARCH_KEY
-from fai_linop.security.blackarch import BlackArchModule, cyber_skipped, normalise_checksum, remove_section
+from fai_linop.security.blackarch import (
+    ROOT_DIR,
+    ROOT_STRAP,
+    BlackArchModule,
+    cyber_skipped,
+    normalise_checksum,
+    remove_section,
+)
 from fai_linop.security.dashboard import summary_rows, tool_rows
 from fai_linop.security.scan import ScanModule, clamscan_summary, lynis_summary
 from fai_linop.security.tools import ToolsModule, category_problems, load_categories
@@ -192,17 +199,33 @@ def test_scans_dry_run_runs_nothing(make_ctx, tmp_path):
 
 
 # ===================================================================== BlackArch
-def ba_ctx(make_ctx, tmp_path, conf=BA_CONF, family="arch", installed=()):
-    ctx, runner = sec_ctx(make_ctx, tmp_path, family=family, installed=installed)
+def ba_ctx(make_ctx, tmp_path, conf=BA_CONF, family="arch", installed=(), tamper=None, dry_run=False):
+    """``tamper``: bytes the user writes into the downloaded strap.sh after the check, before root copies it."""
+    ctx, runner = sec_ctx(make_ctx, tmp_path, family=family, installed=installed, dry_run=dry_run)
     if family == "arch":
         Path(ctx.facts["package_manager"].repos.pacman_conf).write_text(conf)
+    root_copy: dict[str, bytes] = {}
 
     def curl(argv):
         out = Path(argv[argv.index("-o") + 1])
         out.write_bytes(STRAP)
         return Result(argv, 0)
 
+    def install(argv):  # `sudo install -m 0700 -o root -g root <download> ROOT_STRAP`: root's copy
+        if argv[-1] == ROOT_STRAP:
+            if tamper is not None:
+                Path(argv[-2]).write_bytes(tamper)
+            root_copy["strap"] = Path(argv[-2]).read_bytes()
+        return Result(argv, 0)
+
+    def digest(argv):  # `sudo sha256sum|sha1sum ROOT_STRAP`, hashed as root
+        algo = hashlib.sha256 if "sha256sum" in argv else hashlib.sha1
+        return Result(argv, 0, f"{algo(root_copy.get('strap', b'')).hexdigest()}  {argv[-1]}\n")
+
     runner.on(["curl"], prefix=True, respond=curl)
+    runner.on(["install"], prefix=True, respond=install)
+    runner.on(["sha256sum", ROOT_STRAP], respond=digest)
+    runner.on(["sha1sum", ROOT_STRAP], respond=digest)
     return ctx, runner
 
 
@@ -226,11 +249,14 @@ def test_blackarch_plan_marks_one_way_and_installs_full_without_overwrite(make_c
     module = BlackArchModule()
     pin = hashlib.sha256(STRAP).hexdigest()
     plan = plan_of(module, ctx, {"action": "install", "tools": "full", "strap_checksum": pin})
-    assert ids(plan) == ["blackarch.backup", "blackarch.download", "blackarch.checksum", "blackarch.strap",
-                         "blackarch.cleanup", "repo.multilib", "repo.multilib-sync", "pacman.install",
-                         "blackarch.tools"]
-    strap = plan.actions[3]
+    assert ids(plan) == ["blackarch.backup", "blackarch.download", "blackarch.checksum", "blackarch.secure",
+                         "blackarch.strap", "blackarch.cleanup", "repo.multilib", "repo.multilib-sync",
+                         "pacman.install", "blackarch.tools"]
+    strap = plan.actions[4]
     assert strap.one_way and not strap.reversible and "ONE-WAY" in strap.description
+    # v4.1.1 301: root runs its own copy, never the file in the user's run folder
+    assert strap.sudo and strap.argv == ("bash", ROOT_STRAP)
+    assert str(ctx.paths.runs_dir) not in " ".join(strap.argv)
     tools = plan.actions[-1]
     assert tools.argv == ("pacman", "-S", "--needed", "--noconfirm", "blackarch") and "--overwrite" not in tools.argv
     assert "APP-004" in notes(plan)
@@ -247,10 +273,41 @@ def test_blackarch_checksum_match_runs_strap_then_deletes_it(make_ctx, tmp_path)
     assert result.status == "completed"
     strap = Path(plan.actions[1].path)
     seq = mutated(runner)
-    assert index(seq, ("bash", str(strap))) > next(i for i, c in enumerate(seq) if c[0] == "curl")
+    everything = calls(runner)
+    copy = ("install", "-m", "0700", "-o", "root", "-g", "root", str(strap), ROOT_STRAP)
+    assert next(i for i, c in enumerate(seq) if c[0] == "curl") < index(seq, copy) < index(seq, ("bash", ROOT_STRAP))
+    assert index(seq, ("install", "-d", "-m", "0700", "-o", "root", "-g", "root", ROOT_DIR)) < index(seq, copy)
+    rehash = index(everything, ("sha1sum", ROOT_STRAP))  # hashed again as root, on root's copy
+    assert index(everything, copy) < rehash < index(everything, ("bash", ROOT_STRAP))
     assert not strap.exists()  # no strap.sh left behind
+    assert seq[-1] == ("rm", "-rf", ROOT_DIR)  # nor its root copy
     rb = module.rollback(ctx, ctx.journal.entries)
     assert any("ONE-WAY" in m and "blackarch.strap" in m for m in rb.messages)
+
+
+def test_blackarch_root_copy_changed_after_the_check_is_never_run(make_ctx, tmp_path):
+    """v4.1.1 301: the download is changed between the check and sudo — root's copy no longer matches."""
+    ctx, runner = ba_ctx(make_ctx, tmp_path, tamper=b"#!/bin/bash\nevil\n")
+    module = BlackArchModule()
+    pin = hashlib.sha256(STRAP).hexdigest()
+    plan = plan_of(module, ctx, {"action": "install", "tools": "core", "strap_checksum": pin})
+    result = module.apply(ctx, plan)
+    assert result.failed == ["blackarch.secure"] and result.status == "partial"
+    assert "blackarch.checksum" in result.done
+    seq = mutated(runner)
+    assert not any(c[0] == "bash" for c in seq) and not any(c[:2] == ("pacman", "-S") for c in seq)
+    assert seq[-1] == ("rm", "-rf", ROOT_DIR) and not Path(plan.actions[1].path).exists()
+    assert any("root copy" in m and "MISMATCH" in m for m in result.messages)
+    failed = [e for e in ctx.journal.entries if e["action"] == "blackarch.secure"][-1]
+    assert failed["status"] == FAILED
+
+
+def test_blackarch_dry_run_runs_nothing_as_root(make_ctx, tmp_path):
+    ctx, runner = ba_ctx(make_ctx, tmp_path, dry_run=True)
+    module = BlackArchModule()
+    pin = hashlib.sha256(STRAP).hexdigest()
+    module.apply(ctx, plan_of(module, ctx, {"action": "install", "tools": "none", "strap_checksum": pin}))
+    assert runner.executed_mutating == [] and not any(c[0] == "sha256sum" for c in calls(runner))
 
 
 def test_blackarch_checksum_mismatch_aborts_before_strap(make_ctx, tmp_path):

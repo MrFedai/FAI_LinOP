@@ -19,6 +19,32 @@ from typing import Any, TextIO
 from fai_linop.core.errors import LinopError
 
 APP = "linop"
+PRIVATE_DIR = 0o700  # FAI_LinOP's own directories: journals, logs and backups are the user's alone (v4.1.1 301)
+PRIVATE_FILE = 0o600
+
+
+def private_dir(path: Path, *, narrow: bool = True) -> Path:
+    """Create ``path`` owner-only: every missing component is made 0700 (XDG base dir rule).
+
+    ``narrow`` also brings an existing ``path`` down to 0700; it is False only for a directory the user may have
+    chosen themselves (``--profile`` somewhere else), which FAI_LinOP creates but never re-permissions.
+    """
+    missing: list[Path] = []
+    probe = path
+    while not probe.exists() and probe != probe.parent:
+        missing.append(probe)
+        probe = probe.parent
+    for directory in reversed(missing):
+        directory.mkdir(mode=PRIVATE_DIR, exist_ok=True)
+        os.chmod(directory, PRIVATE_DIR)  # mkdir's mode goes through the umask
+    if narrow and not missing and path.is_dir() and (path.stat().st_mode & 0o777) != PRIVATE_DIR:
+        os.chmod(path, PRIVATE_DIR)
+    return path
+
+
+def private_open(path: str, flags: int) -> int:
+    """``opener`` for ``open()``: a new file is created 0600, never readable by other users for a moment."""
+    return os.open(path, flags, PRIVATE_FILE)
 
 
 @dataclass(frozen=True)
@@ -64,6 +90,24 @@ class Paths:
     def log_file(self, run_id: str) -> Path:
         return self.logs_dir / f"{run_id}.jsonl"
 
+    def secure(self) -> list[Path]:
+        """Narrow FAI_LinOP's own directories that already exist to 0700; returns the ones that were changed.
+
+        Only ``~/.config/linop`` and ``~/.local/state/linop`` with its runs, run folders, backups and logs
+        (earlier versions created them 0755 through the umask). Nothing is created here.
+        """
+        dirs = [self.config_dir, self.state_dir, self.runs_dir, self.logs_dir]
+        if self.runs_dir.is_dir():
+            for run in sorted(self.runs_dir.iterdir()):
+                if run.is_dir() and not run.is_symlink():
+                    dirs += [run, run / "backup"]
+        changed: list[Path] = []
+        for directory in dirs:
+            if directory.is_dir() and not directory.is_symlink() and (directory.stat().st_mode & 0o777) != PRIVATE_DIR:
+                os.chmod(directory, PRIVATE_DIR)
+                changed.append(directory)
+        return changed
+
 
 def new_run_id(now: datetime | None = None) -> str:
     """Sortable, timestamped and unique: ``20261129-143005-a1b2``."""
@@ -83,8 +127,8 @@ class RunLock:
         self._fh: TextIO | None = None
 
     def acquire(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fh = self.path.open("a+", encoding="utf-8")
+        private_dir(self.path.parent)
+        fh = open(self.path, "a+", encoding="utf-8", opener=private_open)  # noqa: SIM115 - held until release()
         try:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

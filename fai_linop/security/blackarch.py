@@ -4,8 +4,9 @@ v2.5 menu (status / enable / install / remove) as the module's questions (D30):
 
 - Status (SEC-014): every plan says whether ``[blackarch]`` is active in pacman.conf.
 - Enable (SEC-015): ``strap.sh`` is downloaded into the run folder (never the working directory), its checksum is
-  compared with the PINNED value BEFORE it runs — a mismatch deletes the file and aborts — then it runs as root and
-  is deleted. The pin is the owner's: the sha256 or sha1 published on blackarch.org/downloads.html, saved in the
+  compared with the PINNED value BEFORE it runs — a mismatch deletes the file and aborts —, copied into the
+  root-only ``/run/linop-blackarch`` and hashed again there as root (the user cannot change that copy during the
+  sudo prompt; a mismatch deletes it and aborts), then that copy runs as root and both files are deleted. The pin is the owner's: the sha256 or sha1 published on blackarch.org/downloads.html, saved in the
   profile (``["security.blackarch"] strap_checksum``); without a pin strap.sh is never run. ONE-WAY: strap.sh
   changes pacman.conf, keys and mirrors; rollback does not promise to undo it (pacman.conf is backed up first).
   ``verify`` checks that the BlackArch key ``4345…237B`` is in the pacman keyring.
@@ -29,6 +30,7 @@ from typing import Any
 
 from fai_linop.core.module import Check, Context, ModuleResult, Plan, Problem, Question
 from fai_linop.core.profile import Profile
+from fai_linop.core.runner import failure_reason
 from fai_linop.core.state import COMPLETED
 from fai_linop.fonts.manager import package_manager
 from fai_linop.package.base import unified_diff
@@ -41,6 +43,8 @@ ENABLED_NOW = "security.blackarch.enabled"  # ctx.facts: this run enabled BlackA
 PREREQ_IDS = ("jdk17-openjdk", "jdk11-openjdk", "rust", "opencl-mesa")
 CORE_GROUPS = ("blackarch-webapp", "blackarch-networking", "blackarch-wireless")
 KEYRING_PACKAGES = ("blackarch-keyring", "blackarch-mirrorlist")
+ROOT_DIR = "/run/linop-blackarch"  # root-only (0700, root:root); /run is writable by root alone
+ROOT_STRAP = f"{ROOT_DIR}/strap.sh"  # the verified copy that runs as root
 _HEX = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
 
@@ -149,11 +153,14 @@ class BlackArchModule(SecurityModule):
                  needs_network=True, reversible=False, path=str(strap), run=self._download),
             Step("blackarch.checksum", f"Verify strap.sh against the pinned checksum {pin[:12]}… BEFORE it runs",
                  kind="check", reversible=False, path=str(strap), content=pin, run=self._verify_checksum),
+            Step("blackarch.secure", f"Copy strap.sh into the root-only {ROOT_DIR} and verify that copy again",
+                 kind="check", reversible=False, path=str(strap), content=pin, run=self._secure_copy,
+                 details=["the copy that runs is root's: the user cannot change it after the check"]),
             Step("blackarch.strap", f"{tag}: run strap.sh as root (adds the BlackArch repository, keyring, mirrors)",
-                 kind="repo", reversible=False, one_way=True, argv=("bash", str(strap)), sudo=True,
+                 kind="repo", reversible=False, one_way=True, argv=("bash", ROOT_STRAP), sudo=True,
                  details=["excluded from rollback promises (D16); pacman.conf was backed up first"]),
-            Step("blackarch.cleanup", "Delete the downloaded strap.sh", kind="command", reversible=False,
-                 path=str(strap), run=self._cleanup),
+            Step("blackarch.cleanup", "Delete the downloaded strap.sh and its root copy", kind="command",
+                 reversible=False, path=str(strap), run=self._cleanup),
         ]
         plan.notes.append(f"{tag}: strap.sh changes pacman.conf, keys and mirrors; rollback does not undo it")
 
@@ -238,10 +245,37 @@ class BlackArchModule(SecurityModule):
         ctx.log.info("strap.sh checksum matches the pinned value")
         return Outcome(True, extra={"checksum": got})
 
+    def _secure_copy(self, ctx: Context, step: Step) -> Outcome:
+        """Root's own copy of the verified strap.sh, hashed again as root: that copy is the one that runs.
+
+        The download sits in the user's run folder, which the user can change while sudo asks for the password;
+        the copy in the root-only directory cannot be, so its checksum is the one that decides (v4.1.1 301).
+        """
+        if ctx.dry_run:
+            return Outcome(True, "dry run: nothing downloaded")
+        strap, pin = Path(step.path), str(step.content)
+        for argv in (["install", "-d", "-m", "0700", "-o", "root", "-g", "root", ROOT_DIR],
+                     ["install", "-m", "0700", "-o", "root", "-g", "root", str(strap), ROOT_STRAP]):
+            res = ctx.runner.run(argv, sudo=True)
+            if not res.ok:
+                ctx.runner.run(["rm", "-rf", ROOT_DIR], sudo=True)
+                return Outcome(False, f"copying strap.sh to {ROOT_DIR} failed ({failure_reason(res)}); NOT run")
+        res = ctx.runner.run(["sha256sum" if len(pin) == 64 else "sha1sum", ROOT_STRAP], sudo=True, mutating=False)
+        fields = res.stdout.split() if res.ok else []
+        got = fields[0].lower() if fields else ""
+        if got != pin:
+            ctx.runner.run(["rm", "-rf", ROOT_DIR], sudo=True)
+            strap.unlink(missing_ok=True)
+            return Outcome(False, f"root copy of strap.sh checksum MISMATCH (pinned {pin}, got {got or 'nothing'}): "
+                                  "deleted, NOT run")
+        ctx.log.info("root copy of strap.sh matches the pinned checksum")
+        return Outcome(True, extra={"checksum": got, "copy": ROOT_STRAP})
+
     def _cleanup(self, ctx: Context, step: Step) -> Outcome:
         if not ctx.dry_run:
             Path(step.path).unlink(missing_ok=True)
-        return Outcome(True)
+        res = ctx.runner.run(["rm", "-rf", ROOT_DIR], sudo=True)
+        return Outcome(res.ok, "" if res.ok else f"removing {ROOT_DIR} failed ({failure_reason(res)})")
 
     # -------------------------------------------------------------- verify
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:
