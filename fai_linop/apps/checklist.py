@@ -12,7 +12,7 @@ Every status query is read-only (``mutating=False``) and runs once per screen.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -115,9 +115,6 @@ def parse_numbers(text: str, count: int) -> list[int] | None:
             return None
         out += range(start, end + 1)
     return list(dict.fromkeys(out))
-
-
-Ask = Callable[[str], str]
 
 
 def recommended(app: App) -> bool:

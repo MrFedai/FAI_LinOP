@@ -9,7 +9,7 @@ that supports the facts is selected, none means "unsupported" (never a crash, D3
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import Any, Protocol
+from typing import Any
 
 from fai_linop.apps.install import AppsModule
 from fai_linop.core.module import Facts, Module
@@ -43,12 +43,6 @@ from fai_linop.terminal.kitty import KittyModule
 from fai_linop.terminal.starship import StarshipModule
 from fai_linop.terminal.terminator import TerminatorModule
 from fai_linop.terminal.zsh import ZshModule
-
-
-class Provider(Protocol):
-    name: str
-
-    def supports(self, facts: Facts) -> bool: ...
 
 
 class Registry:
