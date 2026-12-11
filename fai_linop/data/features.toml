@@ -4371,7 +4371,7 @@ notes = "M9: all delivered as optimize.steps items — journal cap (linop drop-i
 id = "DBL-001"
 name = "GNOME bloat removal"
 status = "Tested"
-notes = "M9 debloat.gnome: the debloat group of data/packages.toml (the v2.5 six), one question each, default no; per-distro names (epiphany-browser on Debian / Ubuntu), a missing mapping is reported; installed ones only; pacman -Rs / apt-get remove / dnf remove with the dependency impact listed; not reversible (D6): the reinstall command is in the plan, the journal and the rollback message. UNIT TESTED (M9): tests/unit/test_debloat.py. NOT TESTED on a real system (rule 3)."
+notes = "M9 debloat.gnome: the debloat group of data/packages.toml (the v2.5 six); v4.1.0 (D38 d): ONE checklist of the installed, unprotected entries (↑/↓ + Space / Enter, numbered without a terminal), nothing ticked by default, no candidate = passed over; per-distro names (epiphany-browser on Debian / Ubuntu), a missing mapping is reported; installed ones only; pacman -Rs / apt-get remove / dnf remove with the dependency impact listed; not reversible (D6): the reinstall command is in the plan, the journal and the rollback message. UNIT TESTED (M9): tests/unit/test_debloat.py. NOT TESTED on a real system (rule 3)."
 milestone = "M9"
 arcon = "F18 · setup.sh:556-574"
 v3 = "F18"
