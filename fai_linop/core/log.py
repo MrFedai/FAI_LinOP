@@ -26,6 +26,63 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+# ------------------------------------------------------------------ short console text (D30, v4.1.1 406)
+NOTE_MAX = 100  # a default-output note line, indent and "note: " included
+NOTE_PREFIX = "  note: "
+# decision / milestone / registry codes of this repository: D6, D34e, M6a, CFG-032 — never shown by default
+INTERNAL_CODE = re.compile(r"\b(?:D\d{1,2}[a-z]?|M\d{1,2}[ab]?|[A-Z]{3}-\d{3})\b(?: (?:[a-z]|#\d+)\b(?![-'’]))?")
+# repository folders: "configs/gno.conf" -> "gno.conf" (the user's files are named by their own name)
+_CODE_WORD = re.compile(" ?" + INTERNAL_CODE.pattern)  # the code and the space before it
+_REPO_DIR = re.compile(r"(?<![\w./~-])(?:configs|data|legacy)/(?=[\w.-])")
+_EMPTY_BRACKETS = re.compile(r"\s*[(\[][\s,;#·]*[)\]]")
+_OPEN_SEP = re.compile(r"([(\[])[\s,;]+")
+_CLOSE_SEP = re.compile(r"[\s,;]+([)\]])")
+_PARENS = re.compile(r"\s+\([^()]*\)")
+_BRACKETS = re.compile(r"\s+\[[^\[\]]*\]")
+# what a user must know: a fallback, something not available / skipped / refused / failed, a restart
+_ATTENTION = re.compile(
+    r"fallback|unsupported|unavailable|not available|skipped|needs your yes|not approved|not added|fail|missing|"
+    r"not installed|cannot|could not|restart|reboot|review the PKGBUILD|never removed|not removed|refused",
+    re.IGNORECASE)
+_QUIET = re.compile(r"already present|already the default|nothing to do", re.IGNORECASE)
+
+
+def plain(text: str) -> str:
+    """Console text without internal codes and repository folders: ``Deploy configs/x (D8)`` -> ``Deploy x``."""
+    text = _REPO_DIR.sub("", text)
+    if not INTERNAL_CODE.search(text):
+        return text
+    text = _CODE_WORD.sub("", text)
+    text = _EMPTY_BRACKETS.sub("", text)
+    text = _OPEN_SEP.sub(r"\1", text)
+    return _CLOSE_SEP.sub(r"\1", text).rstrip()
+
+
+def _strip(pattern: re.Pattern[str], text: str) -> str:
+    while True:
+        shorter = pattern.sub("", text)
+        if shorter == text:
+            return text
+        text = shorter
+
+
+def brief(text: str, limit: int = NOTE_MAX - len(NOTE_PREFIX)) -> str:
+    """The one-line form of a note: no "source · " head, no reasons in brackets, no codes, at most ``limit``."""
+    head, sep, rest = text.partition(" · ")
+    if sep and len(head) < 40:  # "gno.conf · font X: …", "dependency terminator/config · font X: …"
+        text = rest
+    text = plain(_strip(_BRACKETS, _strip(_PARENS, text))).strip()
+    if len(text) > limit:
+        cut = text.rfind(" ", 0, limit - 1)
+        text = text[:cut if cut > limit // 2 else limit - 1].rstrip(" ,;:—-") + "…"
+    return text
+
+
+def needs_attention(text: str) -> bool:
+    """A note the default output shows: something the user must know, not an "already present" / info line."""
+    return bool(_ATTENTION.search(text)) and not _QUIET.search(text)
+
+
 class Masker:
     """Replaces registered secret values and ``key=value`` secret pairs with ``****``."""
 
@@ -70,6 +127,7 @@ class RunLog:
         self.verbose = verbose
         self.masker = masker or Masker()
         self.run_id = run_id
+        self._seen: set[str] = set()
         self._fh: TextIO | None = None
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -87,8 +145,19 @@ class RunLog:
         self._fh.flush()
 
     # --------------------------------------------------------------- console
+    def once(self, text: str) -> bool:
+        """True the first time ``text`` is shown in this run: the same note is printed once (v4.1.1 406)."""
+        if text in self._seen:
+            return False
+        self._seen.add(text)
+        return True
+
+    def text(self, text: str) -> str:
+        """What the console shows: by default without internal codes / repository folders, -v as written."""
+        return text if self.verbose else plain(text)
+
     def _print(self, text: str, style: str | None) -> None:
-        self.console.print(self.masker.mask(text), style=style, markup=False, highlight=False)
+        self.console.print(self.masker.mask(self.text(text)), style=style, markup=False, highlight=False)
 
     def debug(self, message: str, **fields: Any) -> None:
         """Details: always in the file, on the console only with -v (D30)."""
@@ -96,9 +165,10 @@ class RunLog:
         if self.verbose:
             self._print(message, "dim")
 
-    def info(self, message: str, **fields: Any) -> None:
+    def info(self, message: str, *, short: str | None = None, **fields: Any) -> None:
+        """``short``: the console line without -v; the log file and -v keep ``message`` (v4.1.1 406)."""
         self.record("info", message, **fields)
-        self._print(message, None)
+        self._print(short if short is not None and not self.verbose else message, None)
 
     def success(self, message: str, **fields: Any) -> None:
         self.record("info", message, **fields)

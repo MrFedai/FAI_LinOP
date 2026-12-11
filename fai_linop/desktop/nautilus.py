@@ -59,10 +59,12 @@ def trash_shortcut_actions(home: Path) -> list[Action]:
         actions.append(file_action(change, f"Files: Ctrl+D script ~/{SCRIPT} (moves the selection to the trash)"))
     if change.status != SAME or not (script.stat().st_mode & 0o100):
         actions.append(ChmodAction(id="nautilus:chmod", kind="chmod", description=f"Make ~/{SCRIPT} executable",
-                                   path=str(script)))
+                                   path=str(script), helper=True))
     old = read_bytes(accels)
     new = accels_text(old.decode("utf-8", "replace") if old is not None else "").encode()
     change = FileChange("scripts-accels", accels, new, old, f"live:~/{ACCELS}", "generated:Ctrl+D line")
     if change.status != SAME:
-        actions.append(file_action(change, f"Files: bind Ctrl+D to the trash script in ~/{ACCELS}"))
+        bind = file_action(change, f"Files: bind Ctrl+D to the trash script in ~/{ACCELS}")
+        bind.helper = any(not a.helper for a in actions)  # with the script: one line for the shortcut (D30)
+        actions.append(bind)
     return actions

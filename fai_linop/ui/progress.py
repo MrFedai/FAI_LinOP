@@ -31,23 +31,39 @@ class RateColumn(ProgressColumn):
         return Text(f"{speed:.1f}/s" if speed else "  -/s", style="progress.data.speed")
 
 
+WIDE = 110  # below this many columns the rate / elapsed / ETA columns are left out: no cut-off columns (v4.1.1 406)
+
+
 @dataclass
 class Tracker:
-    progress: Progress
-    task: TaskID
+    progress: Progress | None  # None: nothing is drawn (dry run)
+    task: TaskID | None
+    done: float = 0
 
     def advance(self, amount: float = 1, *, where: str | None = None) -> None:
         """Advance; ``where`` names the current step / file / package shown next to the bar."""
+        self.done += amount
+        if self.progress is None or self.task is None:
+            return
         if where is not None:
             self.progress.update(self.task, where=where)
         self.progress.advance(self.task, amount)
 
     @property
     def completed(self) -> float:
-        return self.progress.tasks[0].completed
+        return self.progress.tasks[0].completed if self.progress is not None else self.done
 
 
 def build_progress(console: Console, *, transfer: bool = False) -> Progress:
+    if console.width < WIDE:  # narrow terminal: name, bar, percent, count / bytes, current step — one short line
+        return Progress(
+            TextColumn("{task.description}"),
+            BarColumn(bar_width=20),
+            TaskProgressColumn(),
+            TransferSpeedColumn() if transfer else MofNCompleteColumn(),
+            TextColumn("{task.fields[where]}", style="dim"),
+            console=console,
+        )
     return Progress(
         TextColumn("{task.description}"),
         BarColumn(),
@@ -63,8 +79,13 @@ def build_progress(console: Console, *, transfer: bool = False) -> Progress:
 
 
 @contextmanager
-def track(console: Console, description: str, total: float, *, transfer: bool = False) -> Iterator[Tracker]:
-    """``with track(console, "Installing", total=12) as t: t.advance(where="zsh")``."""
+def track(console: Console, description: str, total: float, *, transfer: bool = False,
+          show: bool = True) -> Iterator[Tracker]:
+    """``with track(console, "Installing", total=12) as t: t.advance(where="zsh")``; ``show=False`` (a dry run:
+    nothing is installed, so nothing progresses) draws no bar."""
+    if not show:
+        yield Tracker(None, None)
+        return
     progress = build_progress(console, transfer=transfer)
     with progress:
         task = progress.add_task(description, total=total, where="")

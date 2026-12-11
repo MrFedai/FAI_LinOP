@@ -15,6 +15,7 @@ import pytest
 from fai_linop import cli
 from fai_linop.cli import SHORT_NAMES, main
 from fai_linop.core.flow import SKIP_CHOICE, StagedFlow
+from fai_linop.core.log import plain
 from fai_linop.core.preflight import Preflight
 from fai_linop.core.registry import DEFERRED, default_registry
 from fai_linop.core.runner import FakeRunner
@@ -96,7 +97,8 @@ def test_dash_m_on_a_deferred_module_prints_the_reason_and_runs_nothing(console,
         runner = FakeRunner()
         assert main(["-m", name], console=console, runner=runner, system="Linux", euid=1000) == 0
         assert runner.calls == [], name  # zero commands, read-only ones included
-        assert f"deferred (D38): {DEFERRED[module_id]}" in " ".join(output(console).split()), name
+        # the console shows it without the decision code (v4.1.1 406); the log file keeps it
+        assert plain(f"deferred (D38): {DEFERRED[module_id]}") in " ".join(output(console).split()), name
     assert not paths.runs_dir.exists()  # no journal, no snapshot
 
 

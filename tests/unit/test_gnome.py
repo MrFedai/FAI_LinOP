@@ -276,7 +276,8 @@ def test_wallpaper_unset_in_dconf_becomes_solid_black(make_ctx, tmp_path):
                                      "picture-options='none'", "picture-uri=''"]
     assert ("dconf", "read", "/org/gnome/desktop/background/picture-uri") in dconf.log
     plan = module_for(tmp_path).plan(ctx, {"clipboard_indicator": False})
-    assert any("wallpaper image" in n and "solid black: picture-uri=''" in n for n in plan.notes)
+    assert any(n.startswith("wallpaper: none — solid black") for n in plan.notes)
+    assert not any("wallpaper image" in n for n in plan.notes)  # the D35 row would repeat it (v4.1.1 406)
     assert not any("kept (yours)" in n for n in plan.notes)
 
 

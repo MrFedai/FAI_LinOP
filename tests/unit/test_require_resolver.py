@@ -253,7 +253,7 @@ def _check(console, tmp_path, fixture, profile_text=""):
 def test_check_previews_the_owner_dependencies_on_debian(console, tmp_path):
     owner = (REPO / "profiles" / "mrfedai.toml").read_text(encoding="utf-8")
     code, text, runner = _check(console, tmp_path, "debian-13", owner)
-    assert code == 0 and "Configuration dependencies (D35, debian mapping):" in text
+    assert code == 0 and "Configuration dependencies (debian mapping):" in text  # no code on the console (406)
     assert "gno.conf · font Adwaita Sans: fallback — fontconfig sans: Noto Sans → DejaVu Sans" in text
     assert "!   gno.conf · extension clipboard-indicator@tudmotu.com: unsupported" in text  # a warning, never silent
     assert "gno.conf · app google-chrome: Flatpak — Flatpak com.google.Chrome" in text
@@ -264,9 +264,9 @@ def test_check_previews_the_owner_dependencies_on_debian(console, tmp_path):
 
 def test_check_preview_on_arch_and_unknown_linux(console, tmp_path):
     code, text, _ = _check(console, tmp_path, "arch")
-    assert code == 0 and "Configuration dependencies (D35, arch mapping):" in text
+    assert code == 0 and "Configuration dependencies (arch mapping):" in text
     assert "terminator/config · font Adwaita Mono: fallback" in text
     console.file.truncate(0)
     console.file.seek(0)
     code, text, _ = _check(console, tmp_path / "x", "unknown-opensuse")
-    assert code == 0 and "Configuration dependencies (D35): skipped" in text
+    assert code == 0 and "Configuration dependencies: skipped" in text

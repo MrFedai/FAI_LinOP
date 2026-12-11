@@ -30,7 +30,7 @@ from fai_linop.package.dnf import DnfProvider
 from fai_linop.package.flatpak import FlatpakProvider
 from fai_linop.package.mapping import Catalog, Resolution, column_for
 from fai_linop.package.pacman import PacmanProvider
-from fai_linop.package.repos import RepoState, gate
+from fai_linop.package.repos import RepoState, gate, repo_for
 
 # Explicit registration, most specific first (Ubuntu before generic Debian).
 NATIVE_PROVIDERS: tuple[type[PackageProvider], ...] = (PacmanProvider, UbuntuAptProvider, AptProvider, DnfProvider)
@@ -38,6 +38,7 @@ NATIVE_PROVIDERS: tuple[type[PackageProvider], ...] = (PacmanProvider, UbuntuApt
 # in the table only as a mapped name; reflector is added on Arch.
 BASE_IDS = ("git", "base-devel")
 FLATHUB = "flathub"  # the one shared approval (D38 g)
+FLATHUB_YES = "Flatpak needs your yes to Flathub"  # the note when that yes is missing
 
 
 def select_provider(family: str, runner: CommandRunner, distro_id: str | None = None) -> PackageProvider:
@@ -163,7 +164,7 @@ class PackageManager:
             aur = []
         if FLATHUB in refused:
             report.needs_repo += [f"{n} (flathub)" for n in flat]
-            gated.messages.append(f"Flatpak needs your yes to Flathub (asked once in Applications): {', '.join(flat)}")
+            gated.messages.append(f"{FLATHUB_YES} (asked once in Applications): {', '.join(flat)}")
             flat = []
         native_names = [name for _, name, repo in kept if repo not in refused]
         if flat and not self.flatpak.present():
@@ -178,7 +179,11 @@ class PackageManager:
         plan.actions += [a for a in actions if a is not None]
         if self.aur and aur:
             plan.aur_review = self.aur.missing(aur)
-        plan.notes += report.lines() + gated.messages
+        lines = report.lines() + gated.messages
+        if FLATHUB in refused:  # one note says it ("Flatpak needs your yes to Flathub …"), not three (v4.1.1 406)
+            flathub = repo_for(FLATHUB).title
+            lines = [n for n in lines if not n.endswith(f" ({FLATHUB})") and not n.startswith(flathub)]
+        plan.notes += lines
         return plan
 
     # ------------------------------------------------------------- remove

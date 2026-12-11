@@ -74,7 +74,7 @@ class ConsoleUI:
     def detail(self, text: str) -> None:
         """What the next question does, one dim line before it (D37); the same in the ↑/↓ and numbered modes."""
         if text:
-            self.console.print(detail_text(text))
+            self.console.print(detail_text(self.log.text(text)))
             self.log.record("info", text)
 
     def confirm(self, prompt: str, default: bool) -> bool:

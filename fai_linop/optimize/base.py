@@ -57,6 +57,8 @@ def describe(item: Item, actions: list[Action]) -> None:
     first.details = [first.description, *first.details, *explain]
     suffix = " (read-only)" if first.kind == "report" else ""
     first.description = f"{item.title}: {item.short} [{item.level.capitalize()}]{suffix}"
+    for action in actions[1:]:  # restart / reload / start of the same item: one line per item (D30, v4.1.1 406)
+        action.helper = True
 
 
 class OptimizeModule(RemovalModule):

@@ -95,7 +95,7 @@ def test_linop_plan_shows_gnome_without_the_deferred_modules(console, tmp_path, 
                 machine="x86_64")
     text = output(console)
     assert code == 0, text
-    assert "GNOME settings" in text and "Load configs/gno.conf into dconf" in text
+    assert "GNOME settings" in text and "Load gno.conf into dconf" in text  # no repository folder (v4.1.1 406)
     assert "2560x1600@60 → 2560x1600@165" not in text and "hyprland.conf" not in text  # deferred (D38 e)
     assert runner.executed_mutating == [] and bus.applied == [] and dconf.loads == []
     assert "Dry run: nothing was changed." in text

@@ -240,7 +240,9 @@ class GnomeModule(DesktopModule):
             plan.notes.append(f"gno.conf · gtk-theme / icon-theme: {theme} (the distribution's own dark theme; "
                               "gno.conf's adw-gtk3-dark / Adwaita are kept on other distributions)")
         keep = wallpaper.kept(ctx)
-        if keep:  # no image needed, no solid black fallback: plan_wallpaper's one "kept" line is the result
+        # kept: no image needed, no solid black fallback; no profile picture: solid black is the setting itself.
+        # Either way plan_wallpaper's one line is the result, the D35 row would only repeat it (v4.1.1 406)
+        if keep or ctx.profile.setting("wallpaper", "mode") != "file":
             rows = [r for r in rows if r.requirement.id != WALLPAPER_REQUIREMENT]
         self.report(plan, rows)
         if gtk:

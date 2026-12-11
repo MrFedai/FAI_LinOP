@@ -6,17 +6,21 @@ always shown (D10). Everything printed also goes to the log file through ``RunLo
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 from rich.markup import escape
 from rich.table import Table
 
 from fai_linop import DISPLAY_NAME, __version__
-from fai_linop.core.log import RunLog
+from fai_linop.core.log import NOTE_PREFIX, RunLog, brief, needs_attention, plain
 from fai_linop.core.module import Module, ModuleResult, Plan
 from fai_linop.detect.system import SystemInfo
 
 STATUS_STYLE = {"completed": "green", "skipped": "yellow", "failed": "bold red", "partial": "yellow"}
+ROLLBACK_NOTE = re.compile(r"\bnot rolled back automatically\b")  # "package installs are not rolled back …"
+REMOVAL_LIST = re.compile(r"\bto remove: ")  # "packages to remove: a b c" (linop reset)
+ROLLBACK_FOOTNOTE ="Installed packages are not rolled back automatically; linop rollback restores files."
 SUPPORT_STYLE = {"supported": "green", "experimental": "yellow", "unknown": "bold red"}
 
 
@@ -157,7 +161,10 @@ class Reporter:
             if action.sudo:
                 marks.append("sudo")
             suffix = f" ({', '.join(marks)})" if marks else ""
-            self.log.info(f"  • {action.description}{suffix}", action=action.id, kind=action.kind)
+            line = f"  • {action.description}{suffix}"
+            # one line per action the user sees (D30): a helper step (restart, reload, chmod) only with -v
+            show = self.log.debug if action.helper and not action.one_way else self.log.info
+            show(line, action=action.id, kind=action.kind)
             for detail in action.details:
                 self.log.debug(f"      {detail}")
             if action.diff:  # always shown (D10)
@@ -167,7 +174,25 @@ class Reporter:
                     self.console.print(f"      {self.log.masker.mask(line)}", style=style, markup=False,
                                        highlight=False)
         for note in plan.notes:
-            self.log.info(f"  note: {note}")
+            self.note(note)
+
+    def note(self, note: str) -> None:
+        """Default output: only what the user must know, one line ≤ 100 characters, once per run (v4.1.1 406);
+        -v prints every note as written; the log file always has the full text."""
+        self.log.record("info", f"note: {note}")
+        if self.verbose:
+            self.console.print(self.log.masker.mask(f"{NOTE_PREFIX}{note}"), markup=False, highlight=False)
+            return
+        if REMOVAL_LIST.search(note):  # every name before a removal is confirmed (D19): never cut short
+            self.console.print(self.log.masker.mask(f"{NOTE_PREFIX}{plain(note)}"), markup=False, highlight=False)
+            return
+        short = brief(note)
+        if needs_attention(short) and self.log.once(short):
+            self.console.print(self.log.masker.mask(f"{NOTE_PREFIX}{short}"), markup=False, highlight=False)
+
+    @property
+    def verbose(self) -> bool:
+        return self.log.verbose
 
     def show_plans(self, items: Sequence[tuple[Module, Plan]], verbose: bool) -> None:
         if not items:
@@ -195,11 +220,17 @@ class Reporter:
         table.add_column("Done", justify="right")
         table.add_column("Failed", justify="right")
         table.add_column("Notes")
+        footnote = False
         for r in results:
             style = STATUS_STYLE.get(r.status, "")
             status = escape(r.status)
+            # the same "not rolled back" sentence on every package row becomes one footnote (v4.1.1 406)
+            messages = [m for m in r.messages if not ROLLBACK_NOTE.search(m)]
+            footnote = footnote or len(messages) < len(r.messages)
             table.add_row(escape(r.module_id), f"[{style}]{status}[/]" if style else status, str(len(r.done)),
-                          str(len(r.failed)), escape(self.log.masker.mask("; ".join(r.messages))))
+                          str(len(r.failed)), escape(self.log.masker.mask(self.log.text("; ".join(messages)))))
             self.log.record("info", "result", module=r.module_id, status=r.status, done=r.done, failed=r.failed,
                             messages=r.messages)
         self.console.print(table)
+        if footnote:
+            self.console.print(ROLLBACK_FOOTNOTE, style="dim", markup=False, highlight=False)

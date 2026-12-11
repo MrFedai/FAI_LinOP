@@ -28,7 +28,7 @@ from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, 
 from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, Profile, approved_repos
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import package_manager, unsupported_family
-from fai_linop.package import PackageManager
+from fai_linop.package import FLATHUB_YES, PackageManager
 from fai_linop.package.base import INSTALL_TIMEOUT, PackageProvider, human_size, run_actions
 from fai_linop.package.flatpak import UNREACHABLE_NOTE
 from fai_linop.security.blackarch import blackarch_active, cyber_skipped
@@ -177,8 +177,8 @@ class AppsModule(Module):
                               f"{', '.join(skipped)}")
         elif pm.family == "arch" and cyber_skipped(ctx.profile) and set(catalog.preset("cyber")) & set(sel.apps):
             plan.notes.append("BlackArch not active — cyber tools installed from the repositories")
-        plan.notes += custom.notes + pkg.notes
-        if "flathub" in pkg.refused_repos:
+        plan.notes += custom.notes + [n for n in pkg.notes if not n.startswith(FLATHUB_YES)]
+        if "flathub" in pkg.refused_repos:  # this module asks the Flathub question: its own line says it once
             flat = [n.removesuffix(" (flathub)") for n in pkg.report.needs_repo if n.endswith(" (flathub)")]
             plan.notes.append(f"skipped: Flathub not approved — {', '.join(flat)}")
         if pkg.aur_review:
@@ -252,7 +252,8 @@ class AppsModule(Module):
         result = ModuleResult(self.id)
         failed_packages: set[str] = set()
         failed_sources: set[str] = set()
-        with track(ctx.log.console, "Installing applications", total=len(plan.actions)) as bar:
+        with track(ctx.log.console, "Installing applications", total=len(plan.actions),
+                   show=not ctx.dry_run) as bar:
             for action in plan.actions:
                 bar.advance(0, where=action.id)
                 self._step(ctx, action, providers, result, failed_packages, failed_sources)

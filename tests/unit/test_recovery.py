@@ -339,7 +339,7 @@ def test_resume_warns_about_a_deferred_module_and_does_not_run_it(make_ctx, tmp_
 
     assert code == 0 and (out / "a").read_text() == "1"
     text = output(console)
-    assert "demo.commands: deferred (D38), not resumed" in text
+    assert "demo.commands: deferred, not resumed" in text  # no decision code on the console (v4.1.1 406)
     assert "demo.files: deferred" not in text
     assert second.runner.executed_mutating == []  # Commands would have run `echo`
     assert not any(e["module"] == "demo.commands" for e in read_journal(second.journal.path))

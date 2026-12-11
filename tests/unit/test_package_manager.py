@@ -140,7 +140,7 @@ def test_fedora_without_flatpak_fallback(tmp_path):
     runner = fake("fedora", offered=set())
     plan = manager("fedora", runner, tmp_path, flatpak_fallback=False).plan_install(["code", "vlc"])
     assert plan.actions == [] and plan.refused_repos == ["flathub"]
-    assert any("code" in n and "flathub" in n for n in plan.notes)
+    assert any("code" in n and "flathub" in n.lower() for n in plan.notes)  # one Flathub note (v4.1.1 406)
 
 
 def test_flathub_needs_the_one_yes(tmp_path):

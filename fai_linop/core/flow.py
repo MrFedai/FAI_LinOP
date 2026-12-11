@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from fai_linop.core.errors import ExitCode, LinopError, UserAbort
+from fai_linop.core.log import brief
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Question
 from fai_linop.core.preflight import Preflight
 from fai_linop.core.profile import MODULES
@@ -214,7 +215,7 @@ class StagedFlow(_Base):
             return done
         reason = module.skip_reason(ctx)
         if reason:  # e.g. KDE on a GNOME session: nothing to ask (v2.5 asked only what fits the machine)
-            ctx.log.info(f"{module.title}: skipped — {reason}")
+            ctx.log.info(f"{module.title}: skipped — {reason}", short=f"{module.title}: skipped — {brief(reason)}")
             ctx.journal.record(module.id, MODULE, SKIPPED, phase="ask", message=reason)
             return None
         if module.choice_group:

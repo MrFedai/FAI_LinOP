@@ -79,6 +79,7 @@ class Action:
     details: list[str] = field(default_factory=list)
     diff: str | None = None
     removes: tuple[str, ...] = ()  # package names this step removes: the staged flow asks first, default no
+    helper: bool = False  # a supporting step of the action before it (restart, reload, chmod): its line only with -v
 
 
 @dataclass
