@@ -426,7 +426,8 @@ def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> Modu
             except (LinopError, OSError) as exc:
                 ok, reason = False, os_reason(exc)
         elif action.argv:
-            timeout = INSTALL_TIMEOUT if action.kind == "package" else None
+            # network command steps (pacman -Sy, reflector, git clone) are as slow as installs: not the 300 s default
+            timeout = INSTALL_TIMEOUT if action.kind == "package" or action.needs_network else None
             res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating, timeout=timeout)
             ok, rc = res.ok, res.returncode
             if not ok:

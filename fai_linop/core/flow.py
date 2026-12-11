@@ -157,7 +157,11 @@ class _Base:
         ctx.journal.record(module.id, MODULE, result.status if result.status != "partial" else FAILED,
                            phase="verify", done=result.done, failed=result.failed, messages=result.messages)
         if result.status == COMPLETED:
-            ctx.log.success(f"{module.title}: done")
+            if ctx.dry_run:  # nothing was changed: "done" would be a lie (v4.1.2 9)
+                count = len(plan.actions)
+                ctx.log.success(f"{module.title}: planned, would change {count} item{'s' if count != 1 else ''}")
+            else:
+                ctx.log.success(f"{module.title}: done")
         return result
 
     def _report_checks(self, module: Module, checks: list[Check], result: ModuleResult) -> None:
@@ -217,6 +221,9 @@ class StagedFlow(_Base):
         if reason:  # e.g. KDE on a GNOME session: nothing to ask (v2.5 asked only what fits the machine)
             ctx.log.info(f"{module.title}: skipped — {reason}", short=f"{module.title}: skipped — {brief(reason)}")
             ctx.journal.record(module.id, MODULE, SKIPPED, phase="ask", message=reason)
+            if profile.module_enabled(module.id) and any(k.startswith("choice:") for k in ctx.facts):
+                profile.set(MODULES, module.id, False)  # left out by a choice (Starship after Zsh): `linop apply`
+                profile.save(dry_run=ctx.dry_run)       # must not install it from a stale flag (v4.1.2 4)
             return None
         if module.choice_group:
             chosen = self._pick(module)
@@ -234,11 +241,16 @@ class StagedFlow(_Base):
                                message="not chosen" if module.choice_group else "declined")
             return None
         profile.set(MODULES, module.id, True)
-        ctx.facts[module.id] = module.detect(ctx)
-
         saved = profile.section(module.profile_section)
         answers = dict(module.chosen_answers()) if module.choice_group else {}
-        for q in module.questions(ctx):
+        try:
+            ctx.facts[module.id] = module.detect(ctx)
+            questions = module.questions(ctx)
+        except (LinopError, OSError) as exc:  # this module fails, the run goes on (v4.1.2 102)
+            ctx.log.error(f"{module.title}: {os_reason(exc)}")
+            ctx.journal.record(module.id, MODULE, FAILED, phase="detect", message=os_reason(exc))
+            return ModuleResult(module.id, status=FAILED, messages=[os_reason(exc)])
+        for q in questions:
             if q.wanted(answers):  # e.g. no Zsh theme question after "no" to Oh-My-Zsh (D37)
                 answers[q.key] = ui.ask(q, saved.get(q.key, q.default))
         try:
@@ -280,10 +292,10 @@ class StagedFlow(_Base):
             return ModuleResult(module.id, status=SKIPPED, messages=[p.message for p in problems])
         try:
             plan = self._trim(module.plan(ctx, answers))
-        except LinopError as exc:
-            ctx.log.error(f"{module.title}: planning failed: {exc}")
-            ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=str(exc))
-            return ModuleResult(module.id, status=FAILED, messages=[str(exc)])
+        except (LinopError, OSError) as exc:  # OSError: unreadable target file… (v4.1.2 102)
+            ctx.log.error(f"{module.title}: planning failed: {os_reason(exc)}")
+            ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=os_reason(exc))
+            return ModuleResult(module.id, status=FAILED, messages=[f"planning failed: {os_reason(exc)}"])
         if plan.empty:
             ctx.log.success(f"{module.title}: already as configured, nothing to do")
             ctx.journal.record(module.id, MODULE, COMPLETED, phase="plan", message="nothing to do")
@@ -302,7 +314,10 @@ class StagedFlow(_Base):
         # ONE-WAY step (D16) — owner 2026-11-29: a second "Apply?" with nothing new to judge is noise. The second
         # question names what it confirms (D37, owner 2026-12-11): "Overwrite ~/.zshrc?", "Overwrite 3 files?"
         overwrites = [overwrite_target(a) for a in plan.actions if a.diff]
-        if overwrites:
+        if overwrites and ctx.dry_run:  # nothing is written: no question, one line (owner K-3, v4.1.2 9)
+            names = ", ".join(dict.fromkeys(t or "a file" for t in overwrites))
+            ctx.log.info(f"{module.title}: would overwrite {names}")
+        elif overwrites:
             self.ui.detail("a backup is kept; linop rollback restores it")
             if not self.ui.confirm(overwrite_prompt(overwrites), True):
                 ctx.journal.record(module.id, MODULE, SKIPPED, phase="confirm", message="overwrite not confirmed")
@@ -379,8 +394,9 @@ class BatchFlow(_Base):
         outcome = FlowOutcome()
         enabled = [m for m in modules if ctx.profile.module_enabled(m.id)]
         self._start("batch", enabled)
+        self._derive_choices(modules)
         for module in enabled:
-            planned = self._already_done(module) or self._plan(module)
+            planned = self._already_done(module) or self._skipped(module) or self._plan(module)
             if isinstance(planned, ModuleResult):
                 outcome.results.append(planned)
             elif not planned.empty:
@@ -404,10 +420,33 @@ class BatchFlow(_Base):
         self._offer_reboot(outcome, ask=not yes)
         return outcome
 
+    def _derive_choices(self, modules: Sequence[Module]) -> None:
+        """The staged flow sets ``choice:<group>`` from the pick; batch reads it from the saved values (v4.1.2 4)."""
+        for group in dict.fromkeys(m.choice_group for m in modules if m.choice_group):
+            for m in modules:
+                chosen = m.chosen_answers() if m.choice_group == group else {}
+                section = self.ctx.profile.section(m.profile_section)
+                if chosen and all(section.get(k) == v for k, v in chosen.items()):
+                    self.ctx.facts[f"choice:{group}"] = m.id
+                    break
+
+    def _skipped(self, module: Module) -> ModuleResult | None:
+        reason = module.skip_reason(self.ctx)
+        if not reason:
+            return None
+        self.ctx.log.info(f"{module.title}: skipped — {reason}")
+        self.ctx.journal.record(module.id, MODULE, SKIPPED, phase="plan", message=reason)
+        return ModuleResult(module.id, status=SKIPPED, messages=[reason])
+
     def _plan(self, module: Module) -> Plan | ModuleResult:
         ctx = self.ctx
-        ctx.facts[module.id] = module.detect(ctx)
-        answers = module.default_answers(ctx)
+        try:
+            ctx.facts[module.id] = module.detect(ctx)
+            answers = module.default_answers(ctx)
+        except (LinopError, OSError) as exc:  # v4.1.2 102
+            ctx.log.error(f"{module.title}: {os_reason(exc)}")
+            ctx.journal.record(module.id, MODULE, FAILED, phase="detect", message=os_reason(exc))
+            return ModuleResult(module.id, status=FAILED, messages=[os_reason(exc)])
         problems = module.validate(ctx, answers)
         for p in problems:
             (ctx.log.error if p.blocking else ctx.log.warning)(f"{module.title}: {p.message}")
@@ -417,9 +456,9 @@ class BatchFlow(_Base):
             return ModuleResult(module.id, status=SKIPPED, messages=[p.message for p in problems])
         try:
             plan = self._trim(module.plan(ctx, answers))
-        except LinopError as exc:  # a planning error is a failure (ARCHITECTURE §13)
-            ctx.log.error(f"{module.title}: planning failed: {exc}")
-            ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=str(exc))
-            return ModuleResult(module.id, status=FAILED, messages=[str(exc)])
+        except (LinopError, OSError) as exc:  # a planning error is a failure (ARCHITECTURE §13)
+            ctx.log.error(f"{module.title}: planning failed: {os_reason(exc)}")
+            ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=os_reason(exc))
+            return ModuleResult(module.id, status=FAILED, messages=[f"planning failed: {os_reason(exc)}"])
         ctx.journal.record(module.id, MODULE, "planned", phase="plan", actions=[a.id for a in plan.actions])
         return plan

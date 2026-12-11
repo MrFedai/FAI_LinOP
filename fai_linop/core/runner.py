@@ -28,6 +28,7 @@ from fai_linop.core.log import RunLog
 DEFAULT_TIMEOUT = 300.0  # seconds; long steps pass their own timeout
 TIMEOUT_RC = 124  # same code as coreutils `timeout`
 NOT_FOUND_RC = 127
+CANNOT_RUN_RC = 126  # found but not runnable (permission, bad cwd, argument list too long)
 
 
 @dataclass(frozen=True)
@@ -193,7 +194,11 @@ class RealRunner(CommandRunner):
                 timed_out=True,
             )
         except FileNotFoundError as exc:
+            if cwd is not None and not os.path.isdir(cwd):  # the folder is missing, not the program (v4.1.2 104)
+                return Result(argv, CANNOT_RUN_RC, "", f"{cwd}: no such directory", time.monotonic() - start)
             return Result(argv, NOT_FOUND_RC, "", str(exc), time.monotonic() - start)
+        except OSError as exc:  # PermissionError, E2BIG, bad cwd…: a failed step, not a traceback (v4.1.2 104)
+            return Result(argv, CANNOT_RUN_RC, "", os_reason(exc), time.monotonic() - start)
         return Result(argv, proc.returncode, proc.stdout, proc.stderr, time.monotonic() - start)
 
 

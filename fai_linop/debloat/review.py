@@ -73,7 +73,9 @@ def review_packages(ctx: Context) -> tuple[str, list[str]]:
     protected = protected_set(ctx)
     marked = [f"{n}  [protected: {protected.why(n)}]" if protected.why(n) else n for n in names]
     free = [n for n in names if not protected.why(n)]
-    return (f"{len(names)} explicitly installed package(s) nothing else needs; {len(names) - len(free)} protected, "
+    what = "explicitly installed package(s) nothing else needs" if family_of(ctx) == "arch" \
+        else "package(s) installed by hand"  # apt-mark / dnf list every manual install, dependencies of others too
+    return (f"{len(names)} {what}; {len(names) - len(free)} protected, "
             f"{len(free)} you may review"), marked
 
 
@@ -120,7 +122,7 @@ def review_startup(ctx: Context) -> tuple[str, list[str]]:
                          mutating=False)
     units = [f"user unit: {line.split()[0]}" for line in lines(res.stdout)] if res.ok else []
     listing = user + system + units
-    return (f"{len(user)} personal + {len(system)} system autostart entr{'y' if len(listing) == 1 else 'ies'}, "
+    return (f"{len(user)} personal + {len(system)} system autostart entr{'y' if len(user) + len(system) == 1 else 'ies'}, "
             f"{len(units)} enabled user unit(s)"), listing
 
 

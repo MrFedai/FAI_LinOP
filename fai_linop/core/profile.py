@@ -41,7 +41,10 @@ class Profile:
     @classmethod
     def load(cls, path: Path) -> Profile:
         """Load ``path``; a missing file is an empty profile (created on the first save)."""
-        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        try:
+            text = path.read_text(encoding="utf-8") if path.exists() else ""
+        except UnicodeDecodeError as exc:
+            raise ProfileError(f"{path}: not UTF-8 text ({exc.reason}); fix or remove the file") from exc
         return cls(path, text)
 
     @property

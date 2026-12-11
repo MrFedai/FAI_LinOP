@@ -245,6 +245,7 @@ def main(
         log.error(os_reason(exc))
         return int(ExitCode.FAILURE)
     except (KeyboardInterrupt, EOFError):
+        recovery.mark_aborted(journal)
         log.warning("Aborted.")
         return int(ExitCode.ABORTED)
     finally:

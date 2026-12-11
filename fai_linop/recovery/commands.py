@@ -14,6 +14,7 @@ from rich.table import Table
 from fai_linop.core.backup import BackupStore
 from fai_linop.core.errors import ExitCode
 from fai_linop.core.flow import BatchFlow, Interaction
+from fai_linop.core.journal import Journal
 from fai_linop.core.module import Context, Question
 from fai_linop.core.preflight import Preflight
 from fai_linop.core.registry import Registry
@@ -232,6 +233,24 @@ def run_reset(ctx: Context, ui: Interaction, *, confirm: str | None, interactive
         log.success(f"Smart Factory Reset done. Backups: {ctx.backup.root} — `linop rollback` restores the files.")
         return int(ExitCode.OK)
     return int(ExitCode.PARTIAL if result.done else ExitCode.FAILURE)
+
+
+def mark_aborted(journal: Journal) -> None:
+    """Ctrl+C at a question: close the run as "aborted" so the next start does not offer a resume (v4.1.2 103).
+
+    Only when no step was started: a step that began and never ended stays "interrupted" (a real resume point).
+    """
+    entries = journal.entries
+    started = any(e.get("action") == "run" and e.get("status") == "started" for e in entries)
+    ended = any(e.get("action") == "run" and e.get("status") != "started" for e in entries)
+    if not started or ended:
+        return
+    pending: dict[tuple[object, object], bool] = {}
+    for e in entries:
+        if e.get("action") != "run":
+            pending[(e.get("module"), e.get("action"))] = e.get("status") == "started"
+    if not any(pending.values()):
+        journal.record("", "run", "skipped", phase="abort")
 
 
 # ===================================================================== menu 9

@@ -62,7 +62,10 @@ def _cbreak() -> Iterator[int]:
 
 
 def read_key(fd: int) -> str:
-    data = os.read(fd, 1).decode(errors="ignore")
+    raw = os.read(fd, 1)
+    if raw == b"":  # EOF (closed terminal): without this key_loop would spin forever (v4.1.2 104)
+        raise EOFError
+    data = raw.decode(errors="ignore")
     if data == "\x1b":  # an escape sequence arrives in one burst; a lone Esc does not
         while select.select([fd], [], [], 0.03)[0]:
             data += os.read(fd, 1).decode(errors="ignore")
