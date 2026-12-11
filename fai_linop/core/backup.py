@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import shutil
 import stat
@@ -25,6 +26,7 @@ from fai_linop.core.runner import CommandRunner
 from fai_linop.core.state import PRIVATE_FILE, private_dir, private_open
 
 MANIFEST = "manifest.jsonl"
+_LOG = logging.getLogger(__name__)
 
 
 def _private_copy(original: Path, copy: Path, st: os.stat_result) -> None:
@@ -151,9 +153,8 @@ class BackupStore:
     def _restore_with_sudo(self, record: BackupRecord) -> None:
         tmp = f"{record.original}.linop-restore"
         run = self.runner.run
-        run(["cp", "--preserve=timestamps", record.copy, tmp], sudo=True, check=True)
-        run(["chmod", format(record.mode, "o"), tmp], sudo=True, check=True)
-        run(["chown", f"{record.uid}:{record.gid}", tmp], sudo=True, check=True)
+        run(["install", "-m", format(record.mode, "o"), "-o", str(record.uid), "-g", str(record.gid),
+             record.copy, tmp], sudo=True, check=True)
         digest = run(["sha256sum", tmp], sudo=True, mutating=False, check=True).stdout.split()
         if not digest or digest[0] != record.sha256:
             run(["rm", "-f", tmp], sudo=True)
@@ -205,6 +206,10 @@ class BackupStore:
         if manifest.exists():
             for line in manifest.read_text(encoding="utf-8").splitlines():
                 if line.strip():
-                    rec = BackupRecord(**json.loads(line))
+                    try:
+                        rec = BackupRecord(**json.loads(line))
+                    except (ValueError, TypeError):
+                        _LOG.warning("%s: unreadable backup manifest line skipped", manifest)
+                        continue
                     records.setdefault(rec.original, rec)
         return records

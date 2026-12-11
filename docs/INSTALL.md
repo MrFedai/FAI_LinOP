@@ -56,6 +56,7 @@ To use the owner's profile: `linop --profile profiles/mrfedai.toml plan`, or cop
 | fontconfig fallback | `~/.config/fontconfig/conf.d/50-linop-fallback.conf` |
 
 Run ids look like `20261129-143005-a1b2`; `linop runs` lists them. Read-only commands and dry runs write no journal.
+Every run adds a folder and a log; `linop clean` lists the runs beyond the newest 20 and deletes them after one `[y/N]` (an interrupted run and the newest one that can be rolled back always stay; `--dry-run` only lists).
 
 ## Privileges (D15)
 

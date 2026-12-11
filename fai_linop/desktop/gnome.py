@@ -42,7 +42,7 @@ from typing import Any
 
 from fai_linop.core.errors import UnsupportedSystem
 from fai_linop.core.module import Action, Check, Context, ModuleResult, Plan, Problem, Question
-from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
+from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, private_open
 from fai_linop.desktop import nautilus, wallpaper
 from fai_linop.desktop.theme import BUILTIN_GTK_DARK
 from fai_linop.desktop.base import DesktopModule, running_desktop, session_of
@@ -436,7 +436,8 @@ class GnomeModule(DesktopModule):
         path = ctx.backup.root / "dconf-dump.ini"
         if not ctx.dry_run:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(dump.stdout, encoding="utf-8")
+            with open(path, "w", encoding="utf-8", opener=private_open) as fh:
+                fh.write(dump.stdout)
         ctx.journal.record(module_id, "dconf:backup", COMPLETED, kind="dconf", phase="apply", path=str(path),
                            sha256=hashlib.sha256(dump.stdout.encode()).hexdigest(), previous=previous,
                            app_folders=folders, dry_run=ctx.dry_run or None)

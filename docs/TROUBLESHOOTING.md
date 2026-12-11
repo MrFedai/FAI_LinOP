@@ -1,7 +1,7 @@
 # Troubleshooting — FAI_LinOP 4.0
 
 First look at the log of the failing run: `~/.local/state/linop/logs/<run-id>.jsonl` (newest file; JSON lines, secrets masked).
-`linop runs` lists journaled runs; `-v` adds package names and full tables. Exit codes: 0 ok · 1 failure · 2 usage ·
+`linop runs` lists journaled runs; `-v` adds package names and full tables. State lives in `~/.local/state/linop/`; `linop clean` frees the space of old runs (the 20 newest and any run `rollback` / `resume` needs stay). Exit codes: 0 ok · 1 failure · 2 usage ·
 3 partial (some actions failed) · 4 unsupported system · 130 aborted.
 
 | Message (as printed) | Meaning | What to do |

@@ -179,6 +179,17 @@ def test_stale_lock_detected_and_removed_only_when_no_pacman(tmp_path):
     assert lock_question().default is True
 
 
+@pytest.mark.parametrize("code", [127, 2])
+def test_unknown_pgrep_result_never_deletes_the_lock(tmp_path, code):
+    """v4.1.2 #8: only exit code 1 means "no pacman running"; 127 (no pgrep) / >= 2 (error) = unknown."""
+    lock = tmp_path / "db.lck"
+    lock.write_text("")
+    runner = FakeRunner()
+    runner.on(["pgrep", "-x", "pacman"], returncode=code)
+    state = lock_state(runner, lock)
+    assert state.busy and lock_actions(state, lock) == []
+
+
 # ----------------------------------------------------------------- keyring (SYS-042)
 
 def test_keyring_repair_never_deletes_gnupg():

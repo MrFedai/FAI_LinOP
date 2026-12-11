@@ -303,6 +303,19 @@ def test_blackarch_root_copy_changed_after_the_check_is_never_run(make_ctx, tmp_
     assert failed["status"] == FAILED
 
 
+def test_blackarch_cleanup_runs_even_when_strap_fails(make_ctx, tmp_path):
+    """v4.1.2 #8: strap.sh exits 1 — the downloaded script and root's copy are still deleted."""
+    ctx, runner = ba_ctx(make_ctx, tmp_path)
+    runner.on(["bash", ROOT_STRAP], returncode=1)
+    module = BlackArchModule()
+    pin = hashlib.sha1(STRAP).hexdigest()  # noqa: S324 - blackarch.org publishes sha1 sums
+    plan = plan_of(module, ctx, {"action": "install", "tools": "none", "strap_checksum": pin})
+    result = module.apply(ctx, plan)
+    assert "blackarch.strap" in result.failed and "blackarch.cleanup" not in result.done
+    assert mutated(runner)[-1] == ("rm", "-rf", ROOT_DIR)
+    assert not Path(plan.actions[1].path).exists()
+
+
 def test_blackarch_dry_run_runs_nothing_as_root(make_ctx, tmp_path):
     ctx, runner = ba_ctx(make_ctx, tmp_path, dry_run=True)
     module = BlackArchModule()

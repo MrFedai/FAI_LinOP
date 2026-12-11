@@ -218,6 +218,11 @@ class BlackArchModule(SecurityModule):
     # --------------------------------------------------------- apply steps
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
         result = super().apply(ctx, plan)
+        cleanup = next((a for a in plan.actions if a.id == "blackarch.cleanup"), None)
+        if cleanup is not None and cleanup.id not in result.done + result.failed:
+            # the strap failed: the downloaded script and its root copy must not stay behind
+            out = self._cleanup(ctx, cleanup)
+            result.messages.append("blackarch.cleanup: " + (out.message or "removed the downloaded strap.sh"))
         if result.status == COMPLETED and {"blackarch.strap", "blackarch.tools"} & set(result.done):
             ctx.facts[ENABLED_NOW] = True
         return result

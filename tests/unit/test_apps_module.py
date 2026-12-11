@@ -369,10 +369,13 @@ def test_flathub_is_asked_once_and_the_yes_is_remembered(make_ctx, tmp_path):
     module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base"], extra=["planify"]))
     pick(module, ctx, "\ny\n")  # done, allow Flathub
     assert approved_repos(ctx.profile) == ["flathub"]
-    assert output(ctx.log.console).count("Allow it?") == 1
+    assert output(ctx.log.console).count("Allow Flathub remote?") == 1
+    shown = output(ctx.log.console)  # v4.1.2 #5: D37 short question, the names go on a dim detail line before it
+    assert "\nAllow Flathub remote? [y/n]" in shown  # <= 50 characters, no brackets
+    assert "is needed for: Planify" in shown and shown.index("is needed for") < shown.index("Allow Flathub")
     assert "repo.flathub" in ids(plan_of(module, ctx))
     pick(module, ctx, "\n")  # second run: only "done"; a question would hit end of input
-    assert output(ctx.log.console).count("Allow it?") == 1 and approved_repos(ctx.profile) == ["flathub"]
+    assert output(ctx.log.console).count("Allow Flathub remote?") == 1 and approved_repos(ctx.profile) == ["flathub"]
 
 
 def test_a_no_to_flathub_adds_no_remote(make_ctx, tmp_path):
@@ -392,7 +395,7 @@ def test_flathub_already_added_is_not_asked(make_ctx, tmp_path):
     pick(module, ctx, "\n")
     plan = plan_of(module, ctx)
     assert "flatpak.install" in ids(plan) and "repo.flathub" not in ids(plan)
-    assert "Allow it?" not in output(ctx.log.console)
+    assert "Allow Flathub remote?" not in output(ctx.log.console)
 
 
 def test_a_flathub_fallback_needs_the_same_yes(make_ctx, tmp_path):

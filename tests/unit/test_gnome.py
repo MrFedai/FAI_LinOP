@@ -382,6 +382,7 @@ def test_failed_load_says_how_to_get_the_app_folders_back(make_ctx, tmp_path):
     _, result, _ = run(module_for(tmp_path), ctx)
     message = " ".join(result.messages)
     assert "linop rollback" in message and str(ctx.backup.root / "dconf-dump.ini") in message
+    assert (ctx.backup.root / "dconf-dump.ini").stat().st_mode & 0o777 == 0o600  # v4.1.2 #203: the dump is private
 
 
 def test_second_run_has_nothing_to_load(make_ctx, tmp_path):

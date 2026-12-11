@@ -12,7 +12,7 @@ import pytest
 from fai_linop.core.errors import ExitCode
 from fai_linop.core.journal import Journal, read_journal
 from fai_linop.recovery.commands import run_reset
-from fai_linop.recovery.reset import DCONF_DUMP_FILE, PACKAGES_FILE, WORD, ResetModule, ResetPlan
+from fai_linop.recovery.reset import DCONF_DUMP_FILE, PACKAGES_FILE, WORD, ResetModule, ResetPlan, linop_installed
 from fai_linop.ui.menu import ConsoleUI
 from helpers import output
 from m9kit import assert_no_broad, bare, m9_ctx, mutating_argvs
@@ -205,6 +205,28 @@ def test_dry_run_changes_nothing(make_ctx, tmp_path):
     assert [c for c in runner.calls if c.mutating and c.executed] == []
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+def test_unreadable_journal_is_not_counted_and_reset_goes_on(make_ctx, tmp_path):
+    """v4.1.2 #8: a run whose journal cannot be read is skipped; the other runs still count."""
+    ctx, _, _ = reset_ctx(make_ctx, tmp_path)
+    broken = ctx.paths.journal_file("20260101-000000-aaaa")
+    broken.parent.mkdir(parents=True, exist_ok=True)
+    broken.write_text("{}\n")
+    broken.chmod(0)
+    try:
+        names = linop_installed(ctx)
+    finally:
+        broken.chmod(0o600)
+    assert {"btop", "fastfetch"} <= names
+
+
+def test_reset_questions_are_short_with_a_detail_line(make_ctx, tmp_path):
+    ctx, _, _ = reset_ctx(make_ctx, tmp_path)
+    for q in ResetModule().questions(ctx):
+        assert len(q.prompt) <= 50 and "(" not in q.prompt and not q.prompt.startswith("Also"), q.prompt
+        assert q.detail, q.key
+
+
 # ===================================================================== apply + rollback
 def test_backup_first_then_delete_then_rollback_restores(make_ctx, tmp_path):
     ctx, runner, home = reset_ctx(make_ctx, tmp_path)
@@ -216,6 +238,8 @@ def test_backup_first_then_delete_then_rollback_restores(make_ctx, tmp_path):
     assert (home / ".config/nvim/init.lua").is_file() and (home / ".config/vlc/vlcrc").is_file()
     dump = ctx.backup.root / DCONF_DUMP_FILE
     assert "color-scheme" in dump.read_text() and (ctx.backup.root / PACKAGES_FILE).is_file()
+    for backup in (dump, ctx.backup.root / PACKAGES_FILE):  # v4.1.2 #203: reset backups are owner-only
+        assert backup.stat().st_mode & 0o777 == 0o600
     calls = [bare(c.argv) for c in runner.calls]
     assert ("dconf", "dump", "/") in calls
     assert_no_broad(mutating_argvs(runner))  # no `dconf reset -f /`

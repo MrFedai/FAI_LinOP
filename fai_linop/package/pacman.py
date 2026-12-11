@@ -196,8 +196,11 @@ def lock_state(runner: CommandRunner, lock: Path = DB_LOCK) -> LockState:
     """Read-only: is ``db.lck`` there, and is a pacman process alive?"""
     if not lock.exists():
         return LockState(False, False)
-    running = runner.run(["pgrep", "-x", "pacman"], mutating=False).ok
-    return LockState(True, running)
+    res = runner.run(["pgrep", "-x", "pacman"], mutating=False)
+    if res.ok:
+        return LockState(True, True)
+    # pgrep exits 1 only for "no match"; 127 / >= 2 mean we could not tell: treat as running, never delete
+    return LockState(True, res.returncode != 1)
 
 
 def lock_question() -> Question:

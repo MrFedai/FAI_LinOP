@@ -153,6 +153,18 @@ def test_restore_hands_a_foreign_owner_back_through_sudo(make_ctx, tmp_path, mon
     assert chown and chown[0][-2] == "0:0" and chown[0][:2] == ("sudo", "--")
 
 
+def test_manifest_with_a_broken_line_still_loads_the_rest(make_ctx, tmp_path):
+    """v4.1.2 #8: a half-written manifest line is skipped with a warning; `linop rollback` does not crash."""
+    ctx = make_ctx()
+    target = tmp_path / "a.conf"
+    target.write_text("one")
+    record = ctx.backup.backup(target)
+    manifest = ctx.backup.root / "manifest.jsonl"
+    manifest.write_text(manifest.read_text() + '{"original": "/etc/x", "co\n{"unknown": 1}\n', encoding="utf-8")
+    again = BackupStore(ctx.backup.root, ctx.runner)
+    assert [r.original for r in again.records()] == [record.original]
+
+
 @pytest.mark.parametrize("damage", ["corrupt", "missing"])
 def test_corrupt_or_missing_backup_is_refused_and_target_untouched(make_ctx, tmp_path, damage):
     ctx = make_ctx()
@@ -180,7 +192,8 @@ def test_sudo_restore_verifies_before_replacing(make_ctx, tmp_path):
     runner.on(["sha256sum"], prefix=True, stdout=f"{record.sha256}  x\n")
     ctx.backup.restore(record)
     order = [c.argv[2] for c in runner.calls]
-    assert order == ["cp", "chmod", "chown", "sha256sum", "mv"]
+    assert order == ["install", "sha256sum", "mv"]
+    assert runner.calls[0].argv[3:5] == ("-m", format(record.mode, "o"))
     runner.calls.clear()
     runner.on(["sha256sum"], prefix=True, stdout="0000  x\n")
     with pytest.raises(BackupError, match="left untouched"):

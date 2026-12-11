@@ -34,6 +34,7 @@ from __future__ import annotations
 import getpass
 import hashlib
 import json
+import logging
 import os
 import shutil
 from collections.abc import Iterable
@@ -44,7 +45,7 @@ from typing import Any
 from fai_linop.core.backup import BackupRecord
 from fai_linop.core.errors import BackupError, LinopError
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
-from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
+from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED, private_open
 from fai_linop.core.journal import read_journal
 from fai_linop.debloat.base import plan_removal
 from fai_linop.debloat.protected import ProtectedSet, broad_command, protected_set
@@ -55,6 +56,7 @@ from fai_linop.package.mapping import Catalog
 from fai_linop.recovery.rollback import installed_names
 from fai_linop.require.resolver import home_of
 
+_LOG = logging.getLogger(__name__)
 WORD = "CLEAN"
 MODULE_ID = "recovery.reset"
 # D28 application groups whose packages the reset targets (base is the system itself: never a target)
@@ -140,8 +142,14 @@ def linop_installed(ctx: Context) -> set[str]:
     root = ctx.paths.runs_dir
     if not root.is_dir():
         return set()
-    entries = [e for run in sorted(root.iterdir()) if (run / "journal.jsonl").is_file()
-               for e in read_journal(run / "journal.jsonl")]
+    entries: list[dict[str, Any]] = []
+    for run in sorted(root.iterdir()):
+        if not (run / "journal.jsonl").is_file():
+            continue
+        try:
+            entries += read_journal(run / "journal.jsonl")
+        except OSError as exc:
+            _LOG.warning("%s: journal unreadable, not counted (%s)", run.name, exc)
     return set(installed_names(entries, skip_module=MODULE_ID))
 
 
@@ -199,10 +207,12 @@ class ResetModule(Module):
 
     def questions(self, ctx: Context) -> list[Question]:
         return [
-            Question("remove_packages", "Also uninstall the packages of the application groups?", default=False),
-            Question("orphans", "Also remove orphaned packages (nothing needs them any more)?", default=False),
-            Question("shell_gnome", "Also reset the login shell to bash and the GNOME keys FAI_LinOP set?",
-                     default=False),
+            Question("remove_packages", "Uninstall group packages?", default=False,
+                     detail="the packages of the application groups"),
+            Question("orphans", "Remove orphan packages?", default=False,
+                     detail="packages nothing needs any more"),
+            Question("shell_gnome", "Reset shell and GNOME keys?", default=False,
+                     detail="login shell back to bash, and the GNOME keys FAI_LinOP set"),
         ]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
@@ -483,7 +493,8 @@ class ResetModule(Module):
             return digest
         target = ctx.backup.root / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        with open(target, "w", encoding="utf-8", opener=private_open) as fh:
+            fh.write(text)
         if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
             raise BackupError(f"{target} does not read back as written")
         return digest

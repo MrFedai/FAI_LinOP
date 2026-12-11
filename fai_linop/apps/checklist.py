@@ -14,6 +14,7 @@ Every status query is read-only (``mutating=False``) and runs once per screen.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any
@@ -424,7 +425,9 @@ class Checklist:
                 approved.add(repo)
                 continue
             note = f" ({info.note})" if info.note else ""
-            question = f"{info.title}{note} is needed for: {', '.join(names)}. Allow it?"
+            self.say(f"{info.title}{note} is needed for: {', '.join(names)}", "dim")
+            short = re.sub(r"\s*\(.*?\)", "", info.title).replace("[", "").replace("]", "").strip()
+            question = f"Allow {short}?" if len(short) <= 40 else "Allow this source?"  # D37: <= 50, no brackets
             if Confirm.ask(escape(plain(question)),default=repo in previous, console=self.console, stream=self.stream):
                 approved.add(repo)
             else:

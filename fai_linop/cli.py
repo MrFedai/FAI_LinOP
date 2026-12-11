@@ -45,6 +45,8 @@ from fai_linop.dotfiles import capture as dot_capture
 from fai_linop.dotfiles import deploy as dot_deploy
 from fai_linop.package.mapping import Catalog
 from fai_linop.recovery import commands as recovery
+from fai_linop.recovery.clean import hint as clean_hint
+from fai_linop.recovery.clean import run_clean
 from fai_linop.recovery.reset import WORD as RESET_WORD
 from fai_linop.recovery.snapshot import take_snapshot
 from fai_linop.require.resolver import FONT_CHAINS, Resolver, SystemProbe, dotfiles_for_profile, home_of, summary
@@ -101,6 +103,9 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name, parents=[common], help=text)
         p.add_argument("run_id", nargs="?", metavar="RUN", help="run id (see `linop runs`)")
         p.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
+    clean = sub.add_parser("clean", parents=[common], help="delete old runs (the 20 newest and any run rollback / "
+                           "resume needs stay): lists them, one [y/N]")
+    clean.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
     reset = sub.add_parser("reset", parents=[common], help="Smart Factory Reset (D19): backup first, typed confirmation")
     reset.add_argument("--confirm", metavar="WORD", help=f"the typed confirmation without a terminal: {RESET_WORD}")
     return parser
@@ -195,6 +200,9 @@ def main(
             return recovery.run_rollback(ctx, registry, ui, args.run_id, yes=args.yes)
         if command == "resume":
             return recovery.run_resume(ctx, registry, ui, preflight, args.run_id, yes=args.yes)
+        if command == "clean":
+            with RunLock(paths.lock_file):
+                return run_clean(ctx, ui, yes=args.yes)
         if command == "reset":
             interactive = stdin is not None or sys.stdin.isatty()
             return recovery.run_reset(ctx, ui, confirm=args.confirm, interactive=interactive)
@@ -206,6 +214,7 @@ def main(
             outcome = BatchFlow(ctx, ui, preflight).run(registry.modules())
             return int(outcome.exit_code)
         if command == "apply":
+            clean_hint(ctx)
             point = recovery.interrupted_point(ctx)  # REC-009: a re-run continues an interrupted run
             if point is not None:
                 log.warning(f"Resuming: {point.describe()}")
@@ -217,6 +226,7 @@ def main(
         reporter = Reporter(log)
         reporter.header()
         reporter.system_header(info)
+        clean_hint(ctx)
         point = recovery.interrupted_point(ctx)
         if point is not None:
             log.warning(f"{point.describe()} — `linop resume` (or menu 9) continues it.")
