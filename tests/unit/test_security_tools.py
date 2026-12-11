@@ -358,7 +358,9 @@ def test_blackarch_remove_lists_every_item(make_ctx, tmp_path):
 
 # ===================================================================== APP-004
 def apps_profile(tools: str, enabled=True) -> str:
-    return (f'[modules]\n"security.blackarch" = {str(enabled).lower()}\n\n[packages]\ngroups = ["base", "cyber"]\n'
+    cyber = ", ".join(f'"{a}"' for a in AppCatalog.load().preset("cyber"))  # the cyber group's apps, one by one
+    return (f'[modules]\n"security.blackarch" = {str(enabled).lower()}\n\n[packages]\ngroups = ["base"]\n'
+            f'extra = [{cyber}]\n'
             f'\n["security.blackarch"]\naction = "install"\ntools = "{tools}"\n')
 
 
@@ -370,7 +372,7 @@ def test_cyber_preset_skipped_with_blackarch_full(make_ctx, tmp_path):
     plan = plan_of(module, ctx)
     names = install_names(next(a for a in plan.actions if a.id == "pacman.install"), ctx.facts["package_manager"].native)
     assert "nmap" not in names and "curl" in names
-    assert "cyber preset skipped" in notes(plan) and "APP-004" in notes(plan)
+    assert "cyber tools skipped" in notes(plan) and "APP-004" in notes(plan)
     cyber = AppCatalog.load().preset("cyber")
     assert all(app in notes(plan) for app in cyber)
 
@@ -382,16 +384,16 @@ def test_cyber_preset_kept_without_blackarch_full(make_ctx, tmp_path):
         plan = plan_of(module, ctx)
         names = install_names(next(a for a in plan.actions if a.id == "pacman.install"),
                               ctx.facts["package_manager"].native)
-        assert "nmap" in names and "cyber preset skipped" not in notes(plan)
+        assert "nmap" in names and "cyber tools skipped" not in notes(plan)
     ctx, _ = sec_ctx(make_ctx, tmp_path / "deb", family="debian", profile=apps_profile("full"))
-    assert "cyber preset skipped" not in notes(plan_of(module, ctx))  # BlackArch is Arch only
+    assert "cyber tools skipped" not in notes(plan_of(module, ctx))  # BlackArch is Arch only
 
 
 def test_cyber_tools_installed_when_blackarch_is_not_active(make_ctx, tmp_path):
     ctx, _ = sec_ctx(make_ctx, tmp_path, profile=apps_profile("full"))  # empty pin: BlackArch was never enabled
     plan = plan_of(AppsModule(), ctx)
     names = install_names(next(a for a in plan.actions if a.id == "pacman.install"), ctx.facts["package_manager"].native)
-    assert "nmap" in names and "cyber preset skipped" not in notes(plan)
+    assert "nmap" in names and "cyber tools skipped" not in notes(plan)
     assert "BlackArch not active — cyber tools installed from the repositories" in notes(plan)
 
 
@@ -401,7 +403,7 @@ def test_cyber_preset_follows_the_blackarch_result_of_this_run(make_ctx, tmp_pat
     ctx.profile = sec_ctx(make_ctx, tmp_path / "p", profile=apps_profile("full"))[0].profile
     module = BlackArchModule()
     module.apply(ctx, plan_of(module, ctx, {"action": "install", "tools": "full", "strap_checksum": pin}))
-    assert ("cyber preset skipped" in notes(plan_of(AppsModule(), ctx))) is skipped
+    assert ("cyber tools skipped" in notes(plan_of(AppsModule(), ctx))) is skipped
 
 
 # ===================================================================== check summary (SEC-020)

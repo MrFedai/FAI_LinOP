@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from m5kit import context, mutating, runner_for
 
-from fai_linop.apps.catalog import AppCatalog
+from fai_linop.apps.catalog import PACKAGE_GROUPS, AppCatalog, dedupe
 from fai_linop.apps.checklist import parse_numbers
 from fai_linop.apps.install import AppsModule, approved_repos, install_names
 from fai_linop.core.flow import BatchFlow, StagedFlow
@@ -28,6 +28,11 @@ SYSTEMCTL = {"systemctl": "/usr/bin/systemctl"}
 
 
 def profile(groups, extra=(), approved=None, custom="", enabled=False):
+    """A profile; a former D28 preset name (essentials, power, …) is written as its apps in ``extra`` (owner
+    2026-12-11: the only presets are base and recommended), so these tests keep their app mix."""
+    catalog = AppCatalog.load()
+    extra = dedupe([*(a for g in groups if g in PACKAGE_GROUPS for a in catalog.preset(g)), *extra])
+    groups = [g for g in groups if g not in PACKAGE_GROUPS]
     text = f"[packages]\ngroups = {list(groups)!r}\nextra = {list(extra)!r}\n".replace("'", '"')
     if custom:
         text += f'custom_file = "{custom}"\n'
@@ -82,7 +87,7 @@ def test_arch_plan_methods_installed_skipped_and_unapproved_aur(make_ctx, tmp_pa
     assert {"firefox", "code", "telegram-desktop", "curl"} <= set(names)
     assert action(plan, "flatpak.install").argv[-1] == "io.github.alainm23.planify"
     text = notes(plan)
-    assert "21 app(s) selected (presets: base, essentials; 3 single), 21 package(s) in the queue, 2 already installed" in text
+    assert "21 app(s) selected (presets: base; 12 single), 21 package(s) in the queue, 2 already installed" in text
     assert "not approved: google-chrome (aur)" in text and "not approved: localsend-bin (aur)" in text
     assert "choose 'Applications' in the menu to allow a source" in text
     assert not runner.executed_mutating  # planning only reads
@@ -386,7 +391,7 @@ PICK = ("1\n"  # Essential
         "1\n"  # Google Chrome on again
         "x\n"  # unknown command
         "\n"  # back
-        "p power\n"  # preset on
+        "r\n"  # the recommended preset on
         "s\n"  # selection
         "99\n"  # unknown category
         "\n"  # done
@@ -397,13 +402,13 @@ SINGLES = ["firefox"]
 
 
 def test_checklist_category_single_toggle_preset_and_approval(make_ctx, tmp_path):
-    module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base", "essentials"]))
+    module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base"], extra=["google-chrome"]))
     ui = ConsoleUI(ctx.log, stream=io.StringIO(PICK))
     answers = {q.key: ui.ask(q, ctx.profile.setting("packages", q.key)) for q in module.questions(ctx)}
-    assert answers == {"groups": ["base", "essentials", "power"], "extra": SINGLES}
+    assert answers == {"groups": ["base", "recommended"], "extra": SINGLES}
     assert approved_repos(ctx.profile) == ["aur"]
     text = output(ctx.log.console)
-    assert "Firefox: selected" in text and "Google Chrome: deselected" in text and "preset power: selected" in text
+    assert "Firefox: selected" in text and "Google Chrome: deselected" in text and "recommended: selected" in text
     assert "Google Chrome — " in text and "package google-chrome: " in text
     assert "Unknown choice 'x'" in text and "Unknown choice '99'" in text
     assert "[*]" in text  # base apps are shown locked
@@ -427,12 +432,12 @@ def test_parse_numbers():
 
 
 def test_staged_flow_saves_the_answers_to_the_profile(make_ctx, tmp_path):
-    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base", "essentials"]))
+    module, ctx, runner = setup(make_ctx, tmp_path, text=profile(["base"], extra=["google-chrome"]))
     # configure? → checklist → summary → apply (FakeRunner); no second "Apply?" for package installs (D37)
     ui = ConsoleUI(ctx.log, stream=io.StringIO("y\n" + PICK))
     StagedFlow(ctx, ui, Preflight(runner, ctx.log)).run([module])
     data = tomllib.loads(ctx.profile.path.read_text(encoding="utf-8"))
-    assert data["packages"]["groups"] == ["base", "essentials", "power"] and data["packages"]["extra"] == SINGLES
+    assert data["packages"]["groups"] == ["base", "recommended"] and data["packages"]["extra"] == SINGLES
     assert data["apps.install"]["approved_repos"] == ["aur"] and data["modules"]["apps.install"] is True
     known = [m.id for m in default_registry().modules()]
     assert validate_profile(data, known_modules=known, known_packages=Catalog.load().packages) == []
@@ -452,10 +457,26 @@ def test_batch_flow_takes_the_selection_from_the_profile_without_asking(make_ctx
 
 
 def test_owner_profile_selection(make_ctx, tmp_path):
-    """D26 / D28: the owner's profile selects base + essentials + media + cyber and nothing else."""
+    """D26 / owner 2026-12-11: the owner's profile selects base + recommended and nothing else."""
     text = (Path(__file__).resolve().parents[2] / "profiles" / "mrfedai.toml").read_text(encoding="utf-8")
     module, ctx, _ = setup(make_ctx, tmp_path, text=text, dry_run=True)
     catalog = AppCatalog.load()
     sel = module.selection(ctx, module.default_answers(ctx), catalog)
-    expected = {a for g in ("base", "essentials", "media", "cyber") for a in catalog.preset(g)}
-    assert sel.apps == expected
+    expected = {a for g in ("base", "recommended") for a in catalog.preset(g)}
+    assert sel.apps == expected and len(catalog.preset("recommended")) == 8
+
+
+def test_an_older_profile_with_former_presets_loads_and_keeps_them(make_ctx, tmp_path):
+    """Owner 2026-12-11: essentials / media / cyber are read without error, ignored, never deleted."""
+    text = '[packages]\ngroups = ["base", "essentials", "media", "cyber"]\nextra = []\n'
+    module, ctx, runner = setup(make_ctx, tmp_path, text=text)
+    known = [m.id for m in default_registry().modules()]
+    data = tomllib.loads(ctx.profile.path.read_text(encoding="utf-8"))
+    assert validate_profile(data, known_modules=known, known_packages=Catalog.load().packages) == []
+    catalog = AppCatalog.load()
+    assert module.selection(ctx, module.default_answers(ctx), catalog).apps == set(catalog.preset("base"))
+    ui = ConsoleUI(ctx.log, stream=io.StringIO("y\n\n"))  # configure? → checklist: Enter = done
+    StagedFlow(ctx, ui, Preflight(runner, ctx.log)).run([module])
+    data = tomllib.loads(ctx.profile.path.read_text(encoding="utf-8"))
+    assert data["packages"]["groups"] == ["base", "essentials", "media", "cyber"]
+    assert "warning" not in output(ctx.log.console).lower()

@@ -9,15 +9,17 @@
 #                                                     in data/packages.toml: repo / AUR / Flatpak / PPA / COPR /
 #                                                     unavailable with a reason)
 #   description = "…"                                (optional; default = the first package's description)
-#   optional    = true                               (the app is in no D28 preset: picked only one by one)
+#   recommended = true                               (★: in the one preset, "recommended"; owner 2026-12-11)
 #   services    = ["unit.service", …]                (APP-015: enabled after a NATIVE install, disabled by rollback)
 #   default     = true                               (ticked when the profile has no saved selection yet; it can
 #                                                     be unticked, it is not base, a saved selection wins)
 #
-# Presets = the D28 groups (base always, essentials, media, cyber, remote, privacy, power) = the RECOMMENDED apps
-# only (D37: one useful pick, not every alternative; e.g. remote = RustDesk). An app belongs to the
-# groups its packages carry in data/packages.toml; every package of a D28 group belongs to exactly one app here
-# (tests/unit/test_apps_catalog.py). Selecting a preset never forces it: every app can be deselected, except the
+# Presets: base (always, D28) and recommended = the apps marked recommended = true — exactly 8, the owner's choice
+# (2026-12-11): Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop, Fastfetch, Proton VPN. Every
+# other app stays listed, unticked. The former D28 presets (essentials, media, cyber, remote, privacy, power) remain
+# package groups in data/packages.toml (factory reset targets, the BlackArch overlap); an app belongs to the groups
+# its packages carry there; every package of such a group belongs to exactly one app here
+# (tests/unit/test_apps_catalog.py). Selecting the preset never forces it: every app can be deselected, except the
 # base apps (D28: always installed).
 
 [category]
@@ -84,13 +86,13 @@ packages = ["dosfstools"]
 name = "Firefox"
 category = "essential"
 packages = ["firefox"]
-optional = true
 description = "Web browser"
 
 [app.google-chrome]
 name = "Google Chrome"
 category = "essential"
 packages = ["google-chrome"]
+recommended = true
 description = "Web browser by Google"
 default = true
 
@@ -100,6 +102,7 @@ default = true
 name = "LibreOffice"
 category = "office"
 packages = ["libreoffice"]
+recommended = true
 description = "Office suite (documents, spreadsheets, presentations)"
 
 [app.obsidian]
@@ -111,7 +114,6 @@ packages = ["obsidian"]
 name = "Planify"
 category = "office"
 packages = ["planify"]
-optional = true
 description = "Task manager and to-do lists"
 
 # ======================================================================= Development
@@ -120,13 +122,14 @@ description = "Task manager and to-do lists"
 name = "Visual Studio Code"
 category = "development"
 packages = ["code"]
+recommended = true
 description = "Code editor (Code - OSS on Arch, Flathub elsewhere)"
 
 [app.vim]
 name = "Vim"
 category = "development"
 packages = ["vim"]
-optional = true
+recommended = true
 description = "Terminal text editor"
 
 [app.neovim]
@@ -139,14 +142,12 @@ description = "Extensible terminal text editor"
 name = "DevToys"
 category = "development"
 packages = ["devtoys"]
-optional = true
 description = "Developer utilities (formatters, converters, encoders)"
 
 [app.cmake]
 name = "CMake"
 category = "development"
 packages = ["cmake"]
-optional = true
 
 # ======================================================================= Cybersecurity
 
@@ -159,7 +160,6 @@ packages = ["nmap"]
 name = "Masscan"
 category = "cyber"
 packages = ["masscan"]
-optional = true
 
 [app.wireshark]
 name = "Wireshark"
@@ -170,25 +170,21 @@ packages = ["wireshark"]
 name = "Aircrack-ng"
 category = "cyber"
 packages = ["aircrack-ng"]
-optional = true
 
 [app.metasploit]
 name = "Metasploit"
 category = "cyber"
 packages = ["metasploit"]
-optional = true
 
 [app.exploitdb]
 name = "Exploit-DB"
 category = "cyber"
 packages = ["exploitdb"]
-optional = true
 
 [app.burpsuite]
 name = "Burp Suite"
 category = "cyber"
 packages = ["burpsuite"]
-optional = true
 
 [app.gobuster]
 name = "Gobuster"
@@ -204,7 +200,6 @@ packages = ["sqlmap"]
 name = "Nikto"
 category = "cyber"
 packages = ["nikto"]
-optional = true
 
 [app.hydra]
 name = "THC Hydra"
@@ -215,7 +210,6 @@ packages = ["hydra"]
 name = "John the Ripper"
 category = "cyber"
 packages = ["john"]
-optional = true
 description = "Password cracker"
 
 [app.hashcat]
@@ -227,19 +221,16 @@ packages = ["hashcat"]
 name = "Ghidra"
 category = "cyber"
 packages = ["ghidra"]
-optional = true
 
 [app.radare2]
 name = "radare2"
 category = "cyber"
 packages = ["radare2"]
-optional = true
 
 [app.bettercap]
 name = "Bettercap"
 category = "cyber"
 packages = ["bettercap"]
-optional = true
 
 # The security.tools categories below, picked here since v4.1.1 (D38 h: security.tools is Deferred). Unticked;
 # an app this distro does not package is not listed (D37).
@@ -248,97 +239,81 @@ optional = true
 name = "tcpdump"
 category = "cyber"
 packages = ["tcpdump"]
-optional = true
 
 [app.nethogs]
 name = "NetHogs"
 category = "cyber"
 packages = ["nethogs"]
-optional = true
 
 [app.whois]
 name = "whois"
 category = "cyber"
 packages = ["whois"]
-optional = true
 
 [app.dnsutils]
 name = "DNS utilities"
 category = "cyber"
 packages = ["dnsutils"]
-optional = true
 
 [app.theharvester]
 name = "theHarvester"
 category = "cyber"
 packages = ["theharvester"]
-optional = true
 
 [app.sleuthkit]
 name = "The Sleuth Kit"
 category = "cyber"
 packages = ["sleuthkit"]
-optional = true
 
 [app.binwalk]
 name = "Binwalk"
 category = "cyber"
 packages = ["binwalk"]
-optional = true
 
 [app.testdisk]
 name = "TestDisk"
 category = "cyber"
 packages = ["testdisk"]
-optional = true
 
 [app.gdb]
 name = "GDB"
 category = "cyber"
 packages = ["gdb"]
-optional = true
 
 [app.clamav]
 name = "ClamAV"
 category = "cyber"
 packages = ["clamav", "clamav-freshclam"]
-optional = true
 
 [app.rkhunter]
 name = "Rootkit Hunter"
 category = "cyber"
 packages = ["rkhunter"]
-optional = true
 
 [app.firejail]
 name = "Firejail"
 category = "cyber"
 packages = ["firejail"]
-optional = true
 
 [app.lynis]
 name = "Lynis"
 category = "cyber"
 packages = ["lynis"]
-optional = true
 
 [app.arch-audit]
 name = "arch-audit"
 category = "cyber"
 packages = ["arch-audit"]
-optional = true
 
 [app.debsecan]
 name = "debsecan"
 category = "cyber"
 packages = ["debsecan"]
-optional = true
 
 [app.kismet]
 name = "Kismet"
 category = "cyber"
 packages = ["kismet"]
-optional = true
 
 # ----------------------------------------------------------------------- security tool categories (M8a, SEC-019)
 #
@@ -389,37 +364,31 @@ tools = ["john", "hashcat", "hydra"]
 name = "Steam"
 category = "gaming"
 packages = ["steam"]
-optional = true
 
 [app.lutris]
 name = "Lutris"
 category = "gaming"
 packages = ["lutris"]
-optional = true
 
 [app.heroic]
 name = "Heroic Games Launcher"
 category = "gaming"
 packages = ["heroic"]
-optional = true
 
 [app.wine]
 name = "Wine"
 category = "gaming"
 packages = ["wine"]
-optional = true
 
 [app.gamemode]
 name = "GameMode"
 category = "gaming"
 packages = ["gamemode", "lib32-gamemode"]
-optional = true
 
 [app.mangohud]
 name = "MangoHud"
 category = "gaming"
 packages = ["mangohud", "lib32-mangohud"]
-optional = true
 
 # ======================================================================= Media and Editing
 
@@ -432,31 +401,26 @@ packages = ["vlc"]
 name = "GIMP"
 category = "media"
 packages = ["gimp"]
-optional = true
 
 [app.inkscape]
 name = "Inkscape"
 category = "media"
 packages = ["inkscape"]
-optional = true
 
 [app.blender]
 name = "Blender"
 category = "media"
 packages = ["blender"]
-optional = true
 
 [app.kdenlive]
 name = "Kdenlive"
 category = "media"
 packages = ["kdenlive"]
-optional = true
 
 [app.losslesscut]
 name = "LosslessCut"
 category = "media"
 packages = ["losslesscut"]
-optional = true
 
 [app.obs-studio]
 name = "OBS Studio"
@@ -467,31 +431,26 @@ packages = ["obs-studio"]
 name = "Audacity"
 category = "media"
 packages = ["audacity"]
-optional = true
 
 [app.easyeffects]
 name = "Easy Effects"
 category = "media"
 packages = ["easyeffects"]
-optional = true
 
 [app.shortwave]
 name = "Shortwave"
 category = "media"
 packages = ["shortwave"]
-optional = true
 
 [app.upscayl]
 name = "Upscayl"
 category = "media"
 packages = ["upscayl"]
-optional = true
 
 [app.converseen]
 name = "Converseen"
 category = "media"
 packages = ["converseen"]
-optional = true
 
 # ======================================================================= Networking
 
@@ -504,19 +463,16 @@ packages = ["localsend"]
 name = "WireGuard tools"
 category = "privacy"
 packages = ["wireguard-tools"]
-optional = true
 
 [app.openvpn]
 name = "OpenVPN"
 category = "privacy"
 packages = ["openvpn"]
-optional = true
 
 [app.networkmanager-openvpn]
 name = "NetworkManager OpenVPN"
 category = "privacy"
 packages = ["networkmanager-openvpn"]
-optional = true
 
 # ======================================================================= Virtualization
 
@@ -545,30 +501,27 @@ services = ["ollama.service"]
 name = "Proton VPN"
 category = "privacy"
 packages = ["protonvpn"]
+recommended = true
 
 [app.riseup-vpn]
 name = "Riseup VPN"
 category = "privacy"
 packages = ["riseup-vpn"]
-optional = true
 
 [app.torbrowser-launcher]
 name = "Tor Browser"
 category = "privacy"
 packages = ["torbrowser-launcher"]
-optional = true
 
 [app.onionshare]
 name = "OnionShare"
 category = "privacy"
 packages = ["onionshare"]
-optional = true
 
 [app.metadata-cleaner]
 name = "Metadata Cleaner"
 category = "privacy"
 packages = ["metadata-cleaner"]
-optional = true
 
 # ======================================================================= System Utilities
 
@@ -576,23 +529,23 @@ optional = true
 name = "btop"
 category = "system"
 packages = ["btop"]
+recommended = true
 
 [app.fastfetch]
 name = "Fastfetch"
 category = "system"
 packages = ["fastfetch"]
+recommended = true
 
 [app.bleachbit]
 name = "BleachBit"
 category = "system"
 packages = ["bleachbit"]
-optional = true
 
 [app.clapgrep]
 name = "Clapgrep"
 category = "system"
 packages = ["clapgrep"]
-optional = true
 
 # ======================================================================= Remote Access
 
@@ -600,7 +553,6 @@ optional = true
 name = "AnyDesk"
 category = "remote"
 packages = ["anydesk"]
-optional = true
 services = ["anydesk.service"]
 
 [app.rustdesk]
@@ -612,13 +564,11 @@ packages = ["rustdesk"]
 name = "Remmina"
 category = "remote"
 packages = ["remmina"]
-optional = true
 
 [app.freerdp]
 name = "FreeRDP"
 category = "remote"
 packages = ["freerdp"]
-optional = true
 
 # ======================================================================= Personal Applications
 
@@ -626,15 +576,14 @@ optional = true
 name = "Telegram"
 category = "internet"
 packages = ["telegram-desktop"]
+recommended = true
 
 [app.discord]
 name = "Discord"
 category = "internet"
 packages = ["discord"]
-optional = true
 
 [app.spotify]
 name = "Spotify"
 category = "media"
 packages = ["spotify"]
-optional = true

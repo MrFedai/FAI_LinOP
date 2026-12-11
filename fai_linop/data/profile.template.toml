@@ -30,7 +30,7 @@ description = ""
 [modules]
 
 [packages]
-groups = ["base"]         # D28: base (always) · essentials · media · cyber · remote · privacy · power
+groups = ["base"]         # base (always) · recommended (the 8 starred apps); older preset names are ignored
 extra = []                # more logical ids from fai_linop/data/packages.toml (never distro names)
 custom_file = ""          # optional text file, one logical id per line
 flatpak_fallback = true   # D22: a package missing from the distro repos comes from Flathub, which is added only

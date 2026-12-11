@@ -1,4 +1,4 @@
-"""M7 catalog (APP-016), selection (presets, single apps, APP-018 queue) and custom list (APP-014). Pure data: no runner."""
+"""M7 catalog (APP-016), selection (the recommended preset, single apps, APP-018 queue) and custom list (APP-014). Pure data: no runner."""
 
 from __future__ import annotations
 
@@ -6,11 +6,13 @@ import tomllib
 
 import pytest
 
-from fai_linop.apps.catalog import APP_KEYS, APPS_TOML, BASE, PRESETS, AppCatalog, Selection, parse_custom_list, \
-    read_custom_list
+from fai_linop.apps.catalog import APP_KEYS, APPS_TOML, BASE, PACKAGE_GROUPS, PRESETS, RECOMMENDED, AppCatalog, \
+    Selection, parse_custom_list, read_custom_list
 from fai_linop.package.mapping import DISTROS, Catalog
 
 D28_SIZES = {"base": 9, "essentials": 9, "media": 2, "cyber": 6, "remote": 1, "privacy": 1, "power": 3}  # D37
+# owner 2026-12-11: the one preset, exactly these 8 apps
+RECOMMENDED_APPS = {"google-chrome", "telegram-desktop", "libreoffice", "code", "vim", "btop", "fastfetch", "protonvpn"}
 CATEGORIES = ["Essential", "Internet & Communication", "Office & Notes", "Development", "Media", "System Tools",
               "Remote Access", "VPN & Privacy", "Virtualization", "Cybersecurity", "Gaming"]
 
@@ -52,8 +54,15 @@ def test_apps_toml_holds_no_package_names():
         assert not set(body) & set(DISTROS), app_id
 
 
-def test_presets_are_exactly_the_d28_groups(catalog):
-    for group in PRESETS:
+def test_the_presets_are_base_and_recommended(catalog):
+    assert PRESETS == ("base", "recommended")
+    assert set(catalog.preset(RECOMMENDED)) == RECOMMENDED_APPS
+    assert {a.id for a in catalog.apps.values() if a.recommended} == RECOMMENDED_APPS
+
+
+def test_package_groups_are_exactly_the_d28_groups(catalog):
+    """The former presets stay package groups of data/packages.toml (reset targets, BlackArch overlap)."""
+    for group in (BASE, *PACKAGE_GROUPS):
         apps = catalog.preset(group)
         assert len(apps) == D28_SIZES[group], group
         members = {pid for a in apps for pid in catalog.apps[a].packages if group in catalog.packages.packages[pid].groups}
@@ -61,11 +70,9 @@ def test_presets_are_exactly_the_d28_groups(catalog):
 
 
 def test_optional_apps_are_outside_every_preset(catalog):
-    recommended = {a.id for a in catalog.apps.values() if a.groups}
-    assert {"rustdesk", "protonvpn", "ollama", "google-chrome"} <= recommended
-    assert not {"anydesk", "remmina", "freerdp", "wireguard-tools", "mangohud", "firefox"} & recommended
-    assert all(a.optional for a in catalog.apps.values() if not a.groups)
-    assert all(not a.groups for a in catalog.apps.values() if a.optional)
+    assert all(a.optional == (not a.recommended and not a.locked) for a in catalog.apps.values())
+    assert not {"rustdesk", "ollama", "neovim", "nmap", "anydesk", "firefox"} & set(catalog.preset(RECOMMENDED))
+    assert all(catalog.apps[a].optional for a in ("rustdesk", "ollama", "neovim", "vlc"))
     assert all(a.locked for a in catalog.apps.values() if BASE in a.groups)
 
 
@@ -84,37 +91,48 @@ def test_problems_name_every_defect(tmp_path):
     bad = tmp_path / "apps.toml"
     bad.write_text(
         '[category]\nessential = "Essential"\nempty = "Empty"\n'
-        '[app.google-chrome]\nname = "Chrome"\ncategory = "nowhere"\npackages = ["google-chrome"]\noptional = true\ncolor = 1\n'
-        '[app.web]\nname = ""\ncategory = "essential"\npackages = ["vlc", "ghost", "google-chrome"]\nservices = ["x y"]\n',
+        '[app.google-chrome]\nname = "Chrome"\ncategory = "nowhere"\npackages = ["google-chrome"]\nrecommended = true\ncolor = 1\n'
+        '[app.web]\nname = ""\ncategory = "essential"\npackages = ["vlc", "ghost", "google-chrome"]\nservices = ["x y"]\n'
+        '[app.curl]\nname = "curl"\ncategory = "essential"\npackages = ["curl"]\nrecommended = true\n',
         encoding="utf-8")
     problems = "\n".join(AppCatalog.load(bad).problems())
     assert "google-chrome: unknown keys ['color']" in problems
     assert "google-chrome: unknown category 'nowhere'" in problems
-    assert "google-chrome: optional = true but the app is in the D28 preset(s) essentials" in problems
+    assert "curl: a base app is always installed, it cannot be recommended too" in problems
     assert "web: missing name" in problems
     assert "web: the first package must be the app id (got 'vlc')" in problems
     assert "web: package 'ghost' is not in data/packages.toml" in problems
     assert "web: package 'google-chrome' already belongs to app 'google-chrome'" in problems
     assert "web: invalid service unit 'x y'" in problems
-    assert "preset base: package 'git' belongs to no app" in problems
+    assert "group base: package 'git' belongs to no app" in problems
     assert "category empty: no apps" in problems
 
 
 # ------------------------------------------------------------------ selection
 def test_selection_from_profile_presets_and_single_apps(catalog):
-    sel = Selection.from_profile(catalog, ["essentials"], ["steam", "libvirt"])
+    sel = Selection.from_profile(catalog, ["recommended"], ["steam", "libvirt"])
     assert set(catalog.preset("base")) <= sel.apps  # base is always selected (D28)
-    assert set(catalog.preset("essentials")) <= sel.apps
+    assert RECOMMENDED_APPS <= sel.apps
     assert "steam" in sel.apps and "nmap" not in sel.apps
     assert sel.loose == ["libvirt"]  # a logical id that is not an app stays a loose extra id
 
 
+def test_former_preset_names_are_kept_and_ignored(catalog):
+    """Owner 2026-12-11: an older profile's essentials / media / cyber … select nothing, stay in the file."""
+    sel = Selection.from_profile(catalog, ["base", "essentials", "media", "cyber"], ["obsidian"])
+    assert sel.apps == set(catalog.preset("base")) | {"obsidian"}
+    assert sel.legacy == ["essentials", "media", "cyber"]
+    assert sel.to_profile(catalog) == (["base", "essentials", "media", "cyber"], ["obsidian"])
+    sel.set_preset(catalog, True)
+    assert sel.to_profile(catalog) == (["base", "recommended", "essentials", "media", "cyber"], ["obsidian"])
+
+
 def test_deselecting_one_app_turns_its_preset_into_single_apps(catalog):
-    sel = Selection.from_profile(catalog, ["base", "essentials", "media"], [])
+    sel = Selection.from_profile(catalog, ["base", "recommended"], [])
     assert sel.toggle(catalog.apps["google-chrome"]) == "Google Chrome: deselected"
     groups, extra = sel.to_profile(catalog)
-    assert groups == ["base", "media"]
-    assert set(extra) == set(catalog.preset("essentials")) - {"google-chrome"}
+    assert groups == ["base"]
+    assert set(extra) == RECOMMENDED_APPS - {"google-chrome"}
     again = Selection.from_profile(catalog, groups, extra)
     assert again.apps == sel.apps  # round trip through the profile
 
@@ -122,32 +140,35 @@ def test_deselecting_one_app_turns_its_preset_into_single_apps(catalog):
 def test_base_apps_are_locked(catalog):
     sel = Selection.from_profile(catalog, ["base"], [])
     assert "always installed" in sel.toggle(catalog.apps["git"])
-    sel.set_preset(catalog, "base", False)
+    sel.set_preset(catalog, False, BASE)
     assert "git" in sel.apps
 
 
 def test_presets_toggle_and_report_their_state(catalog):
     sel = Selection.from_profile(catalog, ["base"], [])
-    assert sel.preset_state(catalog, "power") == "none"
-    sel.toggle(catalog.apps["qemu"])
-    assert sel.preset_state(catalog, "power") == "some"
-    sel.set_preset(catalog, "power", True)
-    assert sel.preset_state(catalog, "power") == "all"
-    assert sel.to_profile(catalog) == (["base", "power"], [])
-    sel.set_preset(catalog, "power", False)
-    assert sel.preset_state(catalog, "power") == "none"
+    assert sel.preset_state(catalog) == "none"
+    sel.toggle(catalog.apps["vim"])
+    assert sel.preset_state(catalog) == "some"
+    sel.set_preset(catalog, True)
+    assert sel.preset_state(catalog) == "all"
+    assert sel.to_profile(catalog) == (["base", "recommended"], [])
+    base = {pid for a in catalog.preset(BASE) for pid in catalog.apps[a].packages}
+    queued = {pid for a in RECOMMENDED_APPS for pid in catalog.apps[a].packages}
+    assert set(sel.queue(catalog)) == base | queued  # recommended = exactly the 8 apps (+ base)
+    sel.set_preset(catalog, False)
+    assert sel.preset_state(catalog) == "none"
 
 
 def test_a_preset_chosen_app_by_app_is_saved_as_the_preset(catalog):
     sel = Selection.from_profile(catalog, ["base"], [])
-    for app_id in catalog.preset("remote"):
+    for app_id in catalog.preset(RECOMMENDED):
         sel.toggle(catalog.apps[app_id])
-    assert sel.to_profile(catalog) == (["base", "remote"], [])
+    assert sel.to_profile(catalog) == (["base", "recommended"], [])
 
 
 def test_queue_is_deduplicated_and_sorted(catalog):
     """APP-018 (v2.5 sort -u): a package selected twice (preset, single app, loose id) is queued once."""
-    sel = Selection.from_profile(catalog, ["base", "power"], ["git", "virt-manager", "libvirt", "cmake"])
+    sel = Selection.from_profile(catalog, ["base"], ["git", "virt-manager", "libvirt", "cmake", "qemu"])
     queue = sel.queue(catalog)
     assert queue == sorted(set(queue))
     assert queue.count("git") == 1 and queue.count("libvirt") == 1

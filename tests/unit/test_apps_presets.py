@@ -1,4 +1,4 @@
-"""V411 403 + 408: "preset all", the three-state category box (↑/↓ and numbered), the ``default = true`` data
+"""V411 403 + 408 / owner 2026-12-11: the one "recommended" preset, the three-state category box (↑/↓ and numbered), the ``default = true`` data
 field (Google Chrome) and the security.tools categories as Cybersecurity apps (D38 h). FakeRunner + tmp_path only."""
 
 from __future__ import annotations
@@ -9,14 +9,13 @@ import re
 import pytest
 from rich.console import Console
 
-from fai_linop.apps.catalog import BASE, PRESETS, AppCatalog, Selection
+from fai_linop.apps.catalog import BASE, PACKAGE_GROUPS, RECOMMENDED, AppCatalog, Selection
 from fai_linop.apps.checklist import Checklist
 from fai_linop.fonts.manager import package_manager
 from fai_linop.security.tools import load_categories
 from fai_linop.ui.keys import ENTER, ESC, SPACE, UP
 from test_apps_module import ids, notes, plan_of, profile, setup
 
-PRESETS_SHOWN = [g for g in PRESETS if g != BASE]
 FIRST = "essential"  # the first category row; the cursor starts on it
 NO_SELECTION = "[modules]\n"  # a profile without packages.groups / packages.extra
 
@@ -43,14 +42,16 @@ def text(cl):
 
 
 # ------------------------------------------------------------------ ↑/↓ (D37)
-def test_preset_all_ticks_every_preset_then_none(make_ctx, tmp_path, catalog):
+def test_recommended_ticks_the_eight_apps_then_none(make_ctx, tmp_path, catalog):
     cl, sel = checklist(make_ctx, tmp_path, catalog)
-    to_top = [UP] * (1 + len(PRESETS_SHOWN))  # from the first category over the presets to "preset all"
-    cl.run_keys(script(*to_top, SPACE, ESC))
-    assert all(sel.preset_state(catalog, g) == "all" for g in PRESETS_SHOWN)
-    assert "preset all" in text(cl)
-    cl.run_keys(script(*to_top, SPACE, ESC))
-    assert all(sel.preset_state(catalog, g) == "none" for g in PRESETS_SHOWN)
+    cl.run_keys(script(UP, SPACE, ESC))  # from the first category up to the one preset row
+    assert sel.preset_state(catalog) == "all" and len(catalog.preset(RECOMMENDED)) == 8
+    assert sel.apps == set(catalog.preset(BASE)) | set(catalog.preset(RECOMMENDED))
+    screen = text(cl)
+    assert "★ recommended (8 apps)" in screen
+    assert "preset" not in screen and not [g for g in PACKAGE_GROUPS if f" {g} (" in screen]
+    cl.run_keys(script(UP, SPACE, ESC))
+    assert sel.preset_state(catalog) == "none"
     assert all(sel.is_selected(a) for a in catalog.preset(BASE))  # base stays
 
 
@@ -78,14 +79,16 @@ def test_category_enter_opens_the_category_screen(make_ctx, tmp_path, catalog, m
 def test_key_help_names_the_category_box(make_ctx, tmp_path, catalog):
     cl, _ = checklist(make_ctx, tmp_path, catalog)
     cl.run_keys(script(ESC))
-    assert "Space tick preset / whole category" in text(cl) and "Enter open category" in text(cl)
+    assert "Space tick recommended / whole category" in text(cl) and "Enter open category" in text(cl)
 
 
 # ------------------------------------------------------------------ numbered (LINOP_NUMBERED / no terminal)
-def test_numbered_p_all_and_t_category(make_ctx, tmp_path, catalog):
-    cl, sel = checklist(make_ctx, tmp_path, catalog, stream=io.StringIO("p all\n\n"))
+def test_numbered_r_and_t_category(make_ctx, tmp_path, catalog):
+    cl, sel = checklist(make_ctx, tmp_path, catalog, stream=io.StringIO("r\n\n"))
     cl.run()
-    assert all(sel.preset_state(catalog, g) == "all" for g in PRESETS_SHOWN)
+    assert sel.preset_state(catalog) == "all" and "recommended: selected" in text(cl)
+    assert "[ ] ★ recommended (8 apps)" in text(cl) and "r = recommended" in text(cl)
+    assert not [g for g in PACKAGE_GROUPS if f" {g} (" in text(cl)] and "p all" not in text(cl)
     cl, sel = checklist(make_ctx, tmp_path, catalog, stream=io.StringIO("t 1\n\n"))
     cl.run()
     assert cl.category_state(FIRST) == "all" and "all selected" in text(cl)

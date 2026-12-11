@@ -141,8 +141,12 @@ def approved_repos(profile: Profile) -> list[str]:
 # (vendor / product / serial, D13) — never a connector name, never a mode (the mode is detected, D13).
 # data/profile.template.toml documents every key below; tests/unit/test_profile_schema.py keeps both in sync.
 
-# D28 application groups a profile can select ("base" is always installed).
-APP_GROUPS = ("base", "essentials", "media", "cyber", "remote", "privacy", "power")
+# Application groups a profile can select: "base" is always installed, "recommended" = the starred apps
+# (owner 2026-12-11: one preset instead of the six D28 presets).
+APP_GROUPS = ("base", "recommended")
+# The six former D28 presets: an older profile naming them loads without error or warning, the names stay in the
+# file and are ignored (owner 2026-12-11, the D38 e pattern). In data/packages.toml they remain package groups.
+LEGACY_APP_GROUPS = ("essentials", "media", "cyber", "remote", "privacy", "power")
 
 # Module ids a profile may name (ARCHITECTURE §2 tree). A module's code arrives with its milestone; the ids of
 # registered modules are always accepted too (``known_modules``), so a typo is reported, a real module never.
@@ -263,7 +267,8 @@ SCHEMA: dict[str, dict[str, Field]] = {
         "description": Field("str", ""),
     },
     "packages": {
-        "groups": Field("list", ["base"], APP_GROUPS, doc="D28 groups; base is always installed"),
+        "groups": Field("list", ["base"], APP_GROUPS + LEGACY_APP_GROUPS,
+                        doc="base is always installed; recommended = the starred apps; older names are ignored"),
         "extra": Field("list", [], package_id=True, doc="more logical ids from data/packages.toml"),
         "custom_file": Field("str", "", doc="optional text file with one logical id per line"),
         "flatpak_fallback": Field("bool", True, doc="D22: a package missing from the distro repos -> Flathub"),

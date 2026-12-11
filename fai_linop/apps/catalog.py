@@ -1,13 +1,18 @@
-"""Application catalog (APP-016), selection (presets, single apps, APP-018 queue) and the custom list (APP-014).
+"""Application catalog (APP-016), selection (the preset, single apps, APP-018 queue) and the custom list (APP-014).
 
 ``data/apps.toml`` names the applications (id, name, category, description, optional, services) and refers to the
 logical package ids of ``data/packages.toml``, which stays the ONE source of per-distro names and install methods
 (repo / AUR / Flatpak / PPA / COPR / unavailable with a reason). An app id is its first package id, so the
 profile's ``packages.extra`` (logical ids) can hold single apps without a second naming scheme.
 
-The selection is saved in the profile as presets + single apps (D30): ``packages.groups`` keeps the D28 presets
-that are fully selected, ``packages.extra`` the remaining apps and any loose logical ids. Deselecting one app of a
-preset therefore turns that preset into single apps — a category or preset is never forced.
+One preset (owner 2026-12-11): ``recommended`` = the apps marked ``recommended = true`` in ``data/apps.toml`` (★);
+``base`` stays always installed (D28). The six former D28 presets (essentials, media, cyber, remote, privacy, power)
+remain package groups in ``data/packages.toml`` (factory reset targets, the BlackArch overlap), not presets.
+
+The selection is saved in the profile as the preset + single apps (D30): ``packages.groups`` keeps ``base`` and
+``recommended`` when every recommended app is selected, ``packages.extra`` the remaining apps and any loose logical
+ids. Deselecting one recommended app therefore turns the preset into single apps — nothing is forced. Former
+preset names in an older profile are read, kept in the file and ignored (``Selection.legacy``).
 """
 
 from __future__ import annotations
@@ -19,13 +24,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from fai_linop.core.profile import APP_GROUPS
+from fai_linop.core.profile import APP_GROUPS, LEGACY_APP_GROUPS
 from fai_linop.package.mapping import DISTROS, Catalog, Resolution
 
 APPS_TOML = Path(__file__).resolve().parent.parent / "data" / "apps.toml"
 BASE = "base"  # D28: always installed
-PRESETS = APP_GROUPS  # D28 groups in profile order
-APP_KEYS = {"name", "category", "packages", "description", "optional", "services", "default"}
+RECOMMENDED = "recommended"  # the one preset (owner 2026-12-11)
+PRESETS = APP_GROUPS  # profile order: base, recommended
+PACKAGE_GROUPS = LEGACY_APP_GROUPS  # the former D28 presets: package groups of data/packages.toml
+APP_KEYS = {"name", "category", "packages", "description", "recommended", "services", "default"}
 _UNIT = re.compile(r"^[A-Za-z0-9@_.:-]+\.service$")
 _TOKEN = re.compile(r"^[A-Za-z0-9@._+-]+$")
 
@@ -37,15 +44,20 @@ class App:
     category: str
     packages: tuple[str, ...]
     description: str = ""
-    optional: bool = False
+    recommended: bool = False  # ★, in the recommended preset
     services: tuple[str, ...] = ()
-    groups: tuple[str, ...] = ()  # D28 presets it belongs to (from its packages' groups)
+    groups: tuple[str, ...] = ()  # base / D28 package groups it belongs to (from its packages' groups)
     default: bool = False  # ticked while the profile has no saved selection (data field, never an app name)
 
     @property
     def locked(self) -> bool:
         """Base apps are always installed (D28): shown, never deselected."""
         return BASE in self.groups
+
+    @property
+    def optional(self) -> bool:
+        """In no preset: picked only one by one."""
+        return not self.recommended and not self.locked
 
 
 @dataclass
@@ -72,9 +84,9 @@ class AppCatalog:
                 category=str(body.get("category", "")),
                 packages=pkgs,
                 description=str(body.get("description") or (first.description if first else "")),
-                optional=bool(body.get("optional", False)),
+                recommended=bool(body.get("recommended", False)),
                 services=tuple(str(s) for s in body.get("services", ())),
-                groups=tuple(g for g in PRESETS if g in groups),
+                groups=tuple(g for g in (BASE, *PACKAGE_GROUPS) if g in groups),
                 default=bool(body.get("default", False)),
             )
         return cls(categories, apps, packages, data.get("app", {}))
@@ -84,7 +96,9 @@ class AppCatalog:
         return [a for a in self.apps.values() if a.category == category]
 
     def preset(self, group: str) -> list[str]:
-        """App ids of one D28 preset, in catalog order."""
+        """App ids of ``recommended`` (the ★ apps) or of a package group (base, cyber, …), in catalog order."""
+        if group == RECOMMENDED:
+            return [a.id for a in self.apps.values() if a.recommended]
         return [a.id for a in self.apps.values() if group in a.groups]
 
     def resolve(self, app: App, distro: str, version: str | None = None) -> list[Resolution]:
@@ -118,9 +132,8 @@ class AppCatalog:
                     out.append(f"{where}: package '{pid}' already belongs to app '{owner[pid]}'")
                 else:
                     owner[pid] = app.id
-            if app.optional == bool(app.groups):
-                state = "is in the D28 preset(s) " + ", ".join(app.groups) if app.groups else "is in no D28 preset"
-                out.append(f"{where}: optional = {str(app.optional).lower()} but the app {state}")
+            if app.recommended and app.locked:
+                out.append(f"{where}: a base app is always installed, it cannot be recommended too")
             for unit in app.services:
                 if not _UNIT.match(unit):
                     out.append(f"{where}: invalid service unit '{unit}'")
@@ -135,10 +148,10 @@ class AppCatalog:
                         out.append(f"{where}: {pid} has no usable mapping on {distro} ({r.reason})")
                     elif r.method == "unavailable" and not r.reason:
                         out.append(f"{where}: {pid} is unavailable on {distro} without a reason")
-        for group in PRESETS:
+        for group in (BASE, *PACKAGE_GROUPS):
             for pid in self.packages.group(group):
                 if pid not in owner:
-                    out.append(f"preset {group}: package '{pid}' belongs to no app")
+                    out.append(f"group {group}: package '{pid}' belongs to no app")
         for key in self.categories:
             if not self.in_category(key):
                 out.append(f"category {key}: no apps")
@@ -156,18 +169,20 @@ class Selection:
 
     apps: set[str] = field(default_factory=set)
     loose: list[str] = field(default_factory=list)
+    legacy: list[str] = field(default_factory=list)  # former preset names in the profile: kept, ignored
 
     @classmethod
     def from_profile(cls, catalog: AppCatalog, groups: Sequence[str], extra: Sequence[str]) -> Selection:
-        chosen = {BASE, *(g for g in groups if g in PRESETS)}
-        apps = {a.id for a in catalog.apps.values() if chosen & set(a.groups)}
+        apps = set(catalog.preset(BASE))
+        if RECOMMENDED in groups:
+            apps.update(catalog.preset(RECOMMENDED))
         loose: list[str] = []
         for pid in dedupe(extra):
             if pid in catalog.apps:
                 apps.add(pid)
             else:
                 loose.append(pid)
-        return cls(apps, loose)
+        return cls(apps, loose, dedupe(g for g in groups if g in PACKAGE_GROUPS))
 
     def is_selected(self, app_id: str) -> bool:
         return app_id in self.apps
@@ -195,11 +210,11 @@ class Selection:
         picked = sum(1 for i in ids if i in self.apps)
         return "all" if ids and picked == len(ids) else "some" if picked else "none"
 
-    def preset_state(self, catalog: AppCatalog, group: str) -> str:
-        """"all" | "some" | "none" — how much of a preset is selected."""
+    def preset_state(self, catalog: AppCatalog, group: str = RECOMMENDED) -> str:
+        """"all" | "some" | "none" — how much of the preset is selected."""
         return self.state_of(catalog.preset(group))
 
-    def set_preset(self, catalog: AppCatalog, group: str, on: bool) -> None:
+    def set_preset(self, catalog: AppCatalog, on: bool, group: str = RECOMMENDED) -> None:
         self.set_apps([catalog.apps[i] for i in catalog.preset(group)], on)
 
     def set_apps(self, apps: Iterable[App], on: bool) -> None:
@@ -213,17 +228,13 @@ class Selection:
         self.set_apps(apps, on)
         return on
 
-    @staticmethod
-    def all_presets(catalog: AppCatalog) -> list[App]:
-        """"preset all": every app of every preset except base, in catalog order."""
-        return [a for a in catalog.apps.values() if any(g != BASE for g in a.groups)]
-
     def to_profile(self, catalog: AppCatalog) -> tuple[list[str], list[str]]:
-        """(``packages.groups``, ``packages.extra``): fully selected presets + the remaining single apps."""
+        """(``packages.groups``, ``packages.extra``): base, recommended when fully selected, the former preset names
+        the profile already had (never deleted) + the remaining single apps."""
         groups = [g for g in PRESETS if g == BASE or self.preset_state(catalog, g) == "all"]
         covered = {i for g in groups for i in catalog.preset(g)}
         singles = [a for a in catalog.apps if a in self.apps and a not in covered]
-        return groups, dedupe([*singles, *self.loose])
+        return [*groups, *self.legacy], dedupe([*singles, *self.loose])
 
     def queue(self, catalog: AppCatalog) -> list[str]:
         """APP-018: the logical package ids to install, duplicates removed and sorted (v2.5 ``sort -u``)."""

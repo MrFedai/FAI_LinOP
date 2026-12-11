@@ -1,6 +1,6 @@
 """Applications module ``apps.install`` (M7: APP-001…APP-007, APP-014…APP-019; brief phase 7).
 
-Staged flow (D30): one yes/no → the checklist (presets + single apps, ``checklist.py``) and one question per
+Staged flow (D30): one yes/no → the checklist (the recommended preset + single apps, ``checklist.py``) and one question per
 third-party source the selection needs → short summary → one confirmation → apply → answers saved to the profile.
 ``linop apply`` / ``linop plan`` take the selection from the profile (``packages.groups`` + ``packages.extra`` +
 ``packages.custom_file``) without a question.
@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from fai_linop.apps.catalog import AppCatalog, Selection, dedupe, read_custom_list
+from fai_linop.apps.catalog import PRESETS, AppCatalog, Selection, dedupe, read_custom_list
 from fai_linop.apps.checklist import Checklist, inventory
 from fai_linop.apps.services import ServiceAction, is_enabled, plan_services, rollback_services, run_service
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
@@ -168,12 +168,13 @@ class AppsModule(Module):
         installed_flat = pm.flatpak.installed(flats) if flats else set()
 
         groups, singles = sel.to_profile(catalog)
+        groups = [g for g in groups if g in PRESETS]  # former preset names are kept in the profile, ignored here
         plan.notes.append(
             f"{len(sel.apps) - len(absent)} app(s) selected (presets: {', '.join(groups)}; {len(singles)} single), "
             f"{len(queue) + len(custom.names)} package(s) in the queue, "
             f"{len(installed) + len(installed_flat)} already installed (skipped)")
         if skipped:
-            plan.notes.append(f"cyber preset skipped: BlackArch full is selected and carries these tools (APP-004): "
+            plan.notes.append(f"cyber tools skipped: BlackArch full is selected and carries these tools (APP-004): "
                               f"{', '.join(skipped)}")
         elif pm.family == "arch" and cyber_skipped(ctx.profile) and set(catalog.preset("cyber")) & set(sel.apps):
             plan.notes.append("BlackArch not active — cyber tools installed from the repositories")
@@ -199,7 +200,7 @@ class AppsModule(Module):
 
     @staticmethod
     def _skip_cyber(ctx: Context, pm: PackageManager, sel: Selection, catalog: AppCatalog) -> list[str]:
-        """APP-004 (package review #11): with BlackArch full on Arch, the cyber preset's apps are left to BlackArch —
+        """APP-004 (package review #11): with BlackArch full on Arch, the cyber group's apps are left to BlackArch —
         only when BlackArch is really active (a missing pin or a failed download must not lose the tools)."""
         if pm.family != "arch" or not cyber_skipped(ctx.profile) or not blackarch_active(ctx, pm.repos.pacman_conf):
             return []

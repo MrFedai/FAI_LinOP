@@ -84,7 +84,7 @@ def notes(text: str) -> list[str]:
 def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolated_home, machine):
     text = dry_run(console, tmp_path, monkeypatch, isolated_home, machine)
     assert "[*] GNOME settings" in text and "[*] Terminator" in text  # the run reached both font users
-    assert "Presets: " in text  # the apps checklist screen (printed outside RunLog) is covered too
+    assert "★ recommended (8 apps)" in text  # the apps checklist screen (printed outside RunLog) is covered too
     assert not CODE.search(text), CODE.search(text)
     assert "configs/" not in text and "data/" not in text
     assert [line for line in text.splitlines() if "already present" in line] == []

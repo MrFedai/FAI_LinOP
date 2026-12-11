@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from fai_linop.core.profile import APP_GROUPS, PLANNED_MODULES, SCHEMA, Profile, validate_profile
+from fai_linop.core.profile import APP_GROUPS, LEGACY_APP_GROUPS, PLANNED_MODULES, SCHEMA, Profile, validate_profile
 from fai_linop.core.registry import DEFERRED, default_registry
 from fai_linop.package.mapping import GROUPS, Catalog
 
@@ -122,9 +122,14 @@ def test_profile_validate_and_setting_defaults(tmp_path):
         profile.setting("display", "connector")
 
 
-def test_app_groups_are_the_d28_groups_of_the_mapping_table():
-    assert set(APP_GROUPS) <= set(GROUPS)
-    assert APP_GROUPS == ("base", "essentials", "media", "cyber", "remote", "privacy", "power")
+def test_app_groups_are_base_and_recommended_former_presets_still_load():
+    """Owner 2026-12-11: one preset; the former D28 presets are accepted (read, ignored) and stay package groups."""
+    assert APP_GROUPS == ("base", "recommended")
+    assert LEGACY_APP_GROUPS == ("essentials", "media", "cyber", "remote", "privacy", "power")
+    assert {"base", *LEGACY_APP_GROUPS} <= set(GROUPS)
+    old = {"packages": {"groups": ["base", "essentials", "media", "cyber"]}}
+    assert validate_profile(old, known_packages=PACKAGES) == []
+    assert validate_profile({"packages": {"groups": ["base", "nope"]}}, known_packages=PACKAGES)
 
 
 # ------------------------------------------------------------------ template <-> schema
@@ -183,7 +188,7 @@ def test_owner_profile_follows_d26():
     off = {"gaming.setup", "security.blackarch", "security.hardening", "desktop.hyprland"}
     assert all(mods[m] is True for m in on)
     assert all(mods[m] is False for m in off)
-    assert data["packages"]["groups"] == ["base", "essentials", "media", "cyber"]  # D26 / D28
+    assert data["packages"]["groups"] == ["base", "recommended"]  # D26 / owner 2026-12-11
     assert data["terminal"]["emulator"] == "terminator"
     assert data["shell"]["name"] == "zsh" and data["shell"]["ohmyzsh"] is True
     assert data["desktop"]["primary"] == "gnome" and data["theme"]["mode"] == "dark"
