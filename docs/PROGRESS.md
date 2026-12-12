@@ -2474,3 +2474,7 @@ No row dropped; SYS-053 and SYS-054 added; SYS-015 note says the staged flow is 
 ### Questions for the owner
 
 - Flathub approval in the overview flow: today it is asked only when Applications is opened; proposal: ask it at the summary stage before the one confirmation, like the PKGBUILD reviews.
+
+## v4.3.1 (in progress, 2026-12-12)
+
+- #1 Flathub at the summary stage (K-1, D38 g / D39): the overview flow asks ONE `Add Flathub for N apps?` (dim line with the package names above it) after the summary, before the PKGBUILD reviews and `Apply N modules?`; yes → saved to `[apps.install] approved_repos`, the waiting modules planned again and only their new lines printed; no → reported per module with the names, profile unchanged. Dry run: not asked, like the PKGBUILD reviews (`OverviewFlow.run` returns before them); the summary says `Flathub needs your yes for …: asked before applying`. Staged / batch flows unchanged. UNIT TESTED (`tests/unit/test_overview_flathub.py`); NATIVE NOT TESTED.

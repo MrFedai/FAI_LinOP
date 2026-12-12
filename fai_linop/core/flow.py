@@ -23,7 +23,7 @@ from fai_linop.core.errors import ExitCode, LinopError, UserAbort
 from fai_linop.core.log import brief
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Question, Review
 from fai_linop.core.preflight import Preflight
-from fai_linop.core.profile import MODULES
+from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, MODULES, approved_repos
 from fai_linop.core.runner import os_reason
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED
 
@@ -560,10 +560,26 @@ def apply_prompt(count: int) -> str:
     return f"Apply {count} module{'s' if count != 1 else ''}?"
 
 
+# D38 g in the overview flow (V431 #1): the one shared Flathub yes is asked at the summary stage, before the ONE
+# confirmation. The run's PackageManager (``ctx.facts["package_manager"]``) collects, per module, the packages whose
+# Flatpak waits for that yes (``flathub_wanted``); core reads it by duck typing (it never imports ``package``).
+FLATHUB = "flathub"  # the source name in [apps.install] approved_repos (package.FLATHUB)
+PACKAGE_MANAGER_FACT = "package_manager"  # fonts/manager.py package_manager(ctx)
+
+
+def flathub_prompt(count: int) -> str:
+    return f"Add Flathub for {count} app{'s' if count != 1 else ''}?"
+
+
+def flathub_declined(names: Sequence[str]) -> str:
+    return f"skipped: Flathub not approved — {', '.join(names)}"
+
+
 class OverviewFlow(BatchFlow):
     """Interactive `linop` after the overview screen (D39): the selection is saved, every ticked module is planned,
-    ONE summary with an attention block, the PKGBUILD reviews, ONE confirmation, then every module is applied in
-    order with no further question (only the sudo password).
+    ONE summary with an attention block, the one Flathub question (D38 g, only when a Flatpak waits for it), the
+    PKGBUILD reviews, ONE confirmation, then every module is applied in order with no further question (only the
+    sudo password).
 
     ``run(modules, selection)``: ``modules`` = the flow (``registry.flow()``), ``selection`` = the screen's result.
     Not started (Esc / q) -> nothing is saved, an empty outcome (exit OK). A "no" to the confirmation raises
@@ -589,8 +605,12 @@ class OverviewFlow(BatchFlow):
         self._selected = {m.id for m in chosen}
         self._shown: dict[str, set[tuple[str, str]]] = {}  # module id -> attention keys of its summary plan
         self._approved: dict[str, set[str]] = {}  # module id -> ids of reviewed steps the user approved
+        self._chosen = chosen
         self._start(OVERVIEW, chosen)
         self._set_choices(modules)
+        wanted = getattr(ctx.facts.get(PACKAGE_MANAGER_FACT), "flathub_wanted", None)
+        if isinstance(wanted, dict):  # only this run's summary plans count
+            wanted.clear()
         for module in chosen:
             planned = self._already_done(module) or self._summary_plan(module)
             if isinstance(planned, ModuleResult):
@@ -601,9 +621,13 @@ class OverviewFlow(BatchFlow):
                 outcome.results.append(ModuleResult(module.id))
         self.ui.show_plans(outcome.planned, ctx.verbose)
         self._show_attention([k for _, plan in outcome.planned for k in attention(plan)])
-        if ctx.dry_run:
+        if ctx.dry_run:  # like the PKGBUILD reviews: no question in a dry run, the summary names what waits
+            names = self._flathub_names(self._flathub_wanted(outcome))
+            if names:
+                ctx.log.info(f"Flathub needs your yes for {', '.join(names)}: asked before applying")
             ctx.log.info("Dry run: nothing was changed.")
             return self._finish(outcome)
+        self._flathub(outcome)  # before the reviews: a yes plans modules again, their AUR steps are then reviewed
         self._reviews(outcome)
         if not outcome.planned:
             ctx.log.info("Nothing to do.")
@@ -683,6 +707,69 @@ class OverviewFlow(BatchFlow):
         for line in lines:
             self.ctx.log.warning(f"  {line}")
 
+    def _flathub_wanted(self, outcome: FlowOutcome) -> dict[str, list[str]]:
+        """Module id -> package ids whose Flatpak waits for the Flathub yes, for the modules of this summary."""
+        wanted = getattr(self.ctx.facts.get(PACKAGE_MANAGER_FACT), "flathub_wanted", None)
+        if not isinstance(wanted, dict):
+            return {}
+        here = {m.id for m, _ in outcome.planned} | {r.module_id for r in outcome.results if r.status == COMPLETED}
+        return {mid: list(names) for mid, names in wanted.items() if mid in here and names}
+
+    @staticmethod
+    def _flathub_names(wanted: dict[str, list[str]]) -> list[str]:
+        return list(dict.fromkeys(n for names in wanted.values() for n in names))
+
+    def _flathub(self, outcome: FlowOutcome) -> None:
+        """D38 g at the summary stage: ONE Flathub question for every module of the run (never when the profile
+        already allows Flathub — the planner then needs no yes). Yes -> saved in the profile, the modules that wait
+        for it are planned again and their new steps printed under the summary. No -> nothing is added, each module
+        reports the names it skipped; the profile is not changed."""
+        wanted = self._flathub_wanted(outcome)
+        names = self._flathub_names(wanted)
+        if not names:
+            return
+        ctx = self.ctx
+        self.ui.detail(f"Flathub (Flatpak apps) is needed for: {', '.join(names)}")
+        if not self.ui.confirm(flathub_prompt(len(names)), False):
+            for mid, skipped in wanted.items():
+                message = flathub_declined(skipped)
+                ctx.journal.record(mid, "flathub", SKIPPED, phase="confirm", message=message)
+                self._not_reviewed.setdefault(mid, []).append(message)
+                for result in outcome.results:
+                    if result.module_id == mid:  # nothing else to do: the report still names what was left out
+                        result.messages.append(message)
+                        result.status = SKIPPED
+            return
+        ctx.profile.set(APPROVED_SECTION, APPROVED_KEY, sorted({*approved_repos(ctx.profile), FLATHUB}))
+        ctx.profile.save(dry_run=ctx.dry_run)
+        ctx.journal.record("", "flathub", COMPLETED, phase="confirm", modules=list(wanted))
+        before = [k for _, plan in outcome.planned for k in attention(plan)]
+        old = {m.id: plan for m, plan in outcome.planned}
+        outcome.results = [r for r in outcome.results if r.module_id not in wanted]
+        planned: list[tuple[Module, Plan]] = []
+        added: list[tuple[Module, Plan]] = []
+        for module in self._chosen:
+            if module.id not in wanted:
+                if module.id in old:
+                    planned.append((module, old[module.id]))
+                continue
+            new = self._summary_plan(module)
+            if isinstance(new, ModuleResult):
+                outcome.results.append(new)
+                continue
+            if new.empty:
+                outcome.results.append(ModuleResult(module.id))
+                continue
+            planned.append((module, new))
+            seen = {(a.id, tuple(a.argv)) for a in (old[module.id].actions if module.id in old else [])}
+            extra = [a for a in new.actions if (a.id, tuple(a.argv)) not in seen]
+            if extra:
+                added.append((module, Plan(module.id, extra)))
+        outcome.planned = planned
+        if added:  # only the new lines (Flathub remote, Flatpak installs), not the whole summary again
+            self.ui.show_plans(added, ctx.verbose)
+        self._show_attention([k for _, plan in planned for k in attention(plan) if k not in before])
+
     def _reviews(self, outcome: FlowOutcome) -> None:
         """K-201 in the summary stage: every PKGBUILD printed and asked before the ONE confirmation; a "no" takes
         the build out of the plan and reports it — nothing is dropped silently."""
@@ -696,9 +783,10 @@ class OverviewFlow(BatchFlow):
                     drop_review(plan, review)
                     declined.append(review.skipped)
                     self.ctx.journal.record(module.id, "review", SKIPPED, phase="confirm", message=review.skipped)
-            self._not_reviewed[module.id] = declined
+            messages = self._not_reviewed.setdefault(module.id, [])  # may already name a Flathub "no"
+            messages += declined
             if declined and plan.empty:
-                outcome.results.append(ModuleResult(module.id, status=SKIPPED, messages=declined))
+                outcome.results.append(ModuleResult(module.id, status=SKIPPED, messages=list(messages)))
             else:
                 kept.append((module, plan))
         outcome.planned = kept

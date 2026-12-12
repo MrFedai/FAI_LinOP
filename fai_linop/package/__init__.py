@@ -92,6 +92,9 @@ class PackageManager:
         self.state_dir = state_dir or Paths.from_env().state_dir
         self.repos = repo_state or RepoState(runner)
         self.approvals = approvals  # D38 g: the sources the user allowed once, read at plan time (shared yes)
+        # D39: module id -> package ids whose Flatpak waits for that yes; the overview flow asks once, before its
+        # ONE confirmation, for every module of the run (core/flow.py reads it; core never imports this package)
+        self.flathub_wanted: dict[str, list[str]] = {}
 
     # ------------------------------------------------------------ resolve
     def resolve(self, ids: Iterable[str]) -> list[Resolution]:
@@ -111,17 +114,20 @@ class PackageManager:
         native: list[tuple[str, str, str]] = []  # (id, name, required repo)
         aur: list[str] = []
         flat: list[str] = []
+        flat_ids: list[str] = []  # the package id of each Flatpak, named by the Flathub question (D39)
         for r in self.resolve(ids):
             if r.method == "unknown":
                 report.unknown.append(f"{r.id}: {r.reason}")
             elif r.method == "unavailable":
                 if r.fallback and self.flatpak_fallback:
                     flat.append(r.fallback)
+                    flat_ids.append(r.id)
                     report.flatpak.append(f"{r.id} → {r.fallback} ({r.reason})")
                 else:
                     report.unavailable.append(f"{r.id} on {self.column}: {r.reason}")
             elif r.method == "flatpak":
                 flat.append(r.name)
+                flat_ids.append(r.id)
             elif r.method == "aur":
                 aur.append(r.name)
             else:
@@ -140,6 +146,7 @@ class PackageManager:
                 fallback = self.catalog.packages[pid].flatpak if pid in self.catalog else ""
                 if fallback and self.flatpak_fallback:
                     flat.append(fallback)
+                    flat_ids.append(pid)
                     report.flatpak.append(f"{pid} → {fallback} ({name} is not in the {self.column} repositories)")
                 else:
                     report.unavailable.append(f"{pid}: {name} is not in the {self.column} repositories")
@@ -174,6 +181,8 @@ class PackageManager:
         if FLATHUB in refused:
             report.needs_repo += [f"{n} (flathub)" for n in flat]
             gated.messages.append(f"{FLATHUB_YES} (asked once in Applications): {', '.join(flat)}")
+            wanted = self.flathub_wanted.setdefault(module_id, [])
+            wanted += [i for i in dict.fromkeys(flat_ids) if i not in wanted]
             flat = []
         native_names = [name for _, name, repo in kept if repo not in refused]
         flatpak_pkg: list[str] = []
