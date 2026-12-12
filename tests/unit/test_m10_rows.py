@@ -12,7 +12,8 @@ from fai_linop.core import features as F
 from fai_linop.package.mapping import Catalog
 from fai_linop.recovery.reset import ResetModule
 
-M10_IDS = sorted([f"REC-{n:03d}" for n in range(1, 10)] + [f"REC-{n:03d}" for n in range(12, 17)])  # REC-016: `linop clean` (v4.1.2)
+# REC-016: `linop clean` (v4.1.2); REC-017: end-of-run snapshot optimize.snapshot (v4.2.0 K-1)
+M10_IDS = sorted([f"REC-{n:03d}" for n in range(1, 10)] + [f"REC-{n:03d}" for n in range(12, 18)])
 
 
 @pytest.fixture(scope="module")

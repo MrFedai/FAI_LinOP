@@ -32,7 +32,7 @@ from fai_linop.recovery.rollback import (
     snapshot_hint,
 )
 from fai_linop.recovery.runs import ROLLBACK, RunInfo, list_runs
-from fai_linop.recovery.snapshot import take_snapshot
+from fai_linop.recovery.snapshot import end_of_run_hint, take_snapshot
 from fai_linop.ui.menu import ConsoleUI
 
 
@@ -101,6 +101,9 @@ def preview(ctx: Context, registry: Registry, run: RunInfo, runs: list[RunInfo])
     hint = snapshot_hint(run.entries)
     if hint:
         log.info(f"  Whole-system restore from the pre-run snapshot (run it yourself): {hint}")
+    final = end_of_run_hint(run.entries)
+    if final:  # K-1: kept, not undone — the restore point of the finished system
+        log.info(f"  The snapshot of the finished system stays (restore it yourself): {final}")
     found = refusals(run, runs, store)
     for reason in found:
         log.error(f"  refused: {reason}")

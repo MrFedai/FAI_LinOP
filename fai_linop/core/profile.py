@@ -168,7 +168,7 @@ PLANNED_MODULES = (
     "security.tools", "security.scan", "security.firewall", "security.hardening", "security.ssh",
     "security.hardened", "security.blackarch",
     "gaming.setup", "gaming.drivers",
-    "optimize.steps", "optimize.cleanup",
+    "optimize.steps", "optimize.cleanup", "optimize.snapshot",
     "debloat.review", "debloat.gnome",
 )
 

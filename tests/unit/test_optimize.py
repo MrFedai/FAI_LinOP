@@ -13,6 +13,7 @@ from fai_linop.core.preflight import CheckResult, Preflight
 from fai_linop.core.runner import Result
 from fai_linop.core.state import COMPLETED
 from fai_linop.debloat.protected import PROCESSES
+from fai_linop.debloat.review import REVIEWS
 from fai_linop.optimize import catalog
 from fai_linop.optimize.cleanup import KEEP, CleanupModule
 from fai_linop.optimize.reports import memory_report
@@ -25,6 +26,7 @@ from seckit import ids, notes
 
 OWNER = Path(__file__).resolve().parents[2] / "profiles" / "mrfedai.toml"
 STEP_ITEMS = ["trim", "journald", "power", "zram", "bluetooth", "ananicy", "boot","network", "disk", "memory"]
+REVIEW_KEYS = [key for key, _, _ in REVIEWS]  # debloat.review's reviews, run by optimize.steps since K-8
 
 
 def steps():
@@ -32,7 +34,8 @@ def steps():
 
 
 def only(*keys, module=None):
-    items = STEP_ITEMS if module is None else [i.id for i in catalog.items_for(module)]
+    """Answers that keep only ``keys``; for optimize.steps the four reviews (K-8) are off unless named."""
+    items = STEP_ITEMS + REVIEW_KEYS if module is None else [i.id for i in catalog.items_for(module)]
     return {k: k in keys for k in items}
 
 

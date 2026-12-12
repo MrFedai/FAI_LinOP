@@ -41,6 +41,7 @@ description = "M11 container integration run: packages base + zsh + terminator +
 "security.blackarch" = false
 "optimize.steps" = false
 "optimize.cleanup" = false
+"optimize.snapshot" = false    # no snapshot tool in a container (K-1)
 "debloat.gnome" = false
 "debloat.review" = false
 

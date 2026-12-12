@@ -27,6 +27,7 @@ from fai_linop.gaming.gaming import SetupModule
 from fai_linop.optimize.cleanup import CleanupModule
 from fai_linop.package.drivers import MissingDriversModule
 from fai_linop.package.system import BaseSystemModule
+from fai_linop.optimize.snapshot import SnapshotModule
 from fai_linop.optimize.steps import StepsModule
 from fai_linop.security.blackarch import BlackArchModule
 from fai_linop.security.firewall import FirewallModule
@@ -152,6 +153,7 @@ MODULES: tuple[type[Module], ...] = (
     GnomeDebloatModule,  # M9 debloat.gnome
     StepsModule,  # M9 optimize.steps
     CleanupModule,  # M9 optimize.cleanup
+    SnapshotModule,  # v4.2.0 K-1 optimize.snapshot (last: the snapshot of the finished system)
 )
 
 

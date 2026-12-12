@@ -52,7 +52,7 @@ def test_d38_deferred_modules_leave_the_flow_but_stay_registered():
     them (rollback of an older run) and every one carries a reason."""
     reg = default_registry()
     active = {m.id for m in reg.modules()}
-    assert len(reg.all_modules()) == 31 and len(active) == 21 and len(reg) == 21
+    assert len(reg.all_modules()) == 32 and len(active) == 22 and len(reg) == 22  # + optimize.snapshot (K-1)
     assert {m.id for m, _ in reg.deferred()} == D38_DEFERRED and not (active & D38_DEFERRED)
     for module_id in D38_DEFERRED:
         assert reg.get(module_id) is not None and reg.deferred_reason(module_id)

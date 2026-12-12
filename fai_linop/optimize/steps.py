@@ -14,6 +14,8 @@ root files are written with a verified backup and restored by rollback, service 
   the file is left alone when it has no active line and its comment says true is the default.
 - ananicy-cpp: Arch only; elsewhere the mapping's "unavailable" reason is reported as unsupported.
 - Reports (read-only): boot / services, network, storage health, memory (``optimize/reports.py``).
+- Package / service / startup review (read-only, K-8 v4.2.0): the four reviews of ``debloat/review.py`` after the
+  reports; ``["debloat.review"] services = false`` in the profile turns one off.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan
+from fai_linop.debloat.review import REVIEW_NOTE, review_steps
 from fai_linop.optimize.base import OptimizeModule, describe, hardware, service_steps, sys_path, unit_exists
 from fai_linop.optimize.catalog import Item
 from fai_linop.optimize.reports import boot_report, disk_report, memory_report, network_report, report_step
@@ -109,9 +112,9 @@ class StepsModule(OptimizeModule):
     id = "optimize.steps"
     title = "System optimisation"
     ask = "Optimize the system"
-    summary = "SSD TRIM, journal size, power profiles, ZRAM, Bluetooth, reports"
+    summary = "SSD TRIM, journal size, power profiles, ZRAM, Bluetooth, reports, package / service review"
     order = 800
-    features = ("OPT-001", "OPT-002", "OPT-003", "OPT-005", "OPT-009", "OPT-010")
+    features = ("OPT-001", "OPT-002", "OPT-003", "OPT-005", "OPT-009", "OPT-010", "DBL-002")
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         plan = Plan(self.id)
@@ -122,6 +125,10 @@ class StepsModule(OptimizeModule):
             else:
                 getattr(self, f"_{item.id}")(ctx, plan, item)
             describe(item, plan.actions[before:])
+        reviews = review_steps(ctx, answers)  # K-8: debloat.review's four read-only reviews, after the reports
+        plan.actions += reviews
+        if reviews:
+            plan.notes.append(REVIEW_NOTE)
         return plan
 
     # ---------------------------------------------------------------- items

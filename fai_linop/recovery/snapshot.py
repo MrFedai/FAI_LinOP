@@ -13,6 +13,10 @@ No tool → no snapshot: the run continues with per-file backups only (D6) and s
 Timeshift is in the application list (Essential), never installed on its own here. A snapshot is not
 restored automatically: rolling a whole system back needs a reboot and discards everything after it, so
 `linop rollback` prints the exact restore command for the owner to run.
+
+The end-of-run snapshot (``optimize.snapshot``, K-1) uses the same ``snapshot_argv`` / ``run_snapshot``; it also
+covers a Timeshift that is installed but not set up (its first scripted run sets it up), so later runs get the
+pre-run snapshot by themselves.
 """
 
 from __future__ import annotations
@@ -24,9 +28,11 @@ from typing import Any
 
 from fai_linop.core.module import Context
 from fai_linop.core.runner import CommandRunner, failure_reason
+from fai_linop.core.state import COMPLETED
 from fai_linop.package.mapping import Catalog, column_for
 
 SNAPPER, TIMESHIFT, BTRFS = "snapper", "timeshift", "btrfs"
+END_OF_RUN = "optimize.snapshot"  # the module that takes the snapshot of the finished system (K-1)
 SNAPPER_CONFIG = "etc/snapper/configs/root"
 TIMESHIFT_CONFIG = "etc/timeshift/timeshift.json"
 BTRFS_DIR = ".snapshots"
@@ -92,40 +98,62 @@ def install_hint(ctx: Context) -> str:
             "and set it up to get filesystem snapshots")
 
 
-def take_snapshot(ctx: Context, *, root: Path = Path("/")) -> SnapshotResult:
-    """Take the pre-run snapshot; never raises for a missing tool or a failed snapshot (per-file backups remain)."""
-    log, runner = ctx.log, ctx.runner
-    tool = detect_tool(runner, root)
-    label = f"FAI_LinOP {ctx.journal.run_id or 'run'}"
-    if not tool.name:
-        message = f"no filesystem snapshot: {tool.reason}; per-file backups only (D6). {install_hint(ctx)}"
-        log.warning(message)
-        return SnapshotResult(False, message=message)
+def snapshot_argv(tool: str, label: str, btrfs_target: str = "") -> tuple[str, ...]:
+    """The one command that takes a ``tool`` snapshot (run with sudo). Timeshift's ``--create --scripted`` on a
+    machine where it was never set up picks a device and mode itself and writes ``timeshift.json`` (first run)."""
+    if tool == SNAPPER:
+        return ("snapper", "-c", "root", "create", "--type", "single", "--cleanup-algorithm", "number",
+                "--print-number", "--description", label)
+    if tool == TIMESHIFT:
+        return ("timeshift", "--create", "--scripted", "--comments", label, "--tags", "O")
+    return ("btrfs", "subvolume", "snapshot", "-r", "/", btrfs_target)
+
+
+def run_snapshot(ctx: Context, tool: SnapshotTool, label: str, btrfs_target: str = "") -> SnapshotResult:
+    """Take one ``tool`` snapshot (pre-run and end-of-run); never raises, a failure is in the result's message."""
+    if tool.name == TIMESHIFT:
+        ctx.log.info("Taking a Timeshift snapshot (rsync mode can take several minutes)…")
+    res = ctx.runner.run(snapshot_argv(tool.name, label, btrfs_target), sudo=True,
+                         timeout=3600 if tool.name == TIMESHIFT else 600)
     if tool.name == SNAPPER:
-        res = runner.run(["snapper", "-c", "root", "create", "--type", "single", "--cleanup-algorithm", "number",
-                          "--print-number", "--description", label], sudo=True, timeout=600)
         ref = res.stdout.strip().splitlines()[-1] if res.ok and res.stdout.strip() else ""
     elif tool.name == TIMESHIFT:
-        log.info("Taking a Timeshift snapshot (rsync mode can take several minutes)…")
-        res = runner.run(["timeshift", "--create", "--scripted", "--comments", label, "--tags", "O"],
-                         sudo=True, timeout=3600)
         found = _TIMESHIFT_NAME.search(res.stdout)
         ref = found.group(0) if found else ""
     else:
-        target = f"/{BTRFS_DIR}/linop-{ctx.journal.run_id or 'run'}"
-        res = runner.run(["btrfs", "subvolume", "snapshot", "-r", "/", target], sudo=True, timeout=600)
-        ref = target
+        ref = btrfs_target
     if res.dry_run:
         return SnapshotResult(False, tool.name, message=f"dry run: a {tool.name} snapshot would be taken")
     if not res.ok:
         out = res.stdout.strip().splitlines()  # Timeshift reports its errors on stdout
         reason = failure_reason(res) if res.stderr.strip() or res.timed_out or not out else out[-1]
-        message = f"{tool.name} snapshot failed ({reason}); per-file backups only (D6)"
+        return SnapshotResult(False, tool.name, message=f"{tool.name} snapshot failed ({reason})")
+    return SnapshotResult(True, tool.name, ref, f"{tool.name} snapshot taken{f': {ref}' if ref else ''} ({tool.reason})")
+
+
+def take_snapshot(ctx: Context, *, root: Path = Path("/")) -> SnapshotResult:
+    """Take the pre-run snapshot; never raises for a missing tool or a failed snapshot (per-file backups remain)."""
+    log = ctx.log
+    tool = detect_tool(ctx.runner, root)
+    if not tool.name:
+        message = f"no filesystem snapshot: {tool.reason}; per-file backups only (D6). {install_hint(ctx)}"
         log.warning(message)
-        return SnapshotResult(False, tool.name, message=message)
-    message = f"{tool.name} snapshot taken{f': {ref}' if ref else ''} ({tool.reason})"
-    log.success(message)
-    return SnapshotResult(True, tool.name, ref, message)
+        return SnapshotResult(False, message=message)
+    run_id = ctx.journal.run_id or "run"
+    result = run_snapshot(ctx, tool, f"FAI_LinOP {run_id}", f"/{BTRFS_DIR}/linop-{run_id}")
+    if result.taken:
+        log.success(result.message)
+    elif result.tool and not result.message.startswith("dry run"):
+        result = SnapshotResult(False, result.tool, message=f"{result.message}; per-file backups only (D6)")
+        log.warning(result.message)
+    return result
+
+
+def end_of_run_hint(entries: list[dict[str, Any]]) -> str:
+    """How to restore the snapshot ``optimize.snapshot`` took in a run (``linop rollback`` names it, K-1)."""
+    entry = next((e for e in entries if e.get("module") == END_OF_RUN and e.get("status") == COMPLETED
+                  and e.get("tool") and not e.get("dry_run")), None)
+    return restore_hint(str(entry["tool"]), str(entry.get("ref") or "")) if entry else ""
 
 
 def restore_hint(tool: str, ref: str) -> str:

@@ -46,7 +46,8 @@ def test_m9_modules_claim_the_rows(rows):
         assert claimed.get(fid), fid
         assert all(m.startswith(("optimize.", "debloat.")) for m in claimed[fid]), fid
     registry = default_registry()
-    assert sorted(m.id for m in registry.for_menu("optimize")) == ["optimize.cleanup", "optimize.steps"]
+    assert sorted(m.id for m in registry.for_menu("optimize")) == ["optimize.cleanup", "optimize.snapshot",
+                                                                   "optimize.steps"]  # snapshot: K-1 (REC-017)
     assert sorted(m.id for m in registry.for_menu("debloat")) == ["debloat.gnome", "debloat.review"]
 
 

@@ -83,11 +83,11 @@ def test_the_ten_modules_are_the_deferred_set_with_reasons():
     assert [m.id for m in reg.modules() if m.id in D38] == []
 
 
-def test_module_list_shows_the_21_modules_without_the_deferred_ones(console, paths):
+def test_module_list_shows_the_22_modules_without_the_deferred_ones(console, paths):
     assert main(["-m", "list"], console=console, runner=FakeRunner(), system="Linux", euid=1000) == 0
     text = output(console)
     active = [m.id for m in default_registry().modules()]
-    assert len(active) == 21 and all(i in text for i in active)
+    assert len(active) == 22 and all(i in text for i in active)  # + optimize.snapshot (K-1)
     assert not [i for i in D38 if i in text]
 
 

@@ -1,5 +1,8 @@
 """Package / service / startup review ``debloat.review`` (DBL-002; brief phase 9 "Allow users to inspect").
 
+Since v4.2.0 (K-8) the reviews run as report steps of ``optimize.steps`` (``review_steps``); this module is no
+longer asked in the full run (``in_flow = False``) and stays for ``linop -m review`` and the "debloat" menu entry.
+
 Read-only: nothing is removed, disabled or changed. All reviews run unless the profile turns one off
 (``["debloat.review"] services = false``; no question per review, v4.1.1 405).
 Each review prints one line and writes the full list to the log
@@ -133,14 +136,30 @@ REVIEWS: tuple[tuple[str, str, Review], ...] = (
 )
 
 
+SECTION = "debloat.review"  # profile table: ``services = false`` turns that review off (read by optimize.steps too)
+REVIEW_NOTE = ("review only: nothing is removed or disabled; remove with the GNOME debloat catalogue or your package "
+               "manager after reading the list")
+
+
+def review_steps(ctx: Context, answers: dict[str, Any] | None = None) -> list[Step]:
+    """The read-only review steps the profile keeps on (``["debloat.review"] <review> = false`` turns one off)."""
+    answers = answers or {}
+    saved = ctx.profile.section(SECTION)
+    return [review_step(f"review.{key}", f"{title} (read-only)", review) for key, title, review in REVIEWS
+            if answers.get(key, saved.get(key, True))]
+
+
 class ReviewModule(SecurityModule):
-    id = "debloat.review"
+    id = SECTION
     title = "Package / service / startup review (read-only)"
     ask = "Review packages and services"
     summary = "lists what is installed, enabled and started; read-only"
     order = 740
     menu = "debloat"
     features = ("DBL-002",)
+    # K-8 (owner 2026-12-12, v4.2.0): not asked in the full run — the four reviews are report steps of
+    # optimize.steps; this module stays for `linop -m review` and the menu entry. A saved yes / no is read and ignored.
+    in_flow = False
 
     def questions(self, ctx: Context) -> list[Question]:
         return []  # the module's yes/no is enough: every review is read-only (v4.1.1 405)
@@ -149,12 +168,7 @@ class ReviewModule(SecurityModule):
         return unsupported_family(ctx)
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
-        plan = Plan(self.id)
-        saved = ctx.profile.section(self.profile_section)
-        for key, title, review in REVIEWS:
-            if answers.get(key, saved.get(key, True)):
-                plan.actions.append(review_step(f"review.{key}", f"{title} (read-only)", review))
+        plan = Plan(self.id, list(review_steps(ctx, answers)))
         if plan.actions:
-            plan.notes.append("review only: nothing is removed or disabled; remove with the GNOME debloat catalogue "
-                              "or your package manager after reading the list")
+            plan.notes.append(REVIEW_NOTE)
         return plan

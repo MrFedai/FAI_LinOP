@@ -15,6 +15,7 @@ from m9kit import m9_ctx, put, root_of, unit_states
 from seckit import ids, notes
 
 REVIEW_IDS = ["review.packages", "review.optional", "review.services", "review.startup"]
+REVIEW_KEYS = [i.split(".")[1] for i in REVIEW_IDS]
 UNIT = "bluetooth.service"
 BLUEZ_DEFAULT = """[Policy]
 # AutoEnable defines option to enable all controllers when they are found.
@@ -81,6 +82,7 @@ def bluetooth_plan(make_ctx, tmp_path, conf, *, running=True):
     (root_of(ctx) / "sys/class/bluetooth/hci0").mkdir(parents=True)
     put(root_of(ctx), "/etc/bluetooth/main.conf", conf)
     only = {item.id: item.id == "bluetooth" for item in StepsModule().items()}
+    only.update({key: False for key in REVIEW_KEYS})  # the reviews optimize.steps runs since K-8
     return StepsModule().plan(ctx, only)
 
 

@@ -22,8 +22,10 @@ description = ""
 #   system.base · hardware.drivers · terminal.terminator · terminal.kitty · terminal.alacritty ·
 #   terminal.gnome_terminal · terminal.starship · terminal.zsh · terminal.fish · terminal.bash ·
 #   desktop.gnome · desktop.kde · desktop.xfce · desktop.generic · apps.install · security.blackarch ·
-#   debloat.review · debloat.gnome · optimize.steps · optimize.cleanup
-# Not asked in the flow (K-2), only `linop -m fonts` / the menu: fonts.manager — each module installs its own fonts.
+#   debloat.gnome · optimize.steps · optimize.cleanup · optimize.snapshot (last: one snapshot of the finished
+#   system; Timeshift's first run sets it up, no schedule)
+# Not asked in the flow, only `linop -m <name>` / the menu: fonts.manager (K-2) — each module installs its own
+# fonts; debloat.review (K-8) — its four read-only reviews run under optimize.steps.
 # Deferred, read and ignored (D38 e):
 #   desktop.hyprland · display.monitors · security.tools · security.firewall · security.hardening · security.ssh ·
 #   security.hardened · security.scan · gaming.drivers · gaming.setup
@@ -130,3 +132,9 @@ cache = "trim"            # trim keeps the last package versions (never pacman -
 # ["optimize.cleanup"]
 # cache = true            # delete old package downloads
 # temp = true             # remove files left by interrupted runs
+# Read-only reviews run by optimize.steps (K-8); a missing key = on:
+# ["debloat.review"]
+# packages = true         # packages installed by hand that nothing else needs
+# optional = true         # installed optional / debloat-catalogue packages
+# services = true         # enabled services and failed units
+# startup = true          # autostart entries and enabled user units
