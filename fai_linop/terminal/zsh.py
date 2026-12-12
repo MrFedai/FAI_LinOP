@@ -15,8 +15,8 @@ from typing import Any
 
 from fai_linop.core.module import Context, Question
 from fai_linop.core.profile import ZSH_THEME_HINTS, ZSH_THEMES
-from fai_linop.dotfiles.diff import SAME, read_bytes
-from fai_linop.fonts.manager import zsh_font_dotfiles
+from fai_linop.dotfiles.diff import SAME, FileChange, read_bytes
+from fai_linop.fonts.manager import FontInspector, zsh_font_dotfiles
 from fai_linop.require.resolver import home_of
 from fai_linop.terminal import (
     StepPlan,
@@ -41,6 +41,10 @@ PLUGIN_COMMANDS = {
 }
 OMZ_SOURCE = r"^[ \t]*(?:source|\.)[ \t]+\S*oh-my-zsh\.sh"
 OWNER = "terminal.zsh"
+P10K_TEMPLATE = Path(__file__).resolve().parent.parent / "data" / "p10k.zsh"
+P10K_THEME = "powerlevel10k/powerlevel10k"
+P10K_WIZARD_OFF = "POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true"
+P10K_SOURCE = "[[ -r ~/.p10k.zsh ]] && source ~/.p10k.zsh"
 
 
 def omz_complete(path: Path) -> bool:
@@ -51,9 +55,13 @@ def zshrc_lines(theme: str, plugins: list[str], *, sources_omz: bool) -> list[st
     """Block body. When the user's own lines already source Oh-My-Zsh, the block only sets theme + plugins and is
     placed before that line; otherwise it also exports ZSH and sources oh-my-zsh.sh itself."""
     core = [f'ZSH_THEME="{theme}"', f"plugins=({' '.join(plugins)})"]
+    p10k = theme == P10K_THEME  # ready ~/.p10k.zsh, no configuration wizard (K-4)
+    if p10k:
+        core = [P10K_WIZARD_OFF, *core]
+    tail = [P10K_SOURCE] if p10k else []
     if sources_omz:
-        return core
-    return ['export ZSH="$HOME/.oh-my-zsh"', *core, 'source "$ZSH/oh-my-zsh.sh"']
+        return [*core, *tail]
+    return ['export ZSH="$HOME/.oh-my-zsh"', *core, 'source "$ZSH/oh-my-zsh.sh"', *tail]
 
 
 def outside_block(text: str) -> str:
@@ -131,7 +139,9 @@ class ZshModule(ShellModule):
                 theme = "robbyrussell"
             else:
                 theme = "powerlevel10k/powerlevel10k"
-        if theme in ("agnoster", "powerlevel10k/powerlevel10k"):
+        if theme == P10K_THEME:
+            self._p10k_file(ctx, out, home)
+        if theme in ("agnoster", P10K_THEME):
             out.notes.append(f"{theme.split('/')[0]} draws Powerline / Nerd glyphs: their fonts are installed here "
                              "where packaged, otherwise the fallback is reported (font lines below, D35)")
 
@@ -156,6 +166,22 @@ class ZshModule(ShellModule):
         if change.status != SAME:
             out.add(file_action(change, f"~/.zshrc: Oh-My-Zsh theme {theme}, plugins ({' '.join(plugins) or 'none'})"
                                         " in FAI_LinOP's block; lines outside it are kept byte for byte"))
+
+    def _p10k_file(self, ctx: Context, out: StepPlan, home: Path) -> None:
+        """~/.p10k.zsh from FAI_LinOP's own template (data/p10k.zsh): the pinned clone does not exist yet at plan
+        time and nothing is downloaded. An existing file (the user's own wizard output) is never touched; rollback
+        removes only a file FAI_LinOP created (K-4)."""
+        target = home / ".p10k.zsh"
+        if target.exists():
+            return
+        nerd = any("nerd font" in f for f in FontInspector(ctx.runner).families()) or \
+            any("nerd" in p for p in out.fonts.packages)
+        mode, why = ("nerdfont-complete", "Nerd Font present") if nerd else \
+            ("ascii", "no Nerd Font: icon-free mode, no missing-glyph boxes")
+        text = P10K_TEMPLATE.read_text(encoding="utf-8").replace("__LINOP_MODE__", mode) \
+            .replace("__LINOP_MODE_NOTE__", f"POWERLEVEL9K_MODE chosen by FAI_LinOP: {why}")
+        change = FileChange("p10k.zsh", target, text.encode("utf-8"), None, "/dev/null", f"{OWNER} (template)")
+        out.add(file_action(change, f"Create ~/.p10k.zsh for powerlevel10k (mode {mode}, no wizard)"))
 
     def _plugin_problem(self, ctx: Context, name: str, omz: Path, custom: Path, answers: dict[str, Any]) -> str:
         command = PLUGIN_COMMANDS.get(name)

@@ -305,6 +305,7 @@ class StepPlan:
 
     actions: list[Action] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    fonts: FontSteps = field(default_factory=FontSteps)  # this module's own font steps (set by plan() before steps())
 
     def add(self, action: Action | None, note: str = "") -> None:
         if action is not None:
@@ -349,6 +350,7 @@ class TerminalModule(Module):
         out = StepPlan()
         dotfiles = self.font_dotfiles(ctx, answers)
         fonts = font_steps(ctx, dotfiles) if dotfiles else FontSteps()
+        out.fonts = fonts
         ids = list(dict.fromkeys([*self.package_ids(ctx, answers), *fonts.packages]))
         if ids:  # installed packages are skipped by the planner (idempotent)
             pkg = package_manager(ctx).plan_install(ids, approved=self.approved_repos(ctx, answers),

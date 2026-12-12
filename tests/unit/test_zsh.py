@@ -49,10 +49,10 @@ def fake_clones(home):
 THEME_FONTS = ("DejaVu Sans", "DejaVu Sans Mono", "JetBrainsMono Nerd Font", "DejaVu Sans Mono for Powerline")
 
 
-def zsh_runner(**kw):
+def zsh_runner(family="arch", **kw):
     kw.setdefault("programs", {"zsh": "/usr/bin/zsh"})
     kw.setdefault("fonts", Fonts(THEME_FONTS))
-    return runner_for(installed=("zsh", "git"), **kw)
+    return runner_for(family, installed=("zsh", "git"), **kw)
 
 
 def context(make_ctx, tmp_path, *, settled=True, **kw):
@@ -251,8 +251,93 @@ def test_powerlevel10k_is_a_pinned_clone(make_ctx, tmp_path, isolated_home):
     plan = Z.ZshModule().plan(ctx, answers(zsh_theme="powerlevel10k"))
     clone = next(a for a in plan.actions if a.id == "git:powerlevel10k")
     assert clone.dest.endswith(".oh-my-zsh/custom/themes/powerlevel10k") and clone.one_way
-    zshrc = next(a for a in plan.actions if a.kind == "file")
+    zshrc = next(a for a in plan.actions if a.id == "file:zshrc")
     assert b'ZSH_THEME="powerlevel10k/powerlevel10k"' in zshrc.change.new
+
+
+P10K = {"zsh_theme": "powerlevel10k"}
+
+
+def p10k_plan(make_ctx, tmp_path, isolated_home, fonts=THEME_FONTS, family="arch", **kw):
+    fake_clones(isolated_home)
+    theme = isolated_home / ".oh-my-zsh" / "custom" / "themes" / "powerlevel10k"
+    theme.mkdir(parents=True)
+    (theme / "powerlevel10k.zsh-theme").write_text("#\n")
+    ctx = context(make_ctx, tmp_path, family=family, profile=PROFILE,
+                  runner=zsh_runner(family, login="/usr/bin/zsh", fonts=Fonts(fonts)), **kw)
+    return ctx, Z.ZshModule().plan(ctx, answers(**P10K))
+
+
+def test_p10k_without_nerd_font_gets_an_icon_free_p10k_file(make_ctx, tmp_path, isolated_home):
+    ctx, plan = p10k_plan(make_ctx, tmp_path, isolated_home, fonts=["DejaVu Sans", "DejaVu Sans Mono"],
+                          family="debian", settled=False)  # Debian packages no Nerd font
+    p10k = next(a for a in plan.actions if a.id == "file:p10k.zsh")
+    assert p10k.change.target == isolated_home / ".p10k.zsh" and p10k.change.old is None
+    assert b"POWERLEVEL9K_MODE=ascii" in p10k.change.new and b"__LINOP" not in p10k.change.new
+
+
+def test_p10k_with_nerd_font_uses_the_nerdfont_mode(make_ctx, tmp_path, isolated_home):
+    ctx, plan = p10k_plan(make_ctx, tmp_path, isolated_home)
+    p10k = next(a for a in plan.actions if a.id == "file:p10k.zsh")
+    assert b"POWERLEVEL9K_MODE=nerdfont-complete" in p10k.change.new
+
+
+def test_p10k_nerd_font_installed_by_this_plan_counts(make_ctx, tmp_path, isolated_home):
+    ctx, plan = p10k_plan(make_ctx, tmp_path, isolated_home, fonts=["DejaVu Sans", "DejaVu Sans Mono"],
+                          settled=False)
+    # Arch maps the Nerd font to a package: the plan installs it, so the file already uses the glyph mode
+    assert any(a.kind == "package" and "ttf-jetbrains-mono-nerd" in a.argv for a in plan.actions)
+    assert b"nerdfont-complete" in next(a for a in plan.actions if a.id == "file:p10k.zsh").change.new
+
+
+def test_existing_p10k_file_is_never_touched(make_ctx, tmp_path, isolated_home):
+    (isolated_home / ".p10k.zsh").write_text("# my wizard output\n")
+    ctx, plan = p10k_plan(make_ctx, tmp_path, isolated_home)
+    assert "file:p10k.zsh" not in [a.id for a in plan.actions]
+    run(Z.ZshModule(), ctx, answers(**P10K))
+    assert (isolated_home / ".p10k.zsh").read_text() == "# my wizard output\n"
+
+
+def test_zshrc_block_has_wizard_off_and_source_only_for_p10k(make_ctx, tmp_path, isolated_home):
+    ctx, plan = p10k_plan(make_ctx, tmp_path, isolated_home)
+    run(Z.ZshModule(), ctx, answers(**P10K))
+    text = (isolated_home / ".zshrc").read_text()
+    assert "POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true" in text
+    assert "[[ -r ~/.p10k.zsh ]] && source ~/.p10k.zsh" in text
+    assert text.index("DISABLE_CONFIGURATION_WIZARD") < text.index("oh-my-zsh.sh")
+    run(Z.ZshModule(), ctx, answers())  # back to agnoster: the lines go
+    text = (isolated_home / ".zshrc").read_text()
+    assert "p10k" not in text and "POWERLEVEL9K" not in text
+    assert Z.ZshModule().plan(ctx, answers()).empty
+
+
+def test_p10k_second_run_is_empty_and_dry_run_writes_nothing(make_ctx, tmp_path, isolated_home):
+    ctx, _ = p10k_plan(make_ctx, tmp_path, isolated_home)
+    run(Z.ZshModule(), ctx, answers(**P10K))
+    assert (isolated_home / ".p10k.zsh").is_file()
+    plan = Z.ZshModule().plan(ctx, answers(**P10K))
+    assert [a.id for a in plan.actions] == [], [a.id for a in plan.actions]
+
+
+def test_p10k_dry_run_writes_no_file(make_ctx, tmp_path, isolated_home):
+    fake_clones(isolated_home)
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=PROFILE, dry_run=True)
+    plan, result, _ = run(Z.ZshModule(), ctx, answers(**P10K))
+    assert any(a.id == "file:p10k.zsh" for a in plan.actions)
+    assert not (isolated_home / ".p10k.zsh").exists() and not (isolated_home / ".zshrc").exists()
+
+
+def test_rollback_removes_only_the_p10k_file_linop_created(make_ctx, tmp_path, isolated_home, paths):
+    ctx, _ = p10k_plan(make_ctx, tmp_path, isolated_home)
+    run(Z.ZshModule(), ctx, answers(**P10K))
+    entries = read_journal(paths.journal_file("test-run"))
+    result = Z.ZshModule().rollback(ctx, entries)
+    assert "restore:.p10k.zsh" in result.done and not (isolated_home / ".p10k.zsh").exists()
+    assert (isolated_home / ".oh-my-zsh").is_dir()  # the clone stays: ONE-WAY (D16)
+    # a file the user changed afterwards is kept
+    (isolated_home / ".p10k.zsh").write_text("# mine\n")
+    Z.ZshModule().rollback(ctx, entries)
+    assert (isolated_home / ".p10k.zsh").read_text() == "# mine\n"
 
 
 def test_theme_fonts_are_installed_by_the_zsh_module_and_then_nothing(make_ctx, tmp_path, isolated_home):
