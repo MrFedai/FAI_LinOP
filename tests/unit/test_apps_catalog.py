@@ -11,8 +11,9 @@ from fai_linop.apps.catalog import APP_KEYS, APPS_TOML, BASE, PACKAGE_GROUPS, PR
 from fai_linop.package.mapping import DISTROS, Catalog
 
 D28_SIZES = {"base": 9, "essentials": 9, "media": 2, "cyber": 6, "remote": 1, "privacy": 1, "power": 3}  # D37
-# owner 2026-12-11: the one preset, exactly these 8 apps
-RECOMMENDED_APPS = {"google-chrome", "telegram-desktop", "libreoffice", "code", "vim", "btop", "fastfetch", "protonvpn"}
+# owner 2026-12-11 (+ Timeshift 2026-12-12, K-1): the one preset, exactly these 9 apps
+RECOMMENDED_APPS = {"google-chrome", "telegram-desktop", "libreoffice", "code", "vim", "btop", "fastfetch", "protonvpn",
+                    "timeshift"}
 CATEGORIES = ["Essential", "Internet & Communication", "Office & Notes", "Development", "Media", "System Tools",
               "Remote Access", "VPN & Privacy", "Virtualization", "Cybersecurity", "Gaming"]
 
@@ -31,7 +32,7 @@ def test_the_eleven_categories_each_with_apps(catalog):
     """D37: the brief's 12 categories regrouped into 11 (Networking -> VPN & Privacy, Personal -> Internet)."""
     assert list(catalog.categories.values()) == CATEGORIES
     assert all(catalog.in_category(key) for key in catalog.categories)
-    assert len(catalog.apps) == 92  # M8b: GameMode, MangoHud; D37: Ollama; V411 408: 16 security tools
+    assert len(catalog.apps) == 93  # K-1: Timeshift; M8b: GameMode, MangoHud; D37: Ollama; V411 408: 16 security tools
 
 
 def test_every_app_resolves_on_all_four_distros_or_is_unavailable_with_a_reason(catalog):
@@ -154,7 +155,7 @@ def test_presets_toggle_and_report_their_state(catalog):
     assert sel.to_profile(catalog) == (["base", "recommended"], [])
     base = {pid for a in catalog.preset(BASE) for pid in catalog.apps[a].packages}
     queued = {pid for a in RECOMMENDED_APPS for pid in catalog.apps[a].packages}
-    assert set(sel.queue(catalog)) == base | queued  # recommended = exactly the 8 apps (+ base)
+    assert set(sel.queue(catalog)) == base | queued  # recommended = exactly the 9 apps (+ base)
     sel.set_preset(catalog, False)
     assert sel.preset_state(catalog) == "none"
 

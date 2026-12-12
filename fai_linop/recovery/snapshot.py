@@ -9,8 +9,8 @@ The flow calls ``take_snapshot`` once, right before the first module that really
    ``/.snapshots`` directory already exists — a read-only snapshot ``/.snapshots/linop-<run id>`` goes there.
    FAI_LinOP never creates subvolumes or folders in ``/`` for this.
 
-No tool → no snapshot: the run continues with per-file backups only (D6) and says so; the summary names the
-``timeshift`` package of the ``recovery`` group for this distro (never installed on its own). A snapshot is not
+No tool → no snapshot: the run continues with per-file backups only (D6) and says so; the summary says that
+Timeshift is in the application list (Essential), never installed on its own here. A snapshot is not
 restored automatically: rolling a whole system back needs a reboot and discards everything after it, so
 `linop rollback` prints the exact restore command for the owner to run.
 """
@@ -88,7 +88,8 @@ def install_hint(ctx: Context) -> str:
     res = Catalog.load().resolve("timeshift", column_for(dist.family, dist.id), dist.version_id or None)
     if not res.installable:
         return f"no mapped snapshot package for this distribution ({res.reason or res.method})"
-    return f"install '{res.name}' (recovery group) and set it up to get filesystem snapshots"
+    return (f"Timeshift is in the application list (Essential): install '{res.name}' there "
+            "and set it up to get filesystem snapshots")
 
 
 def take_snapshot(ctx: Context, *, root: Path = Path("/")) -> SnapshotResult:

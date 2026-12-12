@@ -13,7 +13,7 @@ from fai_linop.apps.catalog import BASE, PACKAGE_GROUPS, RECOMMENDED, AppCatalog
 from fai_linop.apps.checklist import Checklist
 from fai_linop.fonts.manager import package_manager
 from fai_linop.security.tools import load_categories
-from fai_linop.ui.keys import ENTER, ESC, SPACE, UP
+from fai_linop.ui.keys import DOWN, ENTER, ESC, SPACE
 from test_apps_module import ids, notes, plan_of, profile, setup
 
 FIRST = "essential"  # the first category row; the cursor starts on it
@@ -42,15 +42,16 @@ def text(cl):
 
 
 # ------------------------------------------------------------------ ↑/↓ (D37)
-def test_recommended_ticks_the_eight_apps_then_none(make_ctx, tmp_path, catalog):
+def test_recommended_ticks_the_nine_apps_then_none(make_ctx, tmp_path, catalog):
     cl, sel = checklist(make_ctx, tmp_path, catalog)
-    cl.run_keys(script(UP, SPACE, ESC))  # from the first category up to the one preset row
-    assert sel.preset_state(catalog) == "all" and len(catalog.preset(RECOMMENDED)) == 8
+    cl.run_keys(script(DOWN, SPACE, ESC))  # from Done down to the one preset row
+    assert sel.preset_state(catalog) == "all" and len(catalog.preset(RECOMMENDED)) == 9
+    assert "timeshift" in catalog.preset(RECOMMENDED)
     assert sel.apps == set(catalog.preset(BASE)) | set(catalog.preset(RECOMMENDED))
     screen = text(cl)
-    assert "★ recommended (8 apps)" in screen
+    assert "[x] ★ recommended (9 apps)" in screen
     assert "preset" not in screen and not [g for g in PACKAGE_GROUPS if f" {g} (" in screen]
-    cl.run_keys(script(UP, SPACE, ESC))
+    cl.run_keys(script(DOWN, SPACE, ESC))
     assert sel.preset_state(catalog) == "none"
     assert all(sel.is_selected(a) for a in catalog.preset(BASE))  # base stays
 
@@ -59,10 +60,10 @@ def test_category_space_ticks_the_whole_category_and_base_stays(make_ctx, tmp_pa
     cl, sel = checklist(make_ctx, tmp_path, catalog)
     shown = cl.shown(FIRST)
     assert cl.category_state(FIRST) == "some"  # base apps are always selected
-    cl.run_keys(script(SPACE, ESC))
+    cl.run_keys(script(DOWN, DOWN, SPACE, ESC))
     assert cl.category_state(FIRST) == "all" and all(sel.is_selected(a.id) for a in shown)
-    assert f"{len(shown)}/{len(shown)}" in text(cl)
-    cl.run_keys(script(SPACE, ESC))
+    assert f"{len(shown)}/{len(shown)}" in text(cl) and "[x] Essential" in text(cl)
+    cl.run_keys(script(DOWN, DOWN, SPACE, ESC))
     locked = [a for a in shown if a.locked]
     assert locked and all(sel.is_selected(a.id) for a in locked)
     assert not [a for a in shown if not a.locked and sel.is_selected(a.id)]
@@ -72,8 +73,24 @@ def test_category_enter_opens_the_category_screen(make_ctx, tmp_path, catalog, m
     cl, _ = checklist(make_ctx, tmp_path, catalog)
     opened = []
     monkeypatch.setattr(cl, "category_keys", lambda key, source=None: opened.append(key))
-    cl.run_keys(script(ENTER, ESC))
+    cl.run_keys(script(DOWN, DOWN, ENTER, ESC))
     assert opened == [FIRST]
+
+
+def test_done_row_first_cursor_on_it_one_enter_continues(make_ctx, tmp_path, catalog):
+    cl, sel = checklist(make_ctx, tmp_path, catalog)
+    before = set(sel.apps)
+    cl.run_keys(script(ENTER))
+    assert sel.apps == before
+    rows = [r for r in text(cl).splitlines() if "Done — continue" in r or "★ recommended" in r]
+    assert rows[0].lstrip().startswith("❯") and "Done" in rows[0]  # the cursor is on Done, which is the first row
+
+
+def test_cursor_returns_to_the_opened_category(make_ctx, tmp_path, catalog, monkeypatch):
+    cl, _ = checklist(make_ctx, tmp_path, catalog)
+    monkeypatch.setattr(cl, "category_keys", lambda key, source=None: None)
+    cl.run_keys(script(DOWN, DOWN, ENTER, ESC))
+    assert any("❯" in r and cl.catalog.categories[FIRST] in r for r in text(cl).splitlines())
 
 
 def test_key_help_names_the_category_box(make_ctx, tmp_path, catalog):
@@ -87,7 +104,7 @@ def test_numbered_r_and_t_category(make_ctx, tmp_path, catalog):
     cl, sel = checklist(make_ctx, tmp_path, catalog, stream=io.StringIO("r\n\n"))
     cl.run()
     assert sel.preset_state(catalog) == "all" and "recommended: selected" in text(cl)
-    assert "[ ] ★ recommended (8 apps)" in text(cl) and "r = recommended" in text(cl)
+    assert "[ ] ★ recommended (9 apps)" in text(cl) and "r = recommended" in text(cl)
     assert not [g for g in PACKAGE_GROUPS if f" {g} (" in text(cl)] and "p all" not in text(cl)
     cl, sel = checklist(make_ctx, tmp_path, catalog, stream=io.StringIO("t 1\n\n"))
     cl.run()

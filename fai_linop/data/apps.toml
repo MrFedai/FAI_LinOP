@@ -14,8 +14,9 @@
 #   default     = true                               (ticked when the profile has no saved selection yet; it can
 #                                                     be unticked, it is not base, a saved selection wins)
 #
-# Presets: base (always, D28) and recommended = the apps marked recommended = true — exactly 8, the owner's choice
-# (2026-12-11): Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop, Fastfetch, Proton VPN. Every
+# Presets: base (always, D28) and recommended = the apps marked recommended = true — exactly 9, the owner's choice
+# (2026-12-11, K-1 2026-12-12): Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop, Fastfetch,
+# Proton VPN, Timeshift. Every
 # other app stays listed, unticked. The former D28 presets (essentials, media, cyber, remote, privacy, power) remain
 # package groups in data/packages.toml (factory reset targets, the BlackArch overlap); an app belongs to the groups
 # its packages carry there; every package of such a group belongs to exactly one app here
@@ -95,6 +96,13 @@ packages = ["google-chrome"]
 recommended = true
 description = "Web browser by Google"
 default = true
+
+[app.timeshift]
+name = "Timeshift"
+category = "essential"
+packages = ["timeshift"]
+recommended = true
+description = "System snapshots and restore"
 
 # ======================================================================= Office
 

@@ -211,34 +211,34 @@ class Checklist:
         ``key_source`` replaces the terminal in tests."""
         cat = self.catalog
         categories = list(cat.categories)
-        first = 1  # row 0 = recommended
-        count = first + len(categories) + 1
-        cursor = first
-        marks = {"all": "x", "some": "~", "none": " "}
+        first = 2  # row 0 = Done, row 1 = recommended
+        count = first + len(categories)
+        cursor = 0  # one Enter continues
+        marks = {"all": "\\[x]", "some": "\\[~]", "none": "\\[ ]"}
 
         def render(pos: int) -> Any:
             rows: list[Any] = [Text.from_markup(f"[bold]Applications ({escape(self.pm.column)} mapping): "
                                                 f"{len(self.selection.apps)} selected[/]  [dim]base is always installed[/]")]
+            rows.append(keys.line("[bold green]✔ Done — continue[/]", pos == 0))
             mark = marks[self.selection.preset_state(cat)]
-            rows.append(keys.line(f"[{mark}] ★ [bold]{RECOMMENDED}[/] ({len(cat.preset(RECOMMENDED))} apps)", pos == 0))
+            rows.append(keys.line(f"{mark} ★ [bold]{RECOMMENDED}[/] ({len(cat.preset(RECOMMENDED))} apps)", pos == 1))
             for j, key in enumerate(categories):
                 apps = self.shown(key)
                 picked = sum(1 for a in apps if self.selection.is_selected(a.id))
                 mark = marks[self.category_state(key)]
-                rows.append(keys.line(f"[{mark}] {escape(cat.categories[key]):<24} {picked}/{len(apps)}  ›",
+                rows.append(keys.line(f"{mark} {escape(cat.categories[key]):<24} {picked}/{len(apps)}  ›",
                                       pos == first + j))
-            rows.append(keys.line("[bold green]✔ Done — continue[/]", pos == count - 1))
-            rows.append(Text("↑/↓ move · Space tick recommended / whole category · Enter open category · "
-                             "s show selection · Esc done", style=keys.HELP_STYLE))
+            rows.append(Text("↑/↓ move · Enter on Done continue · Space tick recommended / whole category · "
+                             "Enter open category · s show selection · Esc done", style=keys.HELP_STYLE))
             return Group(*rows)
 
         def handle(key: str, pos: int) -> Any:
             if key in (keys.SPACE, keys.ENTER):
                 if pos == 0:
+                    return ("done",)
+                if pos == 1:
                     self.toggle_recommended()
                     return None
-                if pos == count - 1:
-                    return ("done",)
                 category = categories[pos - first]
                 if key == keys.SPACE:
                     self.toggle_category(category)

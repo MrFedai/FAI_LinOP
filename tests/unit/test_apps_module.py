@@ -477,7 +477,7 @@ def test_rollback_disables_only_the_units_it_enabled(make_ctx, tmp_path):
 
 # ------------------------------------------------------------------ checklist + flows (D30)
 PICK = ("1\n"  # Essential
-        "11\n"  # Firefox on (a single app, in no preset; listed after ★ and base, D37)
+        "12\n"  # Firefox on (a single app, in no preset; listed after ★ and base, D37)
         "1\n"  # ★ Google Chrome (preset, listed first) off
         "i 1\n"  # details
         "1\n"  # Google Chrome on again
@@ -511,7 +511,7 @@ def test_checklist_category_single_toggle_preset_and_approval(make_ctx, tmp_path
 def test_checklist_all_none_and_locked_base(make_ctx, tmp_path):
     module, ctx, _ = setup(make_ctx, tmp_path, text=profile(["base"]))
     # Office: none, all; Essential (★ Chrome first): Git (locked), none; done; allow Flathub (Planify)
-    script = "3\nn\na\n\n1\n4\nn\n\n\ny\n"
+    script = "3\nn\na\n\n1\n5\nn\n\n\ny\n"
     ui = ConsoleUI(ctx.log, stream=io.StringIO(script))
     answers = {q.key: ui.ask(q, ctx.profile.setting("packages", q.key)) for q in module.questions(ctx)}
     assert answers == {"groups": ["base"], "extra": ["libreoffice", "obsidian", "planify"]}
@@ -556,7 +556,7 @@ def test_owner_profile_selection(make_ctx, tmp_path):
     catalog = AppCatalog.load()
     sel = module.selection(ctx, module.default_answers(ctx), catalog)
     expected = {a for g in ("base", "recommended") for a in catalog.preset(g)}
-    assert sel.apps == expected and len(catalog.preset("recommended")) == 8
+    assert sel.apps == expected and len(catalog.preset("recommended")) == 9
 
 
 def test_an_older_profile_with_former_presets_loads_and_keeps_them(make_ctx, tmp_path):
