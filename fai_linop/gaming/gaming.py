@@ -104,7 +104,7 @@ def items_picker(catalog: AppCatalog, after: After | None = None):
         apps = [catalog.apps[i] for i in ITEMS if i in catalog.apps]
         chosen = [a.id for a in apps if isinstance(default, list) and a.id in default]
         if keys.interactive(console, stream):  # ↑/↓ + Space on a terminal (D37)
-            labels = [f"[bold]{escape(a.name)}[/]: {escape(a.description)}" for a in apps]
+            labels = [keys.Choice(a.name, a.description) for a in apps]
             marked = keys.pick_many(console, question_text("Gaming applications"), labels,
                                     {i for i, a in enumerate(apps) if a.id in chosen})
             return [a.id for i, a in enumerate(apps) if i in marked]

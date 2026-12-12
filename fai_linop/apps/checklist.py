@@ -228,8 +228,8 @@ class Checklist:
                 mark = marks[self.category_state(key)]
                 rows.append(keys.line(f"{mark} {escape(cat.categories[key]):<24} {picked}/{len(apps)}  ›",
                                       pos == first + j))
-            rows.append(Text("↑/↓ move · Enter on Done continue · Space tick recommended / whole category · "
-                             "Enter open category · s show selection · Esc done", style=keys.HELP_STYLE))
+            rows.append(Text("Space tick category · Enter open · s selection · Esc back · Ctrl+C quit",
+                             style=keys.HELP_STYLE))
             return Group(*rows)
 
         def handle(key: str, pos: int) -> Any:
@@ -271,11 +271,16 @@ class Checklist:
             self.say(f"{title}: nothing to install on {self.pm.column}", "yellow")
             return
 
+        choices = [self.choice(app) for app in apps]
+        widths = keys.columns(choices)
+
         def render(pos: int) -> Any:
-            table = self.category_table(title, apps, cursor=pos)
-            return Group(table, Text("★ recommended · ↑/↓ move · Space select · a all · n none · "
-                                     "i details · Enter back",
-                                     style=keys.HELP_STYLE))
+            rows: list[Any] = [Text(title, style="bold")]
+            rows += [keys.choice_line(choice, self.mark_of(app), widths, i == pos)
+                     for i, (app, choice) in enumerate(zip(apps, choices, strict=True))]
+            rows.append(Text("★ recommended · ↑/↓ move · Space select · a all · n none · i details · Esc back",
+                             style=keys.HELP_STYLE))
+            return Group(*rows)
 
         def handle(k: str, pos: int) -> Any:
             app = apps[pos]
@@ -351,10 +356,27 @@ class Checklist:
                                  "nothing unavailable is installed)", "yellow")
                     self.say(self.selection.toggle(app))
 
+    def mark_of(self, app: App) -> bool | None:
+        """None = locked (base, always installed)."""
+        return None if app.locked else self.selection.is_selected(app.id)
+
+    def choice(self, app: App) -> keys.Choice:
+        """The app as one checklist row (keys.py row rule): ★ name · one-word source / state · description."""
+        st = self.state(app.id)
+        if not st.available:
+            tag, style = "unavailable", "yellow"
+        elif st.installed:
+            tag, style = "installed", "blue"
+        else:
+            tag = st.method.split()[0] if st.method else ""
+            style = "" if tag.lower() == "repo" else "magenta"  # a third-party source asks for a yes first
+        star = "★ " if recommended(app) else ""
+        return keys.Choice(star + app.name, app.description + (" (optional)" if app.optional else ""), tag, style)
+
     def render_category(self, title: str, apps: list[App]) -> None:
         self.console.print(self.category_table(title, apps))
 
-    def category_table(self, title: str, apps: list[App], cursor: int | None = None) -> Table:
+    def category_table(self, title: str, apps: list[App]) -> Table:
         table = Table(title=title, show_lines=False)
         for column in ("#", "Sel", "App", "Method", "Status", "Description"):
             table.add_column(column)
@@ -364,8 +386,7 @@ class Checklist:
             method = st.method + (f" (needs {', '.join(st.repos)})" if st.repos else "")
             star = "★ " if recommended(app) else ""
             table.add_row(str(number), escape(mark), escape(star + app.name), escape(method), escape(st.status),
-                          escape(app.description + (" (optional)" if app.optional else "")),
-                          style=keys.CURSOR_STYLE if cursor == number - 1 else None)
+                          escape(app.description + (" (optional)" if app.optional else "")))
         return table
 
     def details(self, app: App) -> None:

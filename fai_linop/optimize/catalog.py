@@ -18,7 +18,8 @@ DEFAULT_LEVELS = ("safe", "recommended")  # only these may be on by default (D26
 EXPLAIN = ("what", "why", "risk", "reversible")
 REVERSIBLE = ("yes", "partial", "no", "read-only")
 MODULES = ("optimize.steps", "optimize.cleanup")
-SHORT_MAX = 70
+SHORT_MAX = 36  # one list row at 80 columns: 2 + 3 + 1 + TITLE_MAX + 2 + 11 + 2 + 36 = 79 (owner 2026-12-12)
+TITLE_MAX = 22
 
 
 class CatalogError(LinopError):
@@ -60,6 +61,8 @@ def problems(data: Mapping[str, Any]) -> list[str]:
                 out.append(f"{where}.{key}: required text missing")
         if isinstance(raw.get("short"), str) and len(raw["short"]) > SHORT_MAX:
             out.append(f"{where}.short: longer than {SHORT_MAX} characters")
+        if isinstance(raw.get("title"), str) and len(raw["title"]) > TITLE_MAX:
+            out.append(f"{where}.title: longer than {TITLE_MAX} characters")
         if raw.get("level") not in LEVELS:
             out.append(f"{where}.level: {raw.get('level')!r} is not one of {', '.join(LEVELS)}")
         if raw.get("module") not in MODULES:

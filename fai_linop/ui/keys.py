@@ -1,6 +1,15 @@
 """Arrow-key lists (owner 2026-11-29, D37): ↑/↓ move, Space selects, Enter confirms — like the v2.5 menus, but no
 re-typing. Stdlib only (termios cbreak mode, no curses / Textual, works over SSH). When stdin is not a terminal (tests,
 pipes, ``linop < answers``) the callers keep their numbered prompts, so nothing depends on this module to work.
+
+Row rule (owner 2026-12-12, every checklist): ONE terminal line per row — ``[x]`` + name (bold) + a one-word tag
+(a level: safe green, recommended cyan, advanced yellow) + a short note (dim); what does not fit ends in ``…``.
+``[x]`` is bold green, ``[ ]`` dim. The cursor reverses only ``❯ [x] name``, so the coloured tag stays readable. After
+the list ONE short line (``8 of 10 selected``); the names only with ``-v`` (the log file always has the answer).
+
+Esc never quits (owner 2026-12-12): in a list or a sub-screen it goes back one screen and keeps the selection; the
+top screen ignores it. Quitting is Ctrl+C (cbreak keeps it a ``KeyboardInterrupt``). A lone Esc and an arrow key
+(``ESC [ A``) stay apart: a sequence arrives in one burst (``read_key``).
 """
 
 from __future__ import annotations
@@ -10,6 +19,7 @@ import select
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Any
 
 from rich.console import Console, Group, RenderableType
@@ -24,6 +34,14 @@ HELP_STYLE = "dim"
 QUESTION = "bold yellow"  # v2.5 colours: questions bold yellow ">> …"; progress "[*]" green (ui/report.py)
 CURSOR_STYLE = "reverse"
 DETAIL_STYLE = "dim"  # D37: what a question does, one line printed before it
+# The one place for the level colours of every checklist (owner 2026-12-12); standard rich colour names.
+LEVEL_STYLES = {"safe": "green", "recommended": "cyan", "advanced": "yellow", "experimental": "magenta"}
+NAME_STYLE = "bold"
+NOTE_STYLE = "dim"
+MARK_ON_STYLE = "bold green"
+MARK_OFF_STYLE = "dim"
+NAME_MAX = 24  # name column cap; a longer name is cut with "…"
+TAG_MAX = 11   # "recommended"
 
 KeySource = Callable[[], str]
 
@@ -111,12 +129,84 @@ def key_loop(console: Console, render: Callable[[int], RenderableType], count: i
         return step(lambda: read_key(fd))
 
 
-def line(text: str, active: bool) -> Text:
-    """One list row; the row under the cursor is highlighted (markup allowed in ``text``)."""
-    row = Text.from_markup(("❯ " if active else "  ") + text)
+def line(text: str | Text, active: bool, head: int | None = None) -> Text:
+    """One list row, always ONE terminal line (cut with "…" when too wide); the row under the cursor is highlighted
+    (markup allowed in a ``str``). ``head``: highlight only the first ``head`` cells after the pointer (a checklist
+    row: mark + name), so a coloured tag after it stays readable; None = the whole row."""
+    body = Text.from_markup(text) if isinstance(text, str) else text.copy()
+    row = Text("❯ " if active else "  ") + body
+    row.no_wrap = True
+    row.overflow = "ellipsis"
     if active:
-        row.stylize(CURSOR_STYLE)
+        row.stylize(CURSOR_STYLE, 0, len(row) if head is None else 2 + head)
     return row
+
+
+@dataclass(frozen=True)
+class Choice:
+    """One checklist row: ``name`` (bold), ``tag`` (one word: a level from ``LEVEL_STYLES`` or a short status;
+    ``tag_style`` overrides its colour), ``note`` (dim, short — data texts are at most ~40 characters)."""
+
+    name: str
+    note: str = ""
+    tag: str = ""
+    tag_style: str = ""
+
+
+def mark(on: bool | None) -> Text:
+    """``[x]`` bold green, ``[ ]`` dim, ``[*]`` (locked, always on) bold."""
+    if on is None:
+        return Text("[*]", style=NAME_STYLE)
+    return Text("[x]", style=MARK_ON_STYLE) if on else Text("[ ]", style=MARK_OFF_STYLE)
+
+
+def columns(choices: Sequence[Choice]) -> tuple[int, int]:
+    """(name width, tag width) shared by every row of one list, so the tags and notes line up."""
+    name = min(NAME_MAX, max((len(c.name) for c in choices), default=0))
+    tag = min(TAG_MAX, max((len(c.tag) for c in choices), default=0))
+    return name, tag
+
+
+def _cell(text: str, width: int) -> str:
+    return text if len(text) <= width else text[: max(0, width - 1)] + "…"
+
+
+def choice_text(choice: Choice, on: bool | None, widths: tuple[int, int], prefix: str = "") -> tuple[Text, int]:
+    """The row body (without the pointer) and its head length (mark + name) for ``line(…, head=)``."""
+    name_w, tag_w = widths
+    row = Text(prefix) + mark(on) + Text(" ")
+    row.append(_cell(choice.name, name_w).ljust(name_w), style=NAME_STYLE)
+    head = len(row.plain.rstrip())
+    if tag_w:
+        row.append("  ")
+        row.append(_cell(choice.tag, tag_w).ljust(tag_w), style=choice.tag_style or LEVEL_STYLES.get(choice.tag, ""))
+    if choice.note:
+        row.append("  ")
+        row.append(choice.note, style=NOTE_STYLE)
+    row.rstrip()
+    row.no_wrap = True  # the numbered form prints it as it is: one line there too
+    row.overflow = "ellipsis"
+    return row, head
+
+
+def choice_line(choice: Choice, on: bool | None, widths: tuple[int, int], active: bool, prefix: str = "") -> Text:
+    """A checklist row on the arrow-key screen (the row rule in the module docstring)."""
+    body, head = choice_text(choice, on, widths, prefix)
+    return line(body, active, head)
+
+
+def print_row(console: Console, row: Text) -> None:
+    """Print one row of the numbered form as ONE line ("…" when too wide); ``console.print`` would wrap it."""
+    console.print(row, no_wrap=True, overflow="ellipsis")
+
+
+def selected_line(title: str, names: Sequence[str], total: int, *, verbose: bool = False) -> Text:
+    """The one line after a list: ``<title> 8 of 10 selected``; the names follow only with ``-v`` (the log file
+    gets them from the caller's ``ui.ask`` record)."""
+    out = Text.from_markup(title) + Text(" ") + Text(f"{len(names)} of {total} selected", style="green")
+    if verbose and names:
+        out.append(f": {', '.join(names)}", style="green")
+    return out
 
 
 def pick_one(console: Console, title: str, options: Sequence[str], hints: dict[str, str], default: int,
@@ -128,10 +218,12 @@ def pick_one(console: Console, title: str, options: Sequence[str], hints: dict[s
         for i, option in enumerate(options):
             hint = f"  [dim]({escape(hints[option])})[/]" if hints.get(option) else ""
             rows.append(line(f"{i + 1:>2}) [bold]{escape(option)}[/]{hint}", i == cursor))
-        rows.append(Text("↑/↓ move · Enter select · number = jump and select", style=HELP_STYLE))
+        rows.append(Text("↑/↓ move · Enter select · number = jump and select · Esc back", style=HELP_STYLE))
         return Group(*rows)
 
     def handle(key: str, cursor: int) -> str | None:
+        if key == ESC:  # back: the answer stays what it was
+            return options[default] if 0 <= default < len(options) else options[0]
         return options[cursor] if key in (ENTER, SPACE) else None
 
     answer = key_loop(console, render, len(options), handle, start=default, keys=keys)
@@ -139,31 +231,32 @@ def pick_one(console: Console, title: str, options: Sequence[str], hints: dict[s
     return answer
 
 
-def pick_many(console: Console, title: str, labels: Sequence[str], chosen: set[int],
-              *, keys: KeySource | None = None) -> set[int]:
-    """Multiple choice: ↑/↓ move, Space toggles, a = all, n = none, Enter = done."""
+def pick_many(console: Console, title: str, labels: Sequence[str | Choice], chosen: set[int],
+              *, keys: KeySource | None = None, verbose: bool = False) -> set[int]:
+    """Multiple choice: ↑/↓ move, Space toggles, a = all, n = none, Enter = done, Esc = back (keeps the ticks).
+    ``labels``: ``Choice`` rows (the row rule); a plain ``str`` is a name. Prints ONE line after the list."""
     chosen = set(chosen)
+    choices = [c if isinstance(c, Choice) else Choice(Text.from_markup(c).plain) for c in labels]
+    widths = columns(choices)
 
     def render(cursor: int) -> RenderableType:
         rows: list[RenderableType] = [Text.from_markup(title)]
-        for i, label in enumerate(labels):
-            mark = "[green]x[/]" if i in chosen else " "
-            rows.append(line(f"[{mark}] {label}", i == cursor))
-        rows.append(Text("↑/↓ move · Space select · a all · n none · Enter done", style=HELP_STYLE))
+        rows += [choice_line(c, i in chosen, widths, i == cursor) for i, c in enumerate(choices)]
+        rows.append(Text("↑/↓ move · Space select · a all · n none · Enter done · Esc back", style=HELP_STYLE))
         return Group(*rows)
 
     def handle(key: str, cursor: int) -> set[int] | None:
         if key == SPACE:
             chosen.symmetric_difference_update({cursor})
         elif key == "a":
-            chosen.update(range(len(labels)))
+            chosen.update(range(len(choices)))
         elif key == "n":
             chosen.clear()
         elif key in (ENTER, ESC):
             return chosen
         return None
 
-    result = key_loop(console, render, len(labels), handle, keys=keys, digit=SPACE)
-    names = [Text.from_markup(labels[i]).plain.split(":")[0] for i in sorted(result)]
-    console.print(Text.from_markup(f"{title} [green]{escape(', '.join(names)) or 'none'}[/]"))
+    result = key_loop(console, render, len(choices), handle, keys=keys, digit=SPACE)
+    names = [choices[i].name for i in sorted(result)]
+    console.print(selected_line(title, names, len(choices), verbose=verbose))
     return result

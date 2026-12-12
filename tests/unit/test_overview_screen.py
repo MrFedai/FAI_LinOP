@@ -9,6 +9,7 @@ import io
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from rich.console import Console
 
 from fai_linop.core.module import Module, Plan, Question
@@ -237,7 +238,7 @@ def test_d_open_row_changes_answer_and_row_text(make_ctx):
     ctx = context(make_ctx)
     ov = screen(ctx, "2\n\n")  # pick: 2 = Kitty; Kitty theme: Enter keeps "none"
     assert "Terminator" in ov.text(row(ov, "Terminal"))
-    ov.key_source = script(*down_to(ov, "Terminal"), ENTER, ESC)
+    ov.key_source = script(*down_to(ov, "Terminal"), ENTER, "q")
     result = ov.run_keys()
     assert not result.started
     assert "Kitty" in ov.text(row(ov, "Terminal")) and "›" in ov.text(row(ov, "Terminal"))
@@ -270,14 +271,37 @@ def test_e_inapplicable_row_is_dim_not_tickable_with_reason(make_ctx):
     assert "[x] Missing drivers" not in text and "[ ] Missing drivers" not in text
 
 
-def test_f_esc_writes_nothing(make_ctx):
+def ctrl_c(*seq: str):
+    """The keys, then Ctrl+C (cbreak mode keeps it a KeyboardInterrupt)."""
+    it = iter(seq)
+
+    def next_key() -> str:
+        for key in it:
+            return key
+        raise KeyboardInterrupt
+
+    return next_key
+
+
+@pytest.mark.parametrize("quit_keys", [script(DOWN, DOWN, SPACE, DOWN, SPACE, "q"),
+                                       ctrl_c(DOWN, DOWN, SPACE, DOWN, SPACE)], ids=["q", "ctrl-c"])
+def test_f_quit_writes_nothing(make_ctx, quit_keys):
     ctx = context(make_ctx, SAVED)
     before = ctx.profile.path.read_bytes()
-    result = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO()), modules(),
-                      key_source=script(DOWN, DOWN, SPACE, DOWN, SPACE, ESC))
+    result = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO()), modules(), key_source=quit_keys)
     assert not result.started and result.selected == [] and result.answers == {}
     assert ctx.profile.path.read_bytes() == before
     assert not ctx.profile.dirty and ctx.profile.dumps() == SAVED  # the caller's profile object is untouched too
+
+
+def test_f_esc_never_quits_the_screen(make_ctx):
+    """Owner 2026-12-12: two Esc in a row closed linop; Esc never quits, only Ctrl+C / q do."""
+    ctx = context(make_ctx, SAVED)
+    ov = screen(ctx)
+    ov.key_source = script(ESC, ESC, DOWN, ESC, UP, ENTER)  # Esc on Start, Esc on ★: nothing; Enter starts
+    result = ov.run_keys()
+    assert result.started
+    assert "Esc" not in rendered(ov).splitlines()[-1] and "Ctrl+C quit" in rendered(ov)
 
 
 def test_f_esc_on_first_run_creates_no_file(make_ctx):
@@ -415,8 +439,8 @@ def test_optimize_step_list_with_arrow_keys(make_ctx):
     ov = screen(context(make_ctx))
     steps = items_for("optimize.steps")
     first_on = steps[0].default
-    # Optimize: Enter opens the list, Space flips the first step, Enter closes it; Esc leaves the screen
-    ov.key_source = script(*down_to(ov, "Optimize"), ENTER, SPACE, ENTER, ESC)
+    # Optimize: Enter opens the list, Space flips the first step, Enter closes it; q leaves the screen
+    ov.key_source = script(*down_to(ov, "Optimize"), ENTER, SPACE, ENTER, "q")
     ov.run_keys()
     assert ov.profile.get("optimize.steps", steps[0].id) is (not first_on)
     on = sum(1 for i in steps if i.default) + (-1 if first_on else 1)

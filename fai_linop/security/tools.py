@@ -72,7 +72,7 @@ def category_picker(categories: dict[str, Category]):
         chosen = selected(categories, default)
         items = list(categories.values())
         if keys.interactive(console, stream):  # ↑/↓ + Space on a terminal (D37)
-            labels = [f"[bold]{escape(c.name)}[/]: {escape(', '.join(c.tools))}" for c in items]
+            labels = [keys.Choice(c.name, ", ".join(c.tools)) for c in items]
             marked = keys.pick_many(console, question_text("Security tools: categories"), labels,
                                     {i for i, c in enumerate(items) if c.key in chosen})
             return [c.key for i, c in enumerate(items) if i in marked]

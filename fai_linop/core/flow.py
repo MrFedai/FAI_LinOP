@@ -583,7 +583,7 @@ class OverviewFlow(BatchFlow):
     sudo password).
 
     ``run(modules, selection)``: ``modules`` = the flow (``registry.flow()``), ``selection`` = the screen's result.
-    Not started (Esc / q) -> nothing is saved, an empty outcome (exit OK). A "no" to the confirmation raises
+    Not started (q / Ctrl+C) -> nothing is saved, an empty outcome (exit OK). A "no" to the confirmation raises
     ``UserAbort`` like `linop apply` (the selection stays saved). Stale-plan guard: each module is planned again
     right before it applies; a step whose overwrite / removal / ONE-WAY key the summary did not show is not applied
     and is reported (``STALE``); an AUR step whose review the summary did not approve never runs."""
@@ -593,7 +593,7 @@ class OverviewFlow(BatchFlow):
     ) -> FlowOutcome:
         ctx = self.ctx
         outcome = FlowOutcome()
-        if selection is None or not selection.started:  # Esc / q: nothing saved, nothing planned
+        if selection is None or not selection.started:  # q / Ctrl+C: nothing saved, nothing planned
             return outcome
         if selection.profile is not None:
             ctx.profile = selection.profile

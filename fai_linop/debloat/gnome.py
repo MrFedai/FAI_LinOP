@@ -17,8 +17,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from rich.markup import escape
-
 from fai_linop.apps.install import PickerQuestion
 from fai_linop.core.module import Check, Context, Plan, Problem, Question
 from fai_linop.core.profile import Profile
@@ -78,7 +76,7 @@ def saved_selection(profile: Profile) -> list[str]:
     return [pid for pid, _ in catalogue() if section.get(pid) is True]
 
 
-def app_picker(apps: list[tuple[str, str]]) -> Callable[[Any, Any, Any], list[str]]:
+def app_picker(apps: list[tuple[str, str]], verbose: bool = False) -> Callable[[Any, Any, Any], list[str]]:
     """One checklist: ↑/↓ + Space on a terminal, else a numbered list (Enter keeps the shown selection). Saved
     ticks of apps that are not listed here (not installed / protected) stay in the answer."""
 
@@ -87,15 +85,16 @@ def app_picker(apps: list[tuple[str, str]]) -> Callable[[Any, Any, Any], list[st
         ids = [pid for pid, _ in apps]
         hidden = [pid for pid in saved if pid not in ids]
         chosen = [pid for pid in ids if pid in saved]
-        labels = [f"[bold]{escape(pid)}[/]: {escape(desc)}" for pid, desc in apps]
+        choices = [keys.Choice(pid, desc) for pid, desc in apps]
         if keys.interactive(console, stream):  # ↑/↓ + Space on a terminal (D37)
-            marked = keys.pick_many(console, question_text(TITLE), labels,
-                                    {i for i, pid in enumerate(ids) if pid in chosen})
+            marked = keys.pick_many(console, question_text(TITLE), choices,
+                                    {i for i, pid in enumerate(ids) if pid in chosen}, verbose=verbose)
             return [pid for i, pid in enumerate(ids) if i in marked] + hidden
         console.print(question_text(TITLE))
-        for number, (pid, label) in enumerate(zip(ids, labels), start=1):
-            mark = "[green]x[/]" if pid in chosen else " "
-            console.print(f"  [{mark}] {number}) {label}", highlight=False)
+        widths = keys.columns(choices)
+        for number, (pid, choice) in enumerate(zip(ids, choices), start=1):
+            body, _ = keys.choice_text(choice, pid in chosen, widths, prefix=f"{number:>3}) ")
+            keys.print_row(console, body)
         return pick_numbers(console, stream, "Apps to remove", ids, chosen) + hidden
 
     return pick
@@ -121,7 +120,7 @@ class GnomeDebloatModule(RemovalModule):
         if not apps:
             return []
         return [PickerQuestion(KEY, TITLE, kind="checklist", default=saved_selection(ctx.profile),
-                               picker=app_picker(apps))]
+                               picker=app_picker(apps, ctx.verbose))]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
         return unsupported_family(ctx)

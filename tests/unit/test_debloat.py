@@ -101,7 +101,7 @@ def test_list_holds_only_installed_unprotected_apps(make_ctx, tmp_path, console)
     (question,) = gnome().questions(ctx)
     assert question.picker(ctx.log.console, io.StringIO("\n"), []) == []
     shown = output(console)
-    assert "1) gnome-tour: " in shown and "2) gnome-maps: " in shown
+    assert "1) [ ] gnome-tour  GNOME welcome tour" in shown and "2) [ ] gnome-maps  GNOME Maps" in shown
     assert "epiphany:" not in shown and "gnome-weather" not in shown
     assert not mutating_argvs(runner)
 
@@ -146,7 +146,7 @@ def test_arrow_keys_and_numbered_mode_give_the_same_answer(make_ctx, tmp_path, m
         pressed = iter([keys.SPACE, keys.DOWN, keys.DOWN, keys.SPACE, keys.ENTER])
         real = keys.pick_many
         monkeypatch.setattr(keys, "interactive", lambda console, stream: True)
-        monkeypatch.setattr(keys, "pick_many", lambda console, title, labels, chosen: real(
+        monkeypatch.setattr(keys, "pick_many", lambda console, title, labels, chosen, **kw: real(
             console, title, labels, chosen, keys=lambda: next(pressed)))
         answer = question.picker(ctx.log.console, None, [])
     assert answer == ["gnome-tour", "gnome-maps"]

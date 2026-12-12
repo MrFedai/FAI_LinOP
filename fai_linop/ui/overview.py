@@ -8,7 +8,8 @@ the flow (``registry.flow()``, execution order); a choice group (terminal, shell
 running desktop's module only, Deferred (D38 e) and not-asked modules are left out, a module that cannot apply here
 is a dim row with its reason (at the bottom, never tickable). Keys: Space ticks, Enter opens a ``›`` row (the
 module's own ``Question`` objects through the caller's ``ui.ask``, so the apps checklist and the single picks are
-the existing ones) or starts, ``i`` shows what a row does, Esc / ``q`` quits. Without a terminal (pipes, tests,
+the existing ones) or starts, ``i`` shows what a row does, ``q`` / Ctrl+C quits without saving; Esc never quits
+(owner 2026-12-12: a sub-screen's Esc goes back here, here it does nothing). Without a terminal (pipes, tests,
 ``LINOP_NUMBERED=1``) the numbered form: numbers toggle rows, ``o <n>`` opens, ``i <n>`` details, ``r`` = recommended,
 empty Enter = Start, ``q`` = quit.
 
@@ -18,7 +19,7 @@ recommended set (core/recommended.py, the one definition).
 How the caller (V430 item 4) uses it::
 
     result = Overview(ctx, ui, registry.flow()).run()
-    if not result.started:            # Esc / q: nothing saved, nothing planned
+    if not result.started:            # q / Ctrl+C: nothing saved, nothing planned
         return
     ctx.profile = result.profile      # the edited copy (ticks + answers); save it, then plan result.selected
     for module_id in result.selected: # flow order, a choice group contributes its chosen member
@@ -49,7 +50,7 @@ from fai_linop.core.profile import MODULES, Profile
 from fai_linop.core.recommended import NOT_ASKED, apply_recommended, recommended_state
 from fai_linop.core.registry import DEFERRED
 from fai_linop.core.runner import os_reason
-from fai_linop.debloat.gnome import catalogue, saved_selection
+from fai_linop.debloat.gnome import candidates, saved_selection
 from fai_linop.desktop.base import running_desktop
 from fai_linop.optimize.catalog import Item, items_for
 from fai_linop.optimize.snapshot import NOT_INSTALLED
@@ -82,7 +83,7 @@ CHOICE_DEPENDENT = frozenset({"terminal.starship"})
 APPS_DEPENDENT = {"optimize.snapshot": (NOT_INSTALLED, "timeshift")}
 APPS = "apps.install"
 REASON_MAX = 50  # the dim reason on a row: one short line; ``i`` shows it in full
-HELP = "↑/↓ move · Space tick · Enter open / start · i details · Esc quit"
+HELP = "↑/↓ move · Space tick · Enter open / start · i details · q / Ctrl+C quit"
 NUMBERED_HELP = ("Numbers to tick / untick (1 3 5-7), o <n> = open, i <n> = details, r = recommended, "
                  "Enter = start, q = quit")
 MARKS = {True: "\\[x]", False: "\\[ ]"}
@@ -102,7 +103,7 @@ class Asker(Protocol):
 
 @dataclass
 class OverviewResult:
-    """``started``: Start was chosen (False = Esc / q: save nothing). ``selected``: module ids to plan, flow order.
+    """``started``: Start was chosen (False = q / Ctrl+C: save nothing). ``selected``: module ids to plan, flow order.
     ``answers``: module id -> its answers (saved values, else each question's default; a group member adds its
     ``chosen_answers``). ``profile``: an in-memory copy with the new ticks and answers, never saved here."""
 
@@ -161,12 +162,14 @@ def step_items(module: Module) -> list[Item]:
     return items_for(module.id) if module.id.startswith("optimize.") else []
 
 
-def _debloat_status(profile: Profile) -> str:
-    ids = [pid for pid, _ in catalogue()]
-    return f"{sum(1 for pid in saved_selection(profile) if pid in ids)}/{len(ids)}"
+def debloat_status(profile: Profile, listed: Sequence[str]) -> str:
+    """``ticked/listed``: only the apps the list shows here (installed, not protected); never the catalogue size
+    (owner 2026-12-12: the number on the screen = the rows of the list)."""
+    return f"{sum(1 for pid in saved_selection(profile) if pid in listed)}/{len(listed)}"
 
 
-STATUS = {"apps.install": _apps_status, "debloat.gnome": _debloat_status}
+STATUS = {"apps.install": _apps_status}
+DEBLOAT = "debloat.gnome"
 
 
 class Overview:
@@ -187,6 +190,7 @@ class Overview:
         self._raw: dict[str, str] = {}  # the module's own skip_reason (before APPS_DEPENDENT lifts it)
         self._openable: dict[str, bool] = {}
         self._last: dict[str, str] = {}  # choice group -> last chosen member id (Space turns it back on)
+        self._debloat: list[str] | None = None  # the debloat apps listed here (read once; the row redraws often)
         self.rows: list[Row] = []
 
     # ------------------------------------------------------------ setup
@@ -322,11 +326,21 @@ class Overview:
         if row.group:
             module = self.chosen(row)
             return (module.choice_label or module.title) if module else SKIP_CHOICE.lower()
+        if row.module.id == DEBLOAT:
+            return debloat_status(self.profile, self._debloat_listed())
         fn = STATUS.get(row.module.id)
         if fn:
             return fn(self.profile)
         items = step_items(row.module)
         return f"{len(self.steps_on(row.module, items))}/{len(items)}" if items else ""
+
+    def _debloat_listed(self) -> list[str]:
+        if self._debloat is None:
+            try:
+                self._debloat = [pid for pid, _ in candidates(self.ctx)]
+            except (LinopError, OSError):
+                self._debloat = []
+        return self._debloat
 
     def steps_on(self, module: Module, items: list[Item]) -> list[str]:
         """The step ids that run: the saved answer, else the module's default (as ``OptimizeModule.selected``)."""
@@ -454,19 +468,20 @@ class Overview:
     def _steps_question(self, module: Module, items: list[Item]) -> PickerQuestion:
         """The step list as a checklist question: ↑/↓ + Space on a terminal, numbers otherwise (ui/pick.py)."""
         prompt = f"{self._name(module)}: pick the steps"
-        labels = [f"[bold]{escape(item.title)}[/] [dim]{item.level}[/]: {escape(item.short)}" for item in items]
+        choices = [keys.Choice(item.title, item.short, item.level) for item in items]
 
         def pick(console: Any, stream: Any, default: Any) -> list[str]:
             chosen = [i for i in default if isinstance(i, str)] if isinstance(default, list) else []
             if self.key_source is not None or keys.interactive(console, stream):
-                marked = keys.pick_many(console, keys.question_text(prompt), labels,
+                marked = keys.pick_many(console, keys.question_text(prompt), choices,
                                         {n for n, item in enumerate(items) if item.id in chosen},
-                                        keys=self.key_source)
+                                        keys=self.key_source, verbose=self.ctx.verbose)
                 return [item.id for n, item in enumerate(items) if n in marked]
             console.print(Text.from_markup(keys.question_text(prompt)))
-            for number, (item, label) in enumerate(zip(items, labels, strict=True), start=1):
-                mark = "[green]x[/]" if item.id in chosen else " "
-                console.print(Text.from_markup(f"  \\[{mark}] {number:>2}) {label}"))
+            widths = keys.columns(choices)
+            for number, (item, choice) in enumerate(zip(items, choices, strict=True), start=1):
+                body, _ = keys.choice_text(choice, item.id in chosen, widths, prefix=f"{number:>3}) ")
+                keys.print_row(console, body)
             return pick_numbers(console, stream, "Steps", [item.id for item in items], chosen)
 
         return PickerQuestion("steps", prompt, kind="checklist", picker=pick,
@@ -534,8 +549,16 @@ class Overview:
         return self.run_numbered()
 
     def run_keys(self) -> OverviewResult:
+        """The arrow-key screen; Ctrl+C here or in a sub-screen it opened quits like ``q``: nothing saved."""
+        try:
+            return self._run_keys()
+        except KeyboardInterrupt:
+            self.console.print(Text("Quit — nothing saved", style="dim"))
+            return self.result(False)
+
+    def _run_keys(self) -> OverviewResult:
         def handle(key: str, pos: int) -> Any:
-            if key in (keys.ESC, "q"):
+            if key == "q":  # Esc never quits (owner 2026-12-12); Ctrl+C does, below
                 return ("quit",)
             if pos == 0:
                 return ("start",) if key == keys.ENTER else None

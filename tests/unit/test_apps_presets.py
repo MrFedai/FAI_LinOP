@@ -96,7 +96,7 @@ def test_cursor_returns_to_the_opened_category(make_ctx, tmp_path, catalog, monk
 def test_key_help_names_the_category_box(make_ctx, tmp_path, catalog):
     cl, _ = checklist(make_ctx, tmp_path, catalog)
     cl.run_keys(script(ESC))
-    assert "Space tick recommended / whole category" in text(cl) and "Enter open category" in text(cl)
+    assert "Space tick category · Enter open" in text(cl) and "Esc back · Ctrl+C quit" in text(cl)
 
 
 # ------------------------------------------------------------------ numbered (LINOP_NUMBERED / no terminal)
