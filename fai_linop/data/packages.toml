@@ -1450,6 +1450,62 @@ debian = "epiphany-browser"
 ubuntu = "epiphany-browser"
 fedora = "epiphany"
 
+[pkg.sysprof]
+groups = ["debloat"]
+description = "Sysprof (system profiler)"
+arch = "sysprof"
+debian = "sysprof"
+ubuntu = "sysprof"
+fedora = "sysprof"
+
+[pkg.gnome-characters]
+groups = ["debloat"]
+description = "Characters"
+arch = "gnome-characters"
+debian = "gnome-characters"
+ubuntu = "gnome-characters"
+fedora = "gnome-characters"
+
+[pkg.gnome-clocks]
+groups = ["debloat"]
+description = "Clocks"
+arch = "gnome-clocks"
+debian = "gnome-clocks"
+ubuntu = "gnome-clocks"
+fedora = "gnome-clocks"
+
+[pkg.gnome-font-viewer]
+groups = ["debloat"]
+description = "Fonts (font viewer)"
+arch = "gnome-font-viewer"
+debian = "gnome-font-viewer"
+ubuntu = "gnome-font-viewer"
+fedora = "gnome-font-viewer"
+
+[pkg.gnome-logs]
+groups = ["debloat"]
+description = "Logs"
+arch = "gnome-logs"
+debian = "gnome-logs"
+ubuntu = "gnome-logs"
+fedora = "gnome-logs"
+
+[pkg.baobab]
+groups = ["debloat"]
+description = "Disk Usage Analyzer"
+arch = "baobab"
+debian = "baobab"
+ubuntu = "baobab"
+fedora = "baobab"
+
+[pkg.seahorse]
+groups = ["debloat"]
+description = "Passwords and Keys"
+arch = "seahorse"
+debian = "seahorse"
+ubuntu = "seahorse"
+fedora = "seahorse"
+
 # ----------------------------------------------------------------------- BlackArch prerequisites (Arch only, D16)
 
 [pkg.jdk17-openjdk]

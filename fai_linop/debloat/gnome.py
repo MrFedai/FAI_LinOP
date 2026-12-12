@@ -1,7 +1,8 @@
 """GNOME debloat module ``debloat.gnome`` (DBL-001 ArCoN F18, DBL-003 protected set, DBL-004 pipeline).
 
 The catalogue is the ``debloat`` group of ``data/packages.toml`` (gnome-tour, gnome-weather, gnome-maps,
-gnome-contacts, gnome-music, epiphany — the v2.5 list), mapped per distro; a missing mapping is reported, never
+gnome-contacts, gnome-music, epiphany — the v2.5 list — plus sysprof, gnome-characters, gnome-clocks,
+gnome-font-viewer, gnome-logs, baobab, seahorse; K-7), mapped per distro; a missing mapping is reported, never
 guessed. ONE checklist (D38 d): only the entries installed here and not protected are listed, nothing is ticked by
 default — nothing is removed because it looks unused, only what the user ticks. No such entry = the staged flow
 passes the module over. The plan names every package that goes, incl. the dependency impact, and refuses protected
@@ -21,7 +22,7 @@ from rich.markup import escape
 from fai_linop.apps.install import PickerQuestion
 from fai_linop.core.module import Check, Context, Plan, Problem, Question
 from fai_linop.core.profile import Profile
-from fai_linop.debloat.base import RemovalModule, add_removal, plan_removal, verify_removed
+from fai_linop.debloat.base import RemovalModule, add_removal, dependency_impact, plan_removal, verify_removed
 from fai_linop.debloat.protected import protected_set
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package.mapping import Catalog
@@ -54,7 +55,18 @@ def candidates(ctx: Context) -> list[tuple[str, str]]:
     if not present:
         return []
     protected = protected_set(ctx)
-    return [(pid, desc) for pid, desc in entries if names.get(pid) in present and not protected.why(names[pid])]
+    listed = []
+    for pid, desc in entries:
+        name = names.get(pid)
+        if name not in present or protected.why(name):
+            continue
+        impact = dependency_impact(ctx, [name])  # read-only; an unknown impact stays listed (plan refuses it)
+        hit = [n for n in impact.removed if n != name and protected.why(n)] if impact.ok else []
+        if hit:  # only a candidate whose OWN removal is clean is listed
+            ctx.log.info(f"debloat: {name} kept: {hit[0]} depends on it")
+            continue
+        listed.append((pid, desc))
+    return listed
 
 
 def saved_selection(profile: Profile) -> list[str]:

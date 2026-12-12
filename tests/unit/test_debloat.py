@@ -49,8 +49,42 @@ def apt_simulation(runner):
 
 
 # ------------------------------------------------------------------ catalogue
+K7_GNOME = ["sysprof", "gnome-characters", "gnome-clocks", "gnome-font-viewer", "gnome-logs", "baobab", "seahorse"]
+
+
+def test_catalogue_has_13_entries_resolved_in_all_four_columns():
+    from fai_linop.package.mapping import Catalog
+    assert [pid for pid, _ in catalogue()] == V25_GNOME + K7_GNOME
+    packages = Catalog.load().packages
+    for pid in K7_GNOME:
+        pkg = packages[pid]
+        assert {pkg.data[col] for col in ("arch", "debian", "ubuntu", "fedora")} == {pid}
+
+
+def test_k7_apps_are_listed_unticked_and_the_plan_removes_only_the_picked_one(make_ctx, tmp_path):
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed=set(K7_GNOME))
+    apt_simulation(runner)
+    assert [pid for pid, _ in candidates(ctx)] == K7_GNOME
+    (question,) = gnome().questions(ctx)
+    assert question.default == []
+    plan = gnome().plan(ctx, ticked("baobab"))
+    argvs = [bare(a.argv) for a in plan.actions if a.argv]
+    assert argvs and argvs[0][-1] == "baobab" and "seahorse" not in argvs[0]
+
+
+def test_candidate_whose_own_impact_hits_a_protected_package_is_not_listed(make_ctx, tmp_path):
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed={"gnome-clocks", "baobab", "gnome-logs"})
+
+    def simulate(argv):
+        names = bare(argv)[3:]
+        extra = "Remv gnome-core [1.0]\n" if "gnome-clocks" in names else ""
+        return Result(argv, 0, "".join(f"Remv {n} [1.0]\n" for n in names) + extra)
+
+    runner.on(["apt-get", "-s", "remove"], prefix=True, respond=simulate)
+    assert [pid for pid, _ in candidates(ctx)] == ["gnome-logs", "baobab"]
+
+
 def test_catalogue_is_the_v25_gnome_list_and_nothing_is_ticked_by_default(make_ctx, tmp_path):
-    assert [pid for pid, _ in catalogue()] == V25_GNOME
     ctx, _ = m9_ctx(make_ctx, tmp_path, installed=set(V25_GNOME))
     (question,) = gnome().questions(ctx)
     assert question.key == "remove" and question.kind == "checklist" and question.default == []
