@@ -125,9 +125,10 @@ def test_menu_runs_staged_flow_for_registered_module(console, paths):
 
 
 def test_linop_starts_at_the_first_module_without_a_menu(console, paths):
-    """Owner 2026-11-29: `linop` asks no "where to start" question, it begins with the first module (v2.5)."""
+    """Owner 2026-11-29: no "where to start" question, the staged run begins with the module (v2.5). Since D39 the
+    staged flow is `linop -m NAME` (the bare `linop` opens the overview screen)."""
     runner = FakeRunner()
-    code = main([], console=console, runner=runner, registry=Registry([DemoModule]),
+    code = main(["-m", "demo.echo"], console=console, runner=runner, registry=Registry([DemoModule]),
                 stdin=io.StringIO("y\nhi\ny\nn\n"), system="Linux", euid=1000,
                 preflight=_ok_preflight(runner, console))
     assert code == 0
@@ -138,7 +139,7 @@ def test_linop_starts_at_the_first_module_without_a_menu(console, paths):
 
 def test_dry_run_walks_the_modules_and_changes_nothing(console, paths):
     runner = FakeRunner()
-    code = main(["--dry-run"], console=console, runner=runner, registry=Registry([DemoModule]),
+    code = main(["-m", "demo.echo", "--dry-run"], console=console, runner=runner, registry=Registry([DemoModule]),
                 stdin=io.StringIO("y\nhi\ny\n"), system="Linux", euid=1000)
     assert code == 0
     assert "Set up Demo?" in output(console) and runner.executed_mutating == []

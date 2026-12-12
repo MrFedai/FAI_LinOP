@@ -14,7 +14,7 @@ import pytest
 
 from fai_linop import cli
 from fai_linop.cli import SHORT_NAMES, main
-from fai_linop.core.flow import SKIP_CHOICE, StagedFlow
+from fai_linop.core.flow import SKIP_CHOICE, OverviewFlow, StagedFlow
 from fai_linop.core.log import plain
 from fai_linop.core.preflight import Preflight
 from fai_linop.core.registry import DEFERRED, default_registry
@@ -117,19 +117,20 @@ def test_full_dry_run_asks_nothing_about_deferred_modules(console, paths, monkey
             prompts.append(question.prompt)
             return SKIP_CHOICE if question.choices else default
 
-    class Recording(StagedFlow):
-        def run(self, modules):
-            walked.extend(m.id for m in modules)
-            return super().run(modules)
+    class Recording(OverviewFlow):
+        def run(self, modules, selection=None):
+            walked.extend(selection.selected)
+            return super().run(modules, selection)
 
     monkeypatch.setattr(cli, "ConsoleUI", NoUI)
-    monkeypatch.setattr(cli, "StagedFlow", Recording)
+    monkeypatch.setattr(cli, "OverviewFlow", Recording)
     runner = FakeRunner()
-    code = main(["--dry-run"], console=console, runner=runner, system="Linux", euid=1000)
+    code = main(["--dry-run"], console=console, runner=runner, system="Linux", euid=1000, stdin=io.StringIO("\n"))
     assert code == 0, output(console)
-    assert walked == [m.id for m in default_registry().flow()] and len(walked) == 20  # fonts.manager: K-2
+    flow_ids = {m.id for m in default_registry().flow()}
+    assert walked and set(walked) <= flow_ids  # D39: the screen (numbered, empty line = Start) hands on the ticked ones
     assert "fonts.manager" not in walked and not [p for p in prompts if "font" in p.lower()]
-    assert prompts and not [p for p in prompts for t in deferred_titles() if t in p]
+    assert not [p for p in prompts for t in deferred_titles() if t in p]
     assert runner.executed_mutating == []
 
 

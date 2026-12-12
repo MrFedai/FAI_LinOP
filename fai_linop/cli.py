@@ -31,7 +31,7 @@ from rich.table import Table
 from fai_linop import DISPLAY_NAME, __version__
 from fai_linop.core.backup import BackupStore
 from fai_linop.core.errors import ExitCode, LinopError
-from fai_linop.core.flow import BatchFlow, StagedFlow
+from fai_linop.core.flow import BatchFlow, OverviewFlow, StagedFlow
 from fai_linop.core.journal import Journal
 from fai_linop.core.log import RunLog
 from fai_linop.core.module import Context, Module
@@ -53,6 +53,7 @@ from fai_linop.require.resolver import FONT_CHAINS, Resolver, SystemProbe, dotfi
 from fai_linop.security.dashboard import show_dashboard, show_summary
 from fai_linop.security.tools import load_categories
 from fai_linop.ui.menu import ConsoleUI, run_menu
+from fai_linop.ui.overview import overview
 from fai_linop.ui.report import Reporter
 
 MUTATING_COMMANDS = ("menu", "apply", "dotfiles", "rollback", "resume", "reset")
@@ -245,7 +246,13 @@ def main(
                     show_modules(console, registry)
                     return int(ExitCode.OK if args.module == "list" else ExitCode.USAGE)
                 return run_modules(picked)
-            return run_modules(registry.flow())
+            # D39: interactive `linop` = the overview screen; it opens before the lock (held only while the flow runs)
+            selection = overview(ctx, ui, registry.flow())
+            ov_flow = OverviewFlow(ctx, ui, preflight, snapshot=take_snapshot)
+            if dry_run:
+                return int(ov_flow.run(registry.flow(), selection).exit_code)
+            with RunLock(paths.lock_file):
+                return int(ov_flow.run(registry.flow(), selection).exit_code)
         return run_menu(ui, registry, run_modules=run_modules, run_check=lambda: run_check(ctx, registry),
                         run_recovery=lambda: recovery.run_recovery_menu(ctx, registry, ui, preflight))
     except LinopError as exc:

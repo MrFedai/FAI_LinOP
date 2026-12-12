@@ -16,6 +16,7 @@ from fai_linop.cli import main
 from fai_linop.core.flow import SKIP_CHOICE
 from fai_linop.core.log import NOTE_MAX, RunLog, brief, needs_attention, plain, read_log, short_note
 from fai_linop.core.module import Action, Module, ModuleResult, Plan
+from fai_linop.core.state import Paths
 from fai_linop.require.resolver import Requirement, Resolved
 from fai_linop.ui.menu import ConsoleUI, _Answers
 from fai_linop.ui.progress import WIDE, track
@@ -68,8 +69,14 @@ def dry_run(console, tmp_path, monkeypatch, home, machine, *flags):
     runner = runner_for(family, programs={**GNOME_PROGRAMS, **programs})
     Dconf().attach(runner)
     monkeypatch.setattr(cli, "ConsoleUI", YesUI)
+    # D39: the overview asks no source question any more; the one Flathub yes is already saved (it was asked in the
+    # staged apps screen before)
+    prof = Paths.from_env().default_profile
+    prof.parent.mkdir(parents=True, exist_ok=True)
+    prof.write_text('["apps.install"]\napproved_repos = ["flathub"]\n', encoding="utf-8")
     code = main([*flags, "--dry-run"], console=console, runner=runner, system="Linux", euid=1000, root=sr.path,
-                env=dict(GNOME_WAYLAND, HOME=str(home)), machine="x86_64")
+                env=dict(GNOME_WAYLAND, HOME=str(home)), machine="x86_64",
+                stdin=io.StringIO("\n"))  # D39: the overview screen, numbered; an empty line = Start (recommended set)
     text = output(console)
     assert code == 0, text
     assert runner.executed_mutating == []
@@ -85,7 +92,7 @@ def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolate
     text = dry_run(console, tmp_path, monkeypatch, isolated_home, machine)
     assert "[*] GNOME settings" in text and "[*] Terminator" in text  # the run reached both font users
     assert "Set up fonts" not in text and "[*] Fonts" not in text  # K-2: each module installs its own fonts
-    assert "★ recommended (9 apps)" in text  # the apps checklist screen (printed outside RunLog) is covered too
+    assert "choose what to apply" in text and "[x] ★ recommended settings" in text  # D39: the overview screen first
     assert not CODE.search(text), CODE.search(text)
     assert "configs/" not in text and "data/" not in text
     assert [line for line in text.splitlines() if "already present" in line] == []
@@ -96,7 +103,8 @@ def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolate
     assert [line for line in lines if line.endswith("…")] == [], "a note cut short loses its reason"
     # a dry run installs nothing: no ✓ "installed" line, the would-be count instead
     assert not re.search(r"✓ \S+: \d+ package\(s\) installed", text)
-    assert re.search(r"\n\S+: would install \d+ package\(s\)\n", text), "the would-be install line"
+    # D39: the overview dry run stops after the summary (no per-module apply), so the would-be count is a plan line
+    assert re.search(r"\n  • Install \d+ package\(s\) with \w+", text), "the would-be install line"
     assert "Installing applications" not in text and "ETA" not in text  # no progress bar in a dry run
     assert text.count("not rolled back automatically") <= 1  # one footnote under the summary
     assert "Restart systemd-journald" not in text and "Reload systemd" not in text  # helper steps only with -v
@@ -105,14 +113,16 @@ def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolate
     events = read_log(sorted(paths.logs_dir.glob("*.jsonl"))[0])
     msgs = "\n".join(e["msg"] for e in events)
     assert "gno.conf · font Adwaita Sans" in msgs and "note: " in msgs
-    assert any("(D6)" in m for e in events if e["msg"] == "result" for m in e["messages"])
+    # D39: a dry run applies nothing, so no module `result` event (which carried the "(D6)" rollback notes);
+    # the attention block's rollback hint is in the log instead
+    assert "linop rollback restores it" in msgs
 
 
 @pytest.mark.parametrize("machine", sorted(MACHINES))
 def test_verbose_dry_run_shows_every_note(console, paths, tmp_path, monkeypatch, isolated_home, machine):
     text = dry_run(console, tmp_path, monkeypatch, isolated_home, machine, "-v")
     assert "gno.conf · font Adwaita Sans" in text and "terminator/config · font JetBrains Mono" in text
-    assert "Restart systemd-journald" in text  # helper steps are back
+    assert "Reload systemd (zram generator)" in text  # helper steps are back (journald cap is already in place here)
     assert "Installing applications" not in text  # still no progress bar: nothing is installed
 
 
