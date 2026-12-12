@@ -9,6 +9,9 @@ gno.none.conf = gno.blackarch.conf without the blackArch folder section and with
 gno.file.conf = USER_PLACEHOLDER -> arcontest, blackArch left out; gno.kept.conf = gno.file.conf without the five
 wallpaper key lines (the user's own picture is kept). On 2026-12-12 (v4.2.0, K-3) the owner changed gno.conf
 monospace-font-name to 'JetBrains Mono 11'; the four gno.*.conf got the same one-line edit with sed.
+On 2026-12-12 (v4.2.0, K-6) the owner added the 'system' app folder (general apps moved out of blackArch, Ubuntu
+system apps, categories sweep, excluded-apps): the four gno.*.conf got the same hand edits ('system' at the end of
+folder-children, the shorter blackArch apps line in gno.blackarch.conf) and the section appended with tail.
 configs.sha256 locks every file of configs/ (gno.conf changed by the owner on 2026-12-11 and 2026-12-12,
 terminator/config on 2026-12-12 (K-3), the rest unchanged since v3.1.0).
 """
@@ -21,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from fai_linop.desktop.gnome import gvariant_strings, parse_keyfile
 from fai_linop.detect.monitor import Edid, Monitor
 from fai_linop.dotfiles.substitute import (
     LINOP_SOURCE,
@@ -186,7 +190,7 @@ def test_gno_diff_is_only_the_d18_list():
 def test_gno_blackarch_folder_only_when_selected():
     off = render("gno", src("gno.conf"), Inputs(USER, HOME)).decode()
     assert "blackArch" not in off and "BlackArch" not in off
-    assert "folder-children=['devtools', 'social', 'office', 'media', 'util', 'remote']\n" in off
+    assert "folder-children=['devtools', 'social', 'office', 'media', 'util', 'remote', 'system']\n" in off
     on = render("gno", src("gno.conf"), Inputs(USER, HOME, blackarch=True))
     assert on == golden("gno.blackarch.conf")
     assert "folder-children=['blackArch','devtools'," in on.decode()
@@ -225,6 +229,69 @@ def test_gno_conf_owner_cleanup():
     for app in ("x11vnc", "stacer", "stirling", "pinokio", "flameshot", "switcheroo"):
         assert app not in text.casefold(), app
     assert "sources=[('xkb', 'us')]" in text and "lv3:ralt_switch" in text
+
+
+# ------------------------------------------------------------------ System app folder (owner 2026-12-12, v4.2.0, K-6)
+FOLDER = "org/gnome/desktop/app-folders/folders/"
+SYSTEM = FOLDER + "system"
+GNO_GOLDENS = ("gno.none.conf", "gno.file.conf", "gno.kept.conf", "gno.blackarch.conf")
+
+
+def folders_of(data: bytes) -> dict[str, dict[str, list[str]]]:
+    """folder name -> {key: string items} of every app folder in a gno.conf rendering."""
+    return {s[len(FOLDER):]: {k: gvariant_strings(v) for k, v in keys.items()}
+            for s, keys in parse_keyfile(data.decode()).items() if s.startswith(FOLDER)}
+
+
+def test_system_folder_is_in_every_rendering_blackarch_only_when_selected():
+    for name in GNO_GOLDENS:
+        data = golden(name)
+        folders = folders_of(data)
+        assert "system" in folders and ("blackArch" in folders) == (name == "gno.blackarch.conf"), name
+        children = gvariant_strings(parse_keyfile(data.decode())["org/gnome/desktop/app-folders"]["folder-children"])
+        assert children[-1] == "system" and set(children) == set(folders), name  # 'blackArch' removal keeps 'system'
+    system = parse_keyfile(src("gno.conf").decode())[SYSTEM]
+    assert system["name"] == "'System'" and system["translate"] == "false"
+    assert gvariant_strings(system["categories"]) == ["Utility", "System", "Settings", "Documentation"]
+
+
+def test_no_app_is_in_two_folders():
+    """Every desktop id sits in one folder's apps. Known exception (pre-existing, owner's content): the remote
+    tools AnyDesk / RustDesk / Remmina / TigerVNC are in both blackArch and Remote Access (BlackArch is Arch-only)."""
+    folders = folders_of(src("gno.conf"))
+    known = {("blackArch", "remote"): {"anydesk.desktop", "rustdesk.desktop", "org.remmina.Remmina.desktop",
+                                       "vncviewer.desktop"}}
+    names = sorted(folders)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            shared = set(folders[a]["apps"]) & set(folders[b]["apps"])
+            assert shared == known.get((a, b), known.get((b, a), set())), (a, b, shared)
+    for folder in folders.values():
+        assert len(folder["apps"]) == len(set(folder["apps"]))
+
+
+def test_system_folder_excludes_every_app_of_the_other_folders():
+    """GNOME's category sweep (categories=) never pulls an app of another folder into System: adding an app to a
+    folder without adding it to system's excluded-apps fails here."""
+    folders = folders_of(src("gno.conf"))
+    excluded = set(folders["system"]["excluded-apps"])
+    assert not excluded & set(folders["system"]["apps"])
+    for name, folder in folders.items():
+        if name != "system":
+            assert not set(folder["apps"]) - excluded, (name, set(folder["apps"]) - excluded)
+    main_grid = {"org.gnome.Settings.desktop", "org.gnome.Nautilus.desktop", "terminator.desktop",
+                 "org.gnome.Ptyxis.desktop", "Alacritty.desktop"}
+    assert main_grid <= excluded
+
+
+def test_general_apps_left_the_blackarch_folder():
+    folders = folders_of(src("gno.conf"))
+    blackarch, system = set(folders["blackArch"]["apps"]), set(folders["system"]["apps"])
+    assert len(folders["blackArch"]["apps"]) == 77
+    for app in ("org.gnome.Logs.desktop", "org.gnome.Yelp.desktop", "org.gnome.Characters.desktop", "firefox.desktop",
+                "org.gnome.clocks.desktop", "org.gnome.baobab.desktop", "nvidia-settings.desktop", "info.desktop"):
+        assert app in system and app not in blackarch, app
+    assert "nvim.desktop" in folders["devtools"]["apps"] and "nvim.desktop" not in system | blackarch
 
 
 def test_gno_wallpaper_path_must_be_a_safe_dconf_string():

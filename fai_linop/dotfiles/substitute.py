@@ -10,7 +10,8 @@
                wallpaper "keep" (owner 2026-12-11, v4.1.1: no profile picture and the user chose one in dconf): the
                wallpaper keys of both sections are left out, so `dconf load` leaves the user's picture alone;
                BlackArch not selected: the [.../folders/blackArch] section and 'blackArch' in folder-children are left
-               out; only the Flatpak Chrome installed: 'google-chrome.desktop' in favorite-apps -> its desktop name
+               out ('system', the K-6 folder, is gno.conf content and stays); only the Flatpak Chrome installed:
+               'google-chrome.desktop' in favorite-apps -> its desktop name
     hyprland  every `monitor=` line (active or commented) -> ONE generated block between the markers,
                placed where the first monitor line was; every other line untouched
     hyprlock   Ax-Shell absent: the Ax-Shell colours `source` line -> ~/.config/hypr/linop-colors.conf

@@ -242,7 +242,8 @@ def test_blackarch_folder_only_when_blackarch_is_selected(make_ctx, tmp_path):
     ctx, _ = gnome_ctx(make_ctx, tmp_path)
     text, _ = rendered_text(module, ctx)
     assert "blackArch" not in text and "BlackArch" not in text
-    assert "folder-children=['devtools', 'social', 'office', 'media', 'util', 'remote']" in text
+    assert "folder-children=['devtools', 'social', 'office', 'media', 'util', 'remote', 'system']" in text
+    assert "[org/gnome/desktop/app-folders/folders/system]" in text  # K-6: written on every distribution
 
     ctx, _ = gnome_ctx(make_ctx, tmp_path, profile=BLACKARCH_ON)
     text, inputs = rendered_text(module, ctx)

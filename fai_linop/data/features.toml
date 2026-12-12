@@ -1703,12 +1703,12 @@ tests = "golden byte diff (only D18 substitutions, D8); VM / native desktop sess
 
 [[feature]]
 id = "CFG-031"
-name = "GNOME app folders (7 folders)"
+name = "GNOME app folders (8 folders)"
 status = "Tested"
 milestone = "M6a"
 arcon = "F17 · gno.conf:115-151; setup.sh:538"
 original_file = "configs/gno.conf:115-151"
-purpose = "Folders BlackArch, DevTools, Social, Office, Media, Util, Remote Access; v2.5 reset only /org/gnome/desktop/app-folders/ before loading"
+purpose = "Folders BlackArch, DevTools, Social, Office, Media, Util, Remote Access, System (v4.2.0, K-6); v2.5 reset only /org/gnome/desktop/app-folders/ before loading"
 dependencies = "none"
 distro = "Arch, Debian, Ubuntu, Fedora (D4, D34j); derivatives experimental (D31)"
 desktop = "GNOME"
@@ -1719,7 +1719,7 @@ migration = "keep (D8; scoped app-folders reset kept, after dconf dump backup)"
 reversible = "yes (dconf dump)"
 module = "desktop/gnome.py"
 tests = "golden byte diff (only D18 substitutions, D8); VM / native desktop session (containers do not validate desktops, rule 3)"
-notes = "Folders list desktop ids of apps never installed or removed in D28 (stacer, x11vnc, pinokio, flameshot, Zoom, copyq); GNOME ignores missing ids. desktop/gnome.py keeps the v2.5 scoped reset (dconf reset -f /org/gnome/desktop/app-folders/ only, after the dconf dump / backup); the plan lists every app-folder key the reset removes, rollback brings the previous folders back. UNIT TESTED (M6a): tests/unit/test_gnome.py. Folders in a GNOME session: VM / NATIVE NOT TESTED"
+notes = "Folders list desktop ids of apps never installed or removed in D28 (stacer, x11vnc, pinokio, flameshot, Zoom, copyq); GNOME ignores missing ids. desktop/gnome.py keeps the v2.5 scoped reset (dconf reset -f /org/gnome/desktop/app-folders/ only, after the dconf dump / backup); the plan lists every app-folder key the reset removes, rollback brings the previous folders back. UNIT TESTED (M6a): tests/unit/test_gnome.py. Folders in a GNOME session: VM / NATIVE NOT TESTED. Owner 2026-12-12 (v4.2.0, K-6, gno.conf content change, not a D18 substitution): a new 'system' folder is written on every distribution — the 55 general (non-security) apps moved out of blackArch (nvim.desktop stays in DevTools only; blackArch keeps its 77 security tools, written only with BlackArch, D18 #1) + the measured Ubuntu 26.04 system apps (Language Support, TeXInfo, NVIDIA X Server Settings, Software Updater, ImageMagick display, Passwords and Keys, Sysprof, Security Center, Firmware Updater, App Center); categories=['Utility', 'System', 'Settings', 'Documentation'] sweeps the rest in; excluded-apps = Settings, Files, Terminator, Ptyxis, Alacritty, fai-share + every app of the other folders, so no app shows in two folders. Debian / Fedora desktop ids not measured. UNIT TESTED: tests/golden/test_golden.py (system in all four goldens, blackArch only with BlackArch, no app in two folders, excluded-apps covers every other folder), tests/unit/test_gnome.py. Grid look: NATIVE NOT TESTED"
 
 [[feature]]
 id = "CFG-032"
