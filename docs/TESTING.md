@@ -165,6 +165,7 @@ rows that passed.
 | 25 | Attention block | a plan that overwrites a file (e.g. an edited `~/.zshrc`) | the file is named in the attention block; the confirmation defaults to **no** |
 | 26 | Esc | Esc / `q` on the screen | quits; nothing changes, profile unsaved |
 | 27 | Arrow keys on a real terminal | ↑/↓ + Space + Enter in the GNOME terminal and over SSH | cursor moves, rows toggle (cbreak works; numbered mode via `LINOP_NUMBERED=1` as fallback) |
+| 28 | Flathub at the summary (v4.3.1, K-1) | Flathub not yet allowed; a Flatpak-only app ticked in a saved profile; `./setup.sh`, Start without opening Applications | after the summary a dim line names the apps, then `Add Flathub for N apps?`, then `Apply N modules?`; yes → Flathub remote + Flatpak installs; no → the report names the skipped apps |
 
 Anything that fails: keep the log (`~/.local/state/linop/logs/<run id>.jsonl`), the journal
 (`~/.local/state/linop/runs/<run id>/journal.jsonl`) and the command output, and note it under "Known issues" in the

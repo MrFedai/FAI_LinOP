@@ -3,6 +3,17 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## 4.3.1 — 2026-12-12
+
+Owner rule K-1 (2026-12-12): the Flathub question (D38 g) belongs to the overview flow's summary stage. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2142 passed. NOT TESTED: a real run, container matrix, NATIVE. Report: `docs/PROGRESS.md`.
+
+### Fixed
+- **Flathub in the overview flow (`fai_linop/core/flow.py`):** when an app falls back to Flatpak and Flathub is not yet allowed, `linop` asks ONE `Add Flathub for N apps?` after the summary, before the PKGBUILD reviews and `Apply N modules?` — also when the Applications row was never opened (before: the Flatpak was skipped as "Flathub not approved" without a question). Yes → saved to the profile, the waiting modules are planned again and only their new lines are printed; no → each module reports the skipped names, the profile is unchanged. One question for every module; not asked when Flathub is already allowed. Dry run: not asked (like the PKGBUILD reviews), one line says what waits.
+- The overview summary no longer prints a "skipped: Flathub not approved" note right before that question.
+
+### Unchanged
+- `linop -m NAME`, `linop menu`, `linop apply`, `linop plan`.
+
 ## 4.3.0 — 2026-12-12
 
 D39 (owner 2026-12-12): one overview screen instead of module-by-module questions. Evidence: unit tests (FakeRunner, `tmp_path`); dry run on the orchestrator machine. NOT TESTED: arrow keys on a real terminal, a real run, container matrix, NATIVE. Report: `docs/PROGRESS.md`.

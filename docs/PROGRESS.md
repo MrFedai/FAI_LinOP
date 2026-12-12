@@ -2475,6 +2475,45 @@ No row dropped; SYS-053 and SYS-054 added; SYS-015 note says the staged flow is 
 
 - Flathub approval in the overview flow: today it is asked only when Applications is opened; proposal: ask it at the summary stage before the one confirmation, like the PKGBUILD reviews.
 
-## v4.3.1 (in progress, 2026-12-12)
+## v4.3.1 — Flathub at the summary stage (2026-12-12)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.3.1 |
+| Milestone | Closing of v4.3.1 (1 item, `19f04da` … `eda62f8`) |
+| Features | Flathub (D38 g) asked once at the overview flow's summary stage, before the ONE confirmation (K-1) |
+| Files | `fai_linop/core/flow.py`, `fai_linop/package/__init__.py`, `fai_linop/apps/install.py`, `fai_linop/fonts/manager.py`, `tests/unit/test_overview_flathub.py`, `CLAUDE.md` (D38 g, D39), `docs/`, `CHANGELOG.md` |
+| Tests run | `ci` job on `dev` `eda62f8` (orchestrator, this machine): 2142 passed (UNIT TESTED); review dump (FakeRunner, numbered prompts): yes / no / dry run |
+| Result | Green |
+| Carried over | Native checklist row 28 (`docs/TESTING.md`) |
+| Known issues | None blocking; see DURUM "Sonra bak" (pacman line printed again after a Flathub yes; a "no" given inside Applications is asked again at the summary) |
+| Next | Native checklist (D20), tag and `dev` → `main` are the owner's |
+
+### What was done
 
 - #1 Flathub at the summary stage (K-1, D38 g / D39): the overview flow asks ONE `Add Flathub for N apps?` (dim line with the package names above it) after the summary, before the PKGBUILD reviews and `Apply N modules?`; yes → saved to `[apps.install] approved_repos`, the waiting modules planned again and only their new lines printed; no → reported per module with the names, profile unchanged. Dry run: not asked, like the PKGBUILD reviews (`OverviewFlow.run` returns before them); the summary says `Flathub needs your yes for …: asked before applying`. In the overview flow the plans leave out their own Flathub notes (`skipped: Flathub not approved`, `needs your yes to Flathub`, `choose 'Applications'`): the question (or the dry-run line) says it once, with the same short package ids as the report after a "no". Staged / batch flows unchanged. UNIT TESTED (`tests/unit/test_overview_flathub.py`); NATIVE NOT TESTED.
+
+### Evidence
+
+- `ci` job `20261212-175714-df0c-ci` on `dev` `eda62f8`: 2142 passed.
+- Review dump (FakeRunner, `LINOP_NUMBERED=1`, Applications never opened, 2 Flatpak-only apps): questions in order `Add Flathub for 2 apps?` → `Apply 1 module?`; yes → 4 commands (pacman + `flatpak remote-add` + 2 `flatpak install`); no → 1 command (pacman), report "skipped: Flathub not approved — clapgrep, planify"; dry run → no question, 0 commands. Shown to and approved by the owner.
+
+### What is NOT tested
+
+- A real run with Flathub, the container matrix, NATIVE — NOT TESTED.
+
+### Risks
+
+- The re-plan after a Flathub yes is new code in the overview flow; its first real use is the owner's native test (row 28).
+
+### Deviations from the rules
+
+- None. Dry run does not ask (list said "ask, unless the PKGBUILD review behaves differently"; it does — followed it).
+
+### Registry comparison
+
+No row dropped, no row added (behaviour fix inside SYS-053 / the D38 g Flathub row).
+
+### Questions for the owner
+
+- None.
