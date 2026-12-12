@@ -163,9 +163,10 @@ rows that passed.
 | 23 | Row on / off, open a row | Space on a module; Enter on Terminal → Kitty | Space toggles and the Start count follows; the chosen answer shows on the row at once |
 | 24 | `★` row | change one tick → `★` shows `[~]`; Space / Enter on it | back to the recommended set, `★` `[x]` |
 | 25 | Attention block | a plan that overwrites a file (e.g. an edited `~/.zshrc`) | the file is named in the attention block; the confirmation defaults to **no** |
-| 26 | Esc | Esc / `q` on the screen | quits; nothing changes, profile unsaved |
+| 26 | Esc / quit (owner 2026-12-12) | Esc twice on the screen; Enter on Optimize, Esc; then `q`, again with Ctrl+C | Esc never quits: on the screen nothing happens, in the list it goes back with the ticks kept; `q` / Ctrl+C quit, nothing changes, profile unsaved |
 | 27 | Arrow keys on a real terminal | ↑/↓ + Space + Enter in the GNOME terminal and over SSH | cursor moves, rows toggle (cbreak works; numbered mode via `LINOP_NUMBERED=1` as fallback) |
 | 28 | Flathub at the summary (v4.3.1, K-1) | Flathub not yet allowed; a Flatpak-only app ticked in a saved profile; `./setup.sh`, Start without opening Applications | after the summary a dim line names the apps, then `Add Flathub for N apps?`, then `Apply N modules?`; yes → Flathub remote + Flatpak installs; no → the report names the skipped apps |
+| 29 | List rows (owner 2026-12-12) | an 80-column terminal; open Optimize, Clean up, Remove apps and one Applications category | every row is one line: `[x]` green / `[ ]` dim, name bold, level safe green / recommended cyan / advanced yellow, note dim; the cursor row keeps the level readable; after the list one line `N of M selected`; the Remove apps row count = the rows in its list |
 
 Anything that fails: keep the log (`~/.local/state/linop/logs/<run id>.jsonl`), the journal
 (`~/.local/state/linop/runs/<run id>/journal.jsonl`) and the command output, and note it under "Known issues" in the
