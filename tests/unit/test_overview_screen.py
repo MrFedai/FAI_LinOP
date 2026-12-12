@@ -14,9 +14,11 @@ from rich.console import Console
 from fai_linop.core.module import Module, Plan, Question
 from fai_linop.core.recommended import recommended_selection
 from fai_linop.core.registry import DEFERRED
+from fai_linop.optimize.catalog import items_for
+from fai_linop.optimize.snapshot import NOT_INSTALLED
 from fai_linop.ui.keys import DOWN, ENTER, ESC, SPACE, UP
 from fai_linop.ui.menu import ConsoleUI
-from fai_linop.ui.overview import Overview, overview
+from fai_linop.ui.overview import Overview, overview, short_reason
 
 
 class Fake(Module):
@@ -125,11 +127,8 @@ class Debloat(Fake):
         return [Question("remove", "Pick GNOME apps to remove", kind="text", default="")]
 
 
-class Steps(Fake):
+class Steps(Fake):  # like OptimizeModule: no questions; its steps come from data/optimizations.toml
     id, title, order = "optimize.steps", "System optimisation", 800
-
-    def questions(self, ctx):
-        return [Question("zram", "Turn on zram?", default=True)]
 
 
 class Cleanup(Fake):
@@ -157,8 +156,10 @@ emulator = "kitty"
 """
 
 
-def modules() -> list[Module]:
-    return sorted((cls() for cls in CLASSES), key=lambda m: (m.order, m.id))
+def modules(*swap: type[Module]) -> list[Module]:
+    """The fakes; a class in ``swap`` replaces the fake with the same module id."""
+    by_id = {cls.id: cls for cls in CLASSES} | {cls.id: cls for cls in swap}
+    return sorted((cls() for cls in by_id.values()), key=lambda m: (m.order, m.id))
 
 
 def context(make_ctx, profile_text=""):
@@ -172,8 +173,8 @@ def script(*seq: str):
     return lambda: next(it)
 
 
-def screen(ctx, answers="") -> Overview:
-    ov = Overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO(answers)), modules())
+def screen(ctx, answers="", *swap: type[Module]) -> Overview:
+    ov = Overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO(answers)), modules(*swap))
     ov.prepare()
     return ov
 
@@ -329,3 +330,94 @@ def test_j_selected_count(make_ctx):
     assert len(ov.selected()) == 6 and "Start — 6 selected" in ov.start_text()
     ov.toggle(row(ov, "Shell"))  # back on: the last pick
     assert ov.status(row(ov, "Shell")) == "Zsh" and "Start — 7 selected" in ov.start_text()
+
+
+# ------------------------------------------------------------------ fixes after the first review
+class SnapshotNeedsTimeshift(Snapshot):  # optimize/snapshot.py with no snapshot tool and no Timeshift yet
+    def skip_reason(self, ctx):
+        return NOT_INSTALLED
+
+
+def test_snapshot_is_tickable_when_applications_installs_timeshift(make_ctx):
+    ctx = context(make_ctx)
+    ov = screen(ctx, "", SnapshotNeedsTimeshift)  # first run: Applications on, the ★ apps hold Timeshift
+    snapshot = row(ov, "Snapshot")
+    assert snapshot.tickable and ov.ticked(snapshot)
+    assert ov.star() == "match" and ov.selected() == RECOMMENDED
+    assert "[x] ★ recommended settings" in rendered(ov)
+    ov.toggle(row(ov, "Applications"))  # Applications off: nothing installs Timeshift -> dim again
+    assert not row(ov, "Snapshot").tickable and "optimize.snapshot" not in ov.selected()
+    assert "Snapshot — Timeshift is not installed" in rendered(ov)
+    ov.toggle(row(ov, "Applications"))  # back on: tickable, its tick kept
+    assert row(ov, "Snapshot").tickable and "optimize.snapshot" in ov.selected()
+
+
+def test_snapshot_dim_when_timeshift_leaves_the_app_selection(make_ctx):
+    ctx = context(make_ctx)
+    ov = screen(ctx, "\n", SnapshotNeedsTimeshift)  # Applications' own question: Enter keeps the default
+    ov.profile.update("packages", {"groups": ["base"], "extra": []})  # the checklist without Timeshift
+    ov.open(row(ov, "Applications"))
+    assert not row(ov, "Snapshot").tickable and "optimize.snapshot" not in ov.selected()
+
+
+def test_snapshot_dim_when_the_saved_profile_skips_applications(make_ctx):
+    ov = screen(context(make_ctx, SAVED), "", SnapshotNeedsTimeshift)  # "apps.install" = false
+    assert not row(ov, "Snapshot").tickable
+
+
+LONG = ("nothing to install — no package known, reported: Foxconn / Hon Hai Wireless_Device [0489:e0e4] "
+        "(USB 001:004, Wireless): no kernel driver bound to the interface; the distribution has no firmware package "
+        "for it")
+
+
+class LongDrivers(Drivers):
+    def skip_reason(self, ctx):
+        return LONG
+
+
+def test_long_reason_is_one_short_line_and_full_in_details(make_ctx, console):
+    assert len(LONG) > 200
+    assert short_reason(LONG) == "nothing to install"
+    assert short_reason("Arch only (pacman repository)") == "Arch only"
+    assert short_reason("check failed: " + "x" * 80) == "check failed"
+    words = short_reason("word " * 30)
+    assert len(words) <= 50 and words.endswith("…")
+    ov = screen(context(make_ctx), "", LongDrivers)
+    out = Console(file=io.StringIO(), force_terminal=False, width=80, highlight=False)
+    out.print(ov.render(0))
+    text = out.file.getvalue()  # type: ignore[attr-defined]
+    lines = [line for line in text.splitlines() if "Missing drivers" in line]
+    assert len(lines) == 1 and lines[0].strip() == "Missing drivers — nothing to install" and len(lines[0]) <= 70
+    assert "Foxconn" not in text
+    ov.details(row(ov, "Missing drivers"))
+    assert "Foxconn / Hon Hai" in " ".join(console.file.getvalue().split())
+
+
+def test_optimize_rows_open_their_step_list(make_ctx):
+    ctx = context(make_ctx)
+    steps = items_for("optimize.steps")
+    default_on = [i.id for i in steps if i.default]
+    ov = screen(ctx, "1\n")  # numbered step list: "1" = only the first step
+    optimize = row(ov, "Optimize")
+    assert optimize.openable and "›" in ov.text(optimize)
+    assert ov.status(optimize) == f"{len(default_on)}/{len(steps)}"
+    assert row(ov, "Clean up").openable and "›" in ov.text(row(ov, "Clean up"))
+    ov.open(optimize)
+    assert ov.status(row(ov, "Optimize")) == f"1/{len(steps)}"
+    assert ov.profile.get("optimize.steps", steps[0].id) is True
+    assert all(ov.profile.get("optimize.steps", i.id) is False for i in steps[1:])
+    assert ov.star() == "differs"
+    ov.recommended()  # the ★ row puts the catalogue defaults back
+    assert ov.status(row(ov, "Optimize")) == f"{len(default_on)}/{len(steps)}" and ov.star() == "match"
+
+
+def test_optimize_step_list_with_arrow_keys(make_ctx):
+    ov = screen(context(make_ctx))
+    steps = items_for("optimize.steps")
+    first_on = steps[0].default
+    # Optimize: Enter opens the list, Space flips the first step, Enter closes it; Esc leaves the screen
+    ov.key_source = script(*down_to(ov, "Optimize"), ENTER, SPACE, ENTER, ESC)
+    ov.run_keys()
+    assert ov.profile.get("optimize.steps", steps[0].id) is (not first_on)
+    on = sum(1 for i in steps if i.default) + (-1 if first_on else 1)
+    assert f"{on}/{len(steps)}  ›" in ov.text(row(ov, "Optimize"))

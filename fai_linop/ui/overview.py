@@ -41,8 +41,9 @@ from rich.text import Text
 from fai_linop import DISPLAY_NAME, __version__
 from fai_linop.apps.catalog import BASE, AppCatalog, Selection
 from fai_linop.apps.checklist import parse_numbers
-from fai_linop.apps.install import default_extra
+from fai_linop.apps.install import PickerQuestion, default_extra
 from fai_linop.core.errors import LinopError
+from fai_linop.core.log import brief
 from fai_linop.core.module import Context, Module, Question
 from fai_linop.core.profile import MODULES, Profile
 from fai_linop.core.recommended import NOT_ASKED, apply_recommended, recommended_state
@@ -50,7 +51,10 @@ from fai_linop.core.registry import DEFERRED
 from fai_linop.core.runner import os_reason
 from fai_linop.debloat.gnome import catalogue, saved_selection
 from fai_linop.desktop.base import running_desktop
+from fai_linop.optimize.catalog import Item, items_for
+from fai_linop.optimize.snapshot import NOT_INSTALLED
 from fai_linop.ui import keys
+from fai_linop.ui.pick import pick_numbers
 
 SKIP_CHOICE = "Skip"  # the same last option as the staged flow's group pick
 GENERIC_DESKTOP = "desktop.generic"
@@ -73,6 +77,11 @@ NAMES = {
 GROUP_NAMES = {"terminal": "Terminal", "shell": "Shell"}
 # Modules whose skip_reason reads a group pick (``choice:<group>`` facts): checked again after a pick.
 CHOICE_DEPENDENT = frozenset({"terminal.starship"})
+# Modules whose skip reason the same run removes: the Applications row installs what they need (the staged flow saw
+# that by order, the screen checks everything up front). module id -> (the reason it lifts, the app it needs).
+APPS_DEPENDENT = {"optimize.snapshot": (NOT_INSTALLED, "timeshift")}
+APPS = "apps.install"
+REASON_MAX = 50  # the dim reason on a row: one short line; ``i`` shows it in full
 HELP = "↑/↓ move · Space tick · Enter open / start · i details · Esc quit"
 NUMBERED_HELP = ("Numbers to tick / untick (1 3 5-7), o <n> = open, i <n> = details, r = recommended, "
                  "Enter = start, q = quit")
@@ -123,12 +132,33 @@ class Row:
 
 
 # ------------------------------------------------------------------ row status texts (cheap, no commands)
-def _apps_status(profile: Profile) -> str:
+def _apps_selection(profile: Profile) -> tuple[AppCatalog, Selection]:
     catalog = AppCatalog.load()
-    selection = Selection.from_profile(catalog, profile.setting("packages", "groups"), default_extra(profile, catalog))
+    return catalog, Selection.from_profile(catalog, profile.setting("packages", "groups"),
+                                           default_extra(profile, catalog))
+
+
+def _apps_status(profile: Profile) -> str:
+    catalog, selection = _apps_selection(profile)
     base = set(catalog.preset(BASE))
     total = [a for a in catalog.apps if a not in base]
     return f"{sum(1 for a in total if selection.is_selected(a))}/{len(total)}"
+
+
+def short_reason(reason: str) -> str:
+    """The row form of a skip reason: one line, the part before the first " — " (else before ": " when long),
+    no brackets, at most ``REASON_MAX`` characters (``nothing to install — no package known, reported: …`` ->
+    ``nothing to install``). The full text stays in ``i``."""
+    text = " ".join(reason.split())
+    text = text.split(" — ", 1)[0].strip() or text
+    if len(text) > REASON_MAX and ": " in text:
+        text = text.split(": ", 1)[0].strip() or text
+    return brief(text, REASON_MAX)
+
+
+def step_items(module: Module) -> list[Item]:
+    """The catalogue steps of an optimisation module (data/optimizations.toml); empty for every other module."""
+    return items_for(module.id) if module.id.startswith("optimize.") else []
 
 
 def _debloat_status(profile: Profile) -> str:
@@ -153,7 +183,8 @@ class Overview:
         self.ctx = dataclasses.replace(ctx, profile=self.profile, facts=dict(ctx.facts))
         self.modules = [m for m in modules if m.id not in DEFERRED and m.id not in NOT_ASKED]
         self.desktop = self._desktop_module()
-        self._reasons: dict[str, str] = {}
+        self._reasons: dict[str, str] = {}  # the reason the row shows ("" = tickable)
+        self._raw: dict[str, str] = {}  # the module's own skip_reason (before APPS_DEPENDENT lifts it)
         self._openable: dict[str, bool] = {}
         self._last: dict[str, str] = {}  # choice group -> last chosen member id (Space turns it back on)
         self.rows: list[Row] = []
@@ -188,26 +219,52 @@ class Overview:
             for i, module in enumerate(shown, start=1):
                 if spinner is not None:
                     spinner.update(f"Checking this system… {i}/{len(shown)} {self._name(module)}")
-                reason = self._reason(module)
-                if not reason:
+                reason = self._raw[module.id] = self._reason(module)
+                if not reason or self._liftable(module.id, reason):
                     try:
-                        self.ctx.facts[module.id] = module.detect(self.ctx)
-                        self._openable[module.id] = bool(module.choice_group) or bool(module.questions(self.ctx))
+                        self._detect(module)
                     except (LinopError, OSError) as exc:
-                        reason = f"check failed: {os_reason(exc)}"
+                        reason = self._raw[module.id] = f"check failed: {os_reason(exc)}"
                 self._reasons[module.id] = reason
         self._ticks()
         self._build_rows()
 
+    def _detect(self, module: Module) -> None:
+        self.ctx.facts[module.id] = module.detect(self.ctx)
+        self._openable[module.id] = (bool(module.choice_group) or bool(step_items(module))
+                                     or bool(module.questions(self.ctx)))
+
+    def _liftable(self, module_id: str, reason: str) -> bool:
+        return module_id in APPS_DEPENDENT and reason == APPS_DEPENDENT[module_id][0]
+
+    def _apps_install(self, app_id: str) -> bool:
+        """The Applications row is ticked (and applies here) and its selection holds ``app_id``."""
+        if self._reasons.get(APPS, "-") or not self.profile.module_enabled(APPS):
+            return False
+        return _apps_selection(self.profile)[1].is_selected(app_id)
+
+    def _apply_recommended(self) -> None:
+        """The recommended set; once more when it made a row applicable (Applications + Timeshift -> Snapshot)."""
+        for _ in range(2):
+            before = self.applicable()
+            apply_recommended(self.profile, self.desktop, before)
+            self._set_choice_facts()
+            self._recheck()
+            if self.applicable() == before:
+                break
+
     def _ticks(self) -> None:
         profile = self.profile
         if not profile.exists or not profile.section(MODULES):  # first run: the recommended set (K-2)
-            apply_recommended(profile, self.desktop, self.applicable())
-        else:  # a module the profile does not list yet shows its own default, saved like the staged flow does
-            for module_id in self.applicable():
-                module = self._by_id(module_id)
-                if profile.get(MODULES, module_id) is None:
-                    profile.set(MODULES, module_id, False if module.choice_group else module.default_on)
+            self._apply_recommended()
+            return
+        # a module the profile does not list yet shows its own default, saved like the staged flow does
+        self._set_choice_facts()
+        self._recheck()
+        for module_id in self.applicable():
+            module = self._by_id(module_id)
+            if profile.get(MODULES, module_id) is None:
+                profile.set(MODULES, module_id, False if module.choice_group else module.default_on)
         self._set_choice_facts()
         self._recheck()
 
@@ -266,12 +323,22 @@ class Overview:
             module = self.chosen(row)
             return (module.choice_label or module.title) if module else SKIP_CHOICE.lower()
         fn = STATUS.get(row.module.id)
-        return fn(self.profile) if fn else ""
+        if fn:
+            return fn(self.profile)
+        items = step_items(row.module)
+        return f"{len(self.steps_on(row.module, items))}/{len(items)}" if items else ""
+
+    def steps_on(self, module: Module, items: list[Item]) -> list[str]:
+        """The step ids that run: the saved answer, else the module's default (as ``OptimizeModule.selected``)."""
+        saved = self.profile.section(module.profile_section)
+        item_default = getattr(module, "item_default", None)
+        return [item.id for item in items
+                if saved.get(item.id, item_default(self.ctx, item) if item_default else item.default)]
 
     def text(self, row: Row) -> str:
         """The row as rich markup (``[x]`` escaped: never swallowed as a markup tag, v4.2.0 #8)."""
         if not row.tickable:
-            return f"    [dim]{escape(row.name)} — {escape(row.reason)}[/]"
+            return f"    [dim]{escape(row.name)} — {escape(short_reason(row.reason))}[/]"
         status = self.status(row)
         tail = f"{escape(status)}  ›" if row.openable and status else ("›" if row.openable else escape(status))
         return f"{MARKS[self.ticked(row)]} {escape(row.name):<16} {tail}".rstrip()
@@ -282,6 +349,7 @@ class Overview:
             return
         if not row.group:
             self.profile.set(MODULES, row.module.id, not self.ticked(row))
+            self._refresh()  # e.g. Applications off: the Snapshot row turns dim again
             return
         chosen = self.chosen(row)
         if chosen is not None:
@@ -312,8 +380,11 @@ class Overview:
         self._build_rows()
 
     def recommended(self) -> None:
-        apply_recommended(self.profile, self.desktop, self.applicable())
-        self._set_choice_facts()
+        self._apply_recommended()
+        self._build_rows()
+
+    def _refresh(self) -> None:
+        """After a tick or an answer changed: the rows whose reason depends on it are checked again."""
         self._recheck()
         self._build_rows()
 
@@ -326,15 +397,20 @@ class Overview:
 
     def _recheck(self) -> None:
         for module in self.modules:
-            if module.id in CHOICE_DEPENDENT and module.id in self._reasons:
-                reason = self._reason(module)
-                if not reason and module.id not in self._openable:
-                    try:
-                        self.ctx.facts[module.id] = module.detect(self.ctx)
-                        self._openable[module.id] = bool(module.questions(self.ctx))
-                    except (LinopError, OSError) as exc:
-                        reason = f"check failed: {os_reason(exc)}"
-                self._reasons[module.id] = reason
+            dependent = module.id in CHOICE_DEPENDENT or module.id in APPS_DEPENDENT
+            if not dependent or module.id not in self._reasons:
+                continue
+            if module.id in CHOICE_DEPENDENT:
+                self._raw[module.id] = self._reason(module)
+            reason = self._raw[module.id]
+            if self._liftable(module.id, reason) and self._apps_install(APPS_DEPENDENT[module.id][1]):
+                reason = ""  # e.g. Timeshift comes with Applications in this run; the snapshot runs after it
+            if not reason and module.id not in self._openable:
+                try:
+                    self._detect(module)
+                except (LinopError, OSError) as exc:
+                    reason = self._raw[module.id] = f"check failed: {os_reason(exc)}"
+            self._reasons[module.id] = reason
 
     def open(self, row: Row) -> None:
         """Enter on a ``›`` row: the group pick and / or the module's own questions; the row is ticked."""
@@ -357,10 +433,15 @@ class Overview:
         else:
             module = row.module
             self.profile.set(MODULES, module.id, True)
+        items = step_items(module)
+        if items:  # Optimize / Clean up: the catalogue steps (Safe + Recommended on by default), saved per step
+            chosen = self.ui.ask(self._steps_question(module, items), self.steps_on(module, items))
+            self.profile.update(module.profile_section, {item.id: item.id in chosen for item in items})
         try:
             questions = module.questions(self.ctx)
         except (LinopError, OSError) as exc:
             self.console.print(Text(f"{self._name(module)}: {os_reason(exc)}", style="yellow"))
+            self._refresh()
             return
         saved = self.profile.section(module.profile_section)
         answers: dict[str, Any] = dict(module.chosen_answers()) if module.choice_group else {}
@@ -368,6 +449,28 @@ class Overview:
             if q.wanted(answers):
                 answers[q.key] = self.ui.ask(q, saved.get(q.key, q.default))
         self.profile.update(module.profile_section, answers)
+        self._refresh()  # e.g. Timeshift taken out of Applications: the Snapshot row turns dim again
+
+    def _steps_question(self, module: Module, items: list[Item]) -> PickerQuestion:
+        """The step list as a checklist question: ↑/↓ + Space on a terminal, numbers otherwise (ui/pick.py)."""
+        prompt = f"{self._name(module)}: pick the steps"
+        labels = [f"[bold]{escape(item.title)}[/] [dim]{item.level}[/]: {escape(item.short)}" for item in items]
+
+        def pick(console: Any, stream: Any, default: Any) -> list[str]:
+            chosen = [i for i in default if isinstance(i, str)] if isinstance(default, list) else []
+            if self.key_source is not None or keys.interactive(console, stream):
+                marked = keys.pick_many(console, keys.question_text(prompt), labels,
+                                        {n for n, item in enumerate(items) if item.id in chosen},
+                                        keys=self.key_source)
+                return [item.id for n, item in enumerate(items) if n in marked]
+            console.print(Text.from_markup(keys.question_text(prompt)))
+            for number, (item, label) in enumerate(zip(items, labels, strict=True), start=1):
+                mark = "[green]x[/]" if item.id in chosen else " "
+                console.print(Text.from_markup(f"  \\[{mark}] {number:>2}) {label}"))
+            return pick_numbers(console, stream, "Steps", [item.id for item in items], chosen)
+
+        return PickerQuestion("steps", prompt, kind="checklist", picker=pick,
+                              detail="Safe and Recommended steps are on by default")
 
     def details(self, row: Row) -> None:
         """``i``: what the row does — its question and the dim line(s)."""
@@ -382,7 +485,9 @@ class Overview:
             self.ui.detail(module.ask_prompt(self.ctx))
             self.ui.detail(module.ask_detail(self.ctx))
         if row.reason:
-            self.ui.detail(f"not here: {row.reason}")
+            self.ui.detail(f"not here: {row.reason}")  # in full; the row shows its short form
+        elif self._liftable(row.module.id, self._raw.get(row.module.id, "")):
+            self.ui.detail("runs after Applications, which installs what it needs in this run")
 
     # ------------------------------------------------------------ result
     def answers_of(self, module: Module) -> dict[str, Any]:
