@@ -13,8 +13,9 @@ from rich.markup import escape
 from rich.table import Table
 
 from fai_linop import DISPLAY_NAME, __version__
+from fai_linop.core.flow import overwrite_target
 from fai_linop.core.log import NOTE_PREFIX, RunLog, needs_attention, plain, short_note
-from fai_linop.core.module import Module, ModuleResult, Plan
+from fai_linop.core.module import Action, Module, ModuleResult, Plan
 from fai_linop.detect.system import SystemInfo
 
 STATUS_STYLE = {"completed": "green", "skipped": "yellow", "failed": "bold red", "partial": "yellow"}
@@ -97,6 +98,33 @@ def plan_count(plan: Plan) -> str:
     return ", ".join(parts)
 
 
+def action_key(action: Action) -> tuple[str, ...] | None:
+    """What makes two actions "the same" in one summary: the same target written with the same diff, or the
+    same description with the same command. None = never merged (removals, ONE-WAY steps, anything else)."""
+    if action.one_way or action.removes:
+        return None
+    target = overwrite_target(action)
+    if target or action.diff:
+        return ("file", target, action.diff or "")
+    if action.argv:
+        return ("cmd", action.description, *action.argv)
+    return None
+
+
+def unseen_actions(plan: Plan, seen: set[tuple[str, ...]]) -> list[Action]:
+    """The plan's actions not yet shown for an earlier module; records the new ones in ``seen``.
+    Display only: the plan itself is never changed (applying an identical second write is already empty)."""
+    visible: list[Action] = []
+    for action in plan.actions:
+        key = action_key(action)
+        if key is not None:
+            if key in seen:
+                continue
+            seen.add(key)
+        visible.append(action)
+    return visible
+
+
 class Reporter:
     def __init__(self, log: RunLog) -> None:
         self.log = log
@@ -147,12 +175,20 @@ class Reporter:
         for problem in info.problems:
             self.log.warning(problem)
 
-    def show_plan(self, module: Module, plan: Plan, verbose: bool) -> None:
-        count = plan_count(plan)
+    def show_plan(self, module: Module, plan: Plan, verbose: bool,
+                  actions: Sequence[Action] | None = None) -> None:
+        """``actions``: the subset to show (``show_plans`` drops what an earlier module already showed)."""
+        shown = plan.actions if actions is None else list(actions)
+        if plan.actions and not shown:
+            count = "no new changes (shown above)"
+        elif actions is None:
+            count = plan_count(plan)
+        else:
+            count = plan_count(Plan(plan.module_id, shown))
         self.log.record("info", f"{module.title}: {count}")
         self.console.print(f"[*] {self.log.masker.mask(module.title)}: {count}",
                            style="bold green", markup=False, highlight=False)
-        for action in plan.actions:
+        for action in shown:
             marks = []
             if action.one_way:
                 marks.append("ONE-WAY, not covered by rollback")  # D16
@@ -211,8 +247,9 @@ class Reporter:
         if not items:
             self.log.info("No changes planned.")
             return
-        for module, plan in items:
-            self.show_plan(module, plan, verbose)
+        seen: set[tuple[str, ...]] = set()
+        for module, plan in items:  # the same write / command shows once, under the first module (v4.3.0 #6)
+            self.show_plan(module, plan, verbose, unseen_actions(plan, seen))
         if verbose:
             table = Table(title="Plan")
             table.add_column("Module")
