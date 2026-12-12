@@ -85,6 +85,38 @@ def test_speed_test_warns_when_slow_and_is_never_fatal():
     assert not pf.speed_test(fetch=broken).fatal
 
 
+def test_speed_download_sends_linop_user_agent():
+    """v4.2.0 #2: Cloudflare answers the default Python-urllib agent with 403."""
+    import io
+
+    seen = {}
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def opener(request, timeout):
+        seen["ua"] = request.get_header("User-agent")
+        return Resp(b"x" * 1000)
+
+    assert pf._download("https://example.invalid/f", opener=opener) == 1000
+    assert seen["ua"].startswith("linop/") and "Python-urllib" not in seen["ua"]
+
+
+def test_speed_test_http_error_is_unavailable_not_failed():
+    import urllib.error
+
+    def refused(url):
+        raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+
+    res = pf.speed_test(fetch=refused)
+    assert not res.ok and not res.fatal
+    assert res.detail == "speed test unavailable (HTTP 403)"
+
+
 def _preflight(console, **over):
     checks = dict(
         disk=lambda: pf.CheckResult("disk", True, "ok"),

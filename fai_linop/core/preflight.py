@@ -13,12 +13,14 @@ import platform
 import shutil
 import socket
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from http.client import HTTPException
 from dataclasses import dataclass
 from pathlib import Path
 
+from fai_linop import __version__
 from fai_linop.core.errors import PreflightFailed, RootRefused, UnsupportedSystem
 from fai_linop.core.log import RunLog
 from fai_linop.core.runner import CommandRunner
@@ -90,10 +92,17 @@ def check_sudo(runner: CommandRunner) -> CheckResult:
     return CheckResult("sudo", False, "sudo authentication failed or not permitted for this user")
 
 
-def _download(url: str, timeout: float = 15.0, total_limit: float = 60.0) -> int:
-    """Bytes downloaded; ``timeout`` is per read, ``total_limit`` bounds the whole download (v4.1.2 104)."""
+def _download(
+    url: str, timeout: float = 15.0, total_limit: float = 60.0, opener: Callable = urllib.request.urlopen
+) -> int:
+    """Bytes downloaded; ``timeout`` is per read, ``total_limit`` bounds the whole download (v4.1.2 104).
+
+    Sends ``User-Agent: linop/<version>`` (no personal data): Cloudflare answers the default
+    ``Python-urllib/3.x`` agent with HTTP 403 (v4.2.0 #2).
+    """
     deadline = time.monotonic() + total_limit
-    with urllib.request.urlopen(url, timeout=timeout) as resp:  # noqa: S310 - fixed https URL
+    request = urllib.request.Request(url, headers={"User-Agent": f"linop/{__version__}"})
+    with opener(request, timeout=timeout) as resp:  # noqa: S310 - fixed https URL
         total = 0
         for chunk in iter(lambda: resp.read(65536), b""):
             total += len(chunk)
@@ -109,6 +118,8 @@ def speed_test(
     start = clock()
     try:
         size = fetch(SPEED_URL)
+    except urllib.error.HTTPError as exc:  # the server refused: not this machine's network speed
+        return CheckResult("speed", False, f"speed test unavailable (HTTP {exc.code})", fatal=False)
     except (OSError, HTTPException) as exc:  # IncompleteRead is not an OSError
         return CheckResult("speed", False, f"speed test failed: {exc}", fatal=False)
     elapsed = max(clock() - start, 1e-6)
