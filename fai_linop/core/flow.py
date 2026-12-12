@@ -507,3 +507,237 @@ class BatchFlow(_Base):
         self._not_reviewed[module.id] = skipped
         ctx.journal.record(module.id, MODULE, "planned", phase="plan", actions=[a.id for a in plan.actions])
         return plan
+
+
+# ------------------------------------------------------------ overview (D39, v4.3.0: `linop`, `linop install`)
+OVERVIEW = "overview"  # journal flow name (resume / rollback know it, REC-009)
+STALE = "changed since the summary — run again"
+# A module the screen offers although it cannot apply yet, because an earlier module of the same run installs what
+# it needs (ui/overview.py APPS_DEPENDENT): module id -> (the module that provides it, the summary note). Its summary
+# plan is a placeholder; it is planned again right before it applies, so the real step runs then.
+WAITS_FOR = {"optimize.snapshot": ("apps.install", "Timeshift will be installed by Applications")}
+
+
+class Selection(Protocol):
+    """What the overview screen returns (ui/overview.py ``OverviewResult``); core does not import ui."""
+
+    started: bool
+    selected: list[str]
+    answers: dict[str, dict[str, Any]]
+    profile: Any
+
+
+def attention(plan: Plan) -> list[tuple[str, str]]:
+    """The steps the summary's attention block names: ``("overwrite", target)``, ``("remove", package)``,
+    ``("one-way", step)``. The same keys decide whether a plan made again before applying is stale."""
+    keys: list[tuple[str, str]] = []
+    for action in plan.actions:
+        if action.diff:
+            keys.append(("overwrite", overwrite_target(action) or action.id))
+        keys += [("remove", name) for name in action.removes]
+        if action.one_way:
+            keys.append(("one-way", action.description))
+    return list(dict.fromkeys(keys))
+
+
+def attention_lines(keys: Sequence[tuple[str, str]]) -> list[str]:
+    """``overwrites 2 files: ~/.zshrc, ~/.p10k.zsh`` · ``removes 3 packages: a, b, c`` · ``one-way: <step>``."""
+    lines: list[str] = []
+    overwrites = list(dict.fromkeys(t for k, t in keys if k == "overwrite"))
+    if overwrites:
+        plural = "s" if len(overwrites) != 1 else ""
+        lines.append(f"overwrites {len(overwrites)} file{plural}: {', '.join(overwrites)} "
+                     "(a backup is kept; linop rollback restores it)")
+    removes = list(dict.fromkeys(t for k, t in keys if k == "remove"))
+    if removes:
+        plural = "s" if len(removes) != 1 else ""
+        lines.append(f"removes {len(removes)} package{plural}: {', '.join(removes)} (not rolled back)")
+    lines += [f"one-way: {t} (linop rollback cannot undo this)" for k, t in keys if k == "one-way"]
+    return lines
+
+
+def apply_prompt(count: int) -> str:
+    return f"Apply {count} module{'s' if count != 1 else ''}?"
+
+
+class OverviewFlow(BatchFlow):
+    """Interactive `linop` after the overview screen (D39): the selection is saved, every ticked module is planned,
+    ONE summary with an attention block, the PKGBUILD reviews, ONE confirmation, then every module is applied in
+    order with no further question (only the sudo password).
+
+    ``run(modules, selection)``: ``modules`` = the flow (``registry.flow()``), ``selection`` = the screen's result.
+    Not started (Esc / q) -> nothing is saved, an empty outcome (exit OK). A "no" to the confirmation raises
+    ``UserAbort`` like `linop apply` (the selection stays saved). Stale-plan guard: each module is planned again
+    right before it applies; a step whose overwrite / removal / ONE-WAY key the summary did not show is not applied
+    and is reported (``STALE``); an AUR step whose review the summary did not approve never runs."""
+
+    def run(  # type: ignore[override]
+        self, modules: Sequence[Module], selection: Selection | None = None,
+    ) -> FlowOutcome:
+        ctx = self.ctx
+        outcome = FlowOutcome()
+        if selection is None or not selection.started:  # Esc / q: nothing saved, nothing planned
+            return outcome
+        if selection.profile is not None:
+            ctx.profile = selection.profile
+        ctx.profile.save(dry_run=ctx.dry_run)  # before the summary: a "no" keeps the selection (D39)
+        by_id = {m.id: m for m in modules}
+        chosen = [by_id[i] for i in dict.fromkeys(selection.selected) if i in by_id]
+        order = {m.id: n for n, m in enumerate(modules)}
+        chosen.sort(key=lambda m: order[m.id])
+        self._answers = {m.id: dict(selection.answers.get(m.id) or {}) for m in chosen}
+        self._selected = {m.id for m in chosen}
+        self._shown: dict[str, set[tuple[str, str]]] = {}  # module id -> attention keys of its summary plan
+        self._approved: dict[str, set[str]] = {}  # module id -> ids of reviewed steps the user approved
+        self._start(OVERVIEW, chosen)
+        self._set_choices(modules)
+        for module in chosen:
+            planned = self._already_done(module) or self._summary_plan(module)
+            if isinstance(planned, ModuleResult):
+                outcome.results.append(planned)
+            elif not planned.empty:
+                outcome.planned.append((module, planned))
+            else:
+                outcome.results.append(ModuleResult(module.id))
+        self.ui.show_plans(outcome.planned, ctx.verbose)
+        self._show_attention([k for _, plan in outcome.planned for k in attention(plan)])
+        if ctx.dry_run:
+            ctx.log.info("Dry run: nothing was changed.")
+            return self._finish(outcome)
+        self._reviews(outcome)
+        if not outcome.planned:
+            ctx.log.info("Nothing to do.")
+            return self._finish(outcome)
+        keys = [k for _, plan in outcome.planned for k in attention(plan)]
+        if not self.ui.confirm(apply_prompt(len(outcome.planned)), not keys):
+            ctx.journal.record("", RUN, SKIPPED, phase="confirm", message="not confirmed")
+            raise UserAbort("not confirmed; nothing was changed")
+        for module, plan in outcome.planned:
+            self._shown[module.id] = set(attention(plan))
+            self._approved[module.id] = {a.id for a in plan.actions if a.review is not None}
+        for module, summary in outcome.planned:
+            outcome.results.append(self._apply_again(module, summary))
+        self._finish(outcome)
+        self._offer_reboot(outcome, ask=False)  # D39: no question after the confirmation; the report says so
+        return outcome
+
+    # ------------------------------------------------------------ planning
+    def _set_choices(self, modules: Sequence[Module]) -> None:
+        """``choice:<group>`` = the selected member ("" = Skip), as the screen and the staged pick set it."""
+        for group in dict.fromkeys(m.choice_group for m in modules if m.choice_group):
+            picked = next((m.id for m in modules if m.choice_group == group and m.id in self._selected), "")
+            self.ctx.facts[f"choice:{group}"] = picked
+
+    def _waits(self, module: Module) -> str:
+        """The summary note when an earlier selected module provides what this one needs; else ""."""
+        provider, note = WAITS_FOR.get(module.id, ("", ""))
+        return note if provider in self._selected else ""
+
+    def _make_plan(self, module: Module, phase: str) -> Plan | ModuleResult:
+        ctx = self.ctx
+        try:
+            ctx.facts[module.id] = module.detect(ctx)
+            answers = self._answers.get(module.id) or module.default_answers(ctx)
+        except (LinopError, OSError) as exc:
+            ctx.log.error(f"{module.title}: {os_reason(exc)}")
+            ctx.journal.record(module.id, MODULE, FAILED, phase="detect", message=os_reason(exc))
+            return ModuleResult(module.id, status=FAILED, messages=[os_reason(exc)])
+        self._answers[module.id] = answers
+        problems = module.validate(ctx, answers)
+        if phase == "plan":  # printed once, with the summary
+            for p in problems:
+                (ctx.log.error if p.blocking else ctx.log.warning)(f"{module.title}: {p.message}")
+        if any(p.blocking for p in problems):
+            ctx.journal.record(module.id, MODULE, SKIPPED, phase="validate",
+                               message="; ".join(p.message for p in problems if p.blocking))
+            return ModuleResult(module.id, status=SKIPPED, messages=[p.message for p in problems])
+        try:
+            return self._trim(module.plan(ctx, answers))
+        except (LinopError, OSError) as exc:  # a planning error is a failure (ARCHITECTURE §13)
+            ctx.log.error(f"{module.title}: planning failed: {os_reason(exc)}")
+            ctx.journal.record(module.id, MODULE, FAILED, phase=phase, message=os_reason(exc))
+            return ModuleResult(module.id, status=FAILED, messages=[f"planning failed: {os_reason(exc)}"])
+
+    def _summary_plan(self, module: Module) -> Plan | ModuleResult:
+        """Planned before any module applies (D39). A module that waits for an earlier one gets a placeholder."""
+        note = self._waits(module)
+        if not note:
+            skipped = self._skipped(module)
+            if skipped is not None:
+                return skipped
+        planned = self._make_plan(module, "plan")
+        if note and isinstance(planned, Plan) and planned.empty:
+            # the summary line names it (a plain note shows only with -v); planned again before it applies
+            planned = Plan(module.id, [Action(f"{module.id}.later", f"{module.ask or module.title} ({note})",
+                                              argv=())],
+                           notes=[f"{note}; planned again right before it applies"])
+        if isinstance(planned, Plan):
+            self.ctx.journal.record(module.id, MODULE, "planned", phase="plan",
+                                    actions=[a.id for a in planned.actions])
+        return planned
+
+    def _show_attention(self, keys: Sequence[tuple[str, str]]) -> None:
+        lines = attention_lines(keys)
+        if lines:
+            self.ctx.log.warning("Attention:")
+        for line in lines:
+            self.ctx.log.warning(f"  {line}")
+
+    def _reviews(self, outcome: FlowOutcome) -> None:
+        """K-201 in the summary stage: every PKGBUILD printed and asked before the ONE confirmation; a "no" takes
+        the build out of the plan and reports it — nothing is dropped silently."""
+        kept: list[tuple[Module, Plan]] = []
+        for module, plan in outcome.planned:
+            declined: list[str] = []
+            for review in reviews(plan):
+                for title, text in review.texts():
+                    self.ctx.log.block(title, text)
+                if not bool(self.ui.ask(review.question, review.question.default)):
+                    drop_review(plan, review)
+                    declined.append(review.skipped)
+                    self.ctx.journal.record(module.id, "review", SKIPPED, phase="confirm", message=review.skipped)
+            self._not_reviewed[module.id] = declined
+            if declined and plan.empty:
+                outcome.results.append(ModuleResult(module.id, status=SKIPPED, messages=declined))
+            else:
+                kept.append((module, plan))
+        outcome.planned = kept
+
+    # ------------------------------------------------------------ applying
+    def _apply_again(self, module: Module, summary: Plan) -> ModuleResult:
+        """Plan again right before applying (stale-plan guard), then apply what the summary covered."""
+        ctx = self.ctx
+        plan = self._make_plan(module, "apply")
+        if isinstance(plan, ModuleResult):
+            return plan
+        shown, approved = self._shown.get(module.id, set()), self._approved.get(module.id, set())
+        summary_ids = {a.id for a in summary.actions}
+        stale: list[str] = []
+        kept: list[Action] = []
+        for action in plan.actions:
+            if action.review is not None and action.id not in approved:  # never read and approved in the summary
+                if action.id not in summary_ids:  # a declined build is already reported
+                    stale.append(action.description)
+                continue
+            new = [k for k in attention(Plan(module.id, [action])) if k not in shown]
+            if new:  # D10: a file whose diff was not shown is not written; no new question is asked
+                stale.append(", ".join(f"{kind} {target}" for kind, target in new))
+                continue
+            kept.append(action)
+        plan.actions = kept
+        messages = list(self._not_reviewed.get(module.id, []))
+        for what in stale:
+            message = f"{what}: {STALE}"
+            ctx.log.warning(f"{module.title}: {message}")
+            ctx.journal.record(module.id, "stale", SKIPPED, phase="apply", message=message)
+            messages.append(message)
+        if plan.empty:
+            notes = [n for n in plan.notes if n.startswith("no snapshot")]  # e.g. Timeshift did not get installed
+            status = SKIPPED if stale or notes else COMPLETED
+            ctx.journal.record(module.id, MODULE, status, phase="apply",
+                               message=STALE if stale else "; ".join(notes) or "nothing to do")
+            return ModuleResult(module.id, status=status, messages=messages + notes)
+        self._prepare_once(plan)
+        result = self._apply(module, plan)
+        result.messages += messages
+        return result

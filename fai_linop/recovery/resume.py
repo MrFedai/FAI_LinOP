@@ -19,7 +19,7 @@ from fai_linop.core.module import Plan
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, STARTED, Paths, RunState
 from fai_linop.recovery.runs import INTERRUPTED, UNREADABLE, RunInfo, list_runs
 
-RESUMABLE_FLOWS = ("staged", "batch")
+RESUMABLE_FLOWS = ("staged", "batch", "overview")  # overview: interactive `linop` (D39)
 
 
 @dataclass
