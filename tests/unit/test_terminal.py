@@ -23,7 +23,7 @@ from fai_linop.terminal.starship import STATE, StarshipModule
 from fai_linop.terminal.terminator import TerminatorModule
 from fai_linop.ui.menu import MENU, ConsoleUI, entry_modules, render_menu
 from helpers import output
-from m5kit import USER, context, mutating, run, runner_for
+from m5kit import USER, Fonts, context, mutating, run, runner_for
 
 REPO = Path(__file__).resolve().parents[2]
 TERMINATOR = (REPO / "configs" / "terminator" / "config").read_bytes()
@@ -43,21 +43,42 @@ def snapshot(root: Path) -> dict[str, bytes]:
 
 
 # ------------------------------------------------------------------ Terminator (D8)
+FONT_STEPS = ("file:50-linop-fallback.conf", "fc-cache")  # K-2: the module's own font steps come last
+
+
+def own_kinds(plan) -> list[str]:
+    """The module's own steps, without its font steps (fontconfig file + fc-cache)."""
+    return [a.kind for a in plan.actions if a.id not in FONT_STEPS]
+
+
 def test_terminator_installs_and_deploys_byte_identical(make_ctx, tmp_path, isolated_home):
+    """K-2 / D12: no GNOME in this profile, Terminator still installs its own font (JetBrains Mono, K-3)."""
     ctx = context(make_ctx, tmp_path)
     plan, result, checks = run(TerminatorModule(), ctx)
-    assert [a.kind for a in plan.actions] == ["package", "file"]
-    assert plan.actions[0].argv[-1] == "terminator"
+    assert [a.kind for a in plan.actions] == ["package", "file", "file", "command"]
+    assert [a.id for a in plan.actions][-2:] == list(FONT_STEPS)
+    assert {"terminator", "ttf-jetbrains-mono"} <= set(plan.actions[0].argv)  # one install step
     assert (isolated_home / ".config/terminator/config").read_bytes() == TERMINATOR  # D8: byte for byte
+    assert b"<family>JetBrains Mono</family>" in (isolated_home / ".config/fontconfig/conf.d/50-linop-fallback.conf").read_bytes()
     assert result.status == "completed"
     assert any(c.name == "terminator-config-byte-identical" and c.ok for c in checks)
     notes = "\n".join(plan.notes)
-    assert "dependency terminator/config · font Adwaita Mono: fallback" in notes  # D35 never silent
+    assert "terminator/config · font JetBrains Mono: native — package ttf-jetbrains-mono" in notes  # D35 (K-3)
     assert "dependency terminator/config · app terminator: native" in notes
+    assert "dependency terminator/config · font" not in notes  # one font line, from the font steps
+
+
+def test_terminator_font_on_every_family(make_ctx, tmp_path, isolated_home):
+    for family, name in (("debian", "fonts-jetbrains-mono"), ("fedora", "jetbrains-mono-fonts")):
+        ctx = context(make_ctx, tmp_path, family=family, runner=runner_for(family))
+        plan = TerminatorModule().plan(ctx, {})
+        assert name in plan.actions[0].argv, family
 
 
 def test_terminator_second_run_and_changed_file(make_ctx, tmp_path, isolated_home, paths):
-    ctx = context(make_ctx, tmp_path, runner=runner_for(installed=("terminator",), programs={"terminator": "/usr/bin/terminator"}))
+    fonts = Fonts(["JetBrains Mono", "DejaVu Sans", "DejaVu Sans Mono"])
+    ctx = context(make_ctx, tmp_path, runner=runner_for(installed=("terminator",), fonts=fonts,
+                                                        programs={"terminator": "/usr/bin/terminator"}))
     run(TerminatorModule(), ctx)
     assert TerminatorModule().plan(ctx, {}).empty  # idempotent
     target = isolated_home / ".config/terminator/config"
@@ -75,7 +96,7 @@ def test_terminator_symlink_is_not_replaced(make_ctx, tmp_path, isolated_home):
     target.symlink_to(real)
     ctx = context(make_ctx, tmp_path, runner=runner_for(installed=("terminator",)))
     plan = TerminatorModule().plan(ctx, {})
-    assert not any(a.kind == "file" for a in plan.actions) and any("symlink" in n for n in plan.notes)
+    assert not any(a.id == "file:terminator" for a in plan.actions) and any("symlink" in n for n in plan.notes)
 
 
 # ------------------------------------------------------------------ Kitty
@@ -106,7 +127,8 @@ def test_kitty_theme_from_a_pinned_source_goes_into_the_block(make_ctx, tmp_path
     conf.write_text("font_size 13\n")
     ctx = context(make_ctx, tmp_path, runner=runner_for(installed=("kitty",)))
     plan, _, _ = run(KittyModule(), ctx, {"kitty_theme": "dracula"})
-    assert [a.kind for a in plan.actions] == ["git", "file"]
+    assert own_kinds(plan) == ["package", "git", "file"]  # package: JetBrainsMono Nerd Font (K-2)
+    assert plan.actions[0].argv[-1] == "ttf-jetbrains-mono-nerd"
     text = conf.read_text()
     assert text.startswith("font_size 13\n" + BEGIN) and "include " in text and "Dracula.conf" in text
     fetch = next(c.argv for c in ctx.runner.calls if "fetch" in c.argv)
@@ -177,7 +199,8 @@ def starship_runner(family="arch", **kw):
 
 
 def test_starship_preset_written_and_user_edits_kept(make_ctx, tmp_path, isolated_home, paths):
-    ctx = context(make_ctx, tmp_path, runner=starship_runner(installed=("starship",), programs={"starship": "/usr/bin/starship"}))
+    ctx = context(make_ctx, tmp_path, runner=starship_runner(installed=("starship",), programs={"starship": "/usr/bin/starship"},
+                                                             fonts=Fonts(["JetBrainsMono Nerd Font", "DejaVu Sans Mono"])))
     plan, result, checks = run(StarshipModule(), ctx, {"starship_preset": "pastel"})
     target = isolated_home / ".config/starship.toml"
     assert target.read_text().startswith("# pastel preset") and (paths.state_dir / STATE).exists()
@@ -191,8 +214,8 @@ def test_starship_preset_written_and_user_edits_kept(make_ctx, tmp_path, isolate
 def test_starship_installed_by_this_run_writes_the_preset_after_install(make_ctx, tmp_path, isolated_home):
     ctx = context(make_ctx, tmp_path, runner=starship_runner())
     plan, result, _ = run(StarshipModule(), ctx, {"starship_preset": "pastel"})
-    assert [a.kind for a in plan.actions] == ["package", "starship-preset"]
-    assert plan.actions[0].argv[-1] == "starship" and result.status == "completed"
+    assert own_kinds(plan) == ["package", "starship-preset"]
+    assert {"starship", "ttf-jetbrains-mono-nerd"} <= set(plan.actions[0].argv) and result.status == "completed"
     assert (isolated_home / ".config/starship.toml").exists()
 
 

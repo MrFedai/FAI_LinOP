@@ -27,9 +27,11 @@ from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.dotfiles.diff import FileChange, read_bytes
 from fai_linop.fonts.manager import (  # noqa: F401 - FileAction / file_action are re-exported for the modules
     FileAction,
+    FontSteps,
     StepOutcome,
     apply_actions,
     file_action,
+    font_steps,
     package_manager,
     rollback_files,
     unsupported_family,
@@ -345,17 +347,25 @@ class TerminalModule(Module):
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         out = StepPlan()
-        ids = self.package_ids(ctx, answers)
+        dotfiles = self.font_dotfiles(ctx, answers)
+        fonts = font_steps(ctx, dotfiles) if dotfiles else FontSteps()
+        ids = list(dict.fromkeys([*self.package_ids(ctx, answers), *fonts.packages]))
         if ids:  # installed packages are skipped by the planner (idempotent)
             pkg = package_manager(ctx).plan_install(ids, approved=self.approved_repos(ctx, answers),
                                                     module_id=self.id)
             out.actions += pkg.actions
             out.notes += pkg.notes
         self.steps(ctx, answers, out)
+        out.notes += fonts.notes  # "font JetBrains Mono: package …" in this module's own summary (K-2)
+        out.actions += fonts.finish(out.actions)
         return Plan(self.id, out.actions, out.notes)
 
     def package_ids(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
         return list(self.packages)
+
+    def font_dotfiles(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
+        """requirements.toml ``dotfile`` values whose fonts this module installs itself (K-2; no desktop needed, D12)."""
+        return []
 
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
         result = apply_actions(ctx, self.id, plan.actions, {"git": clone_handler, "chsh": chsh_handler})

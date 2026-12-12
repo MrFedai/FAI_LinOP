@@ -127,7 +127,8 @@ def test_full_dry_run_asks_nothing_about_deferred_modules(console, paths, monkey
     runner = FakeRunner()
     code = main(["--dry-run"], console=console, runner=runner, system="Linux", euid=1000)
     assert code == 0, output(console)
-    assert walked == [m.id for m in default_registry().modules()] and len(walked) == 21
+    assert walked == [m.id for m in default_registry().flow()] and len(walked) == 20  # fonts.manager: K-2
+    assert "fonts.manager" not in walked and not [p for p in prompts if "font" in p.lower()]
     assert prompts and not [p for p in prompts for t in deferred_titles() if t in p]
     assert runner.executed_mutating == []
 

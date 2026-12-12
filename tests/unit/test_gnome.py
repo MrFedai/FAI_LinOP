@@ -161,7 +161,7 @@ def test_rendered_gno_conf_differs_from_the_repo_only_by_d18(make_ctx, tmp_path)
     assert check("gno", REPO_GNO.read_bytes(), rendered, inputs.user) == []  # BlackArch off is the default
     text = rendered.decode()
     for kept in ("color-scheme='prefer-dark'", "gtk-theme='adw-gtk3-dark'", "font-name='Adwaita Sans 11'",
-                 "monospace-font-name='Adwaita Mono 11'", "binding='<Alt>Return'",
+                 "monospace-font-name='JetBrains Mono 11'", "binding='<Alt>Return'",
                  "favorite-apps=['org.gnome.Nautilus.desktop', 'terminator.desktop', 'google-chrome.desktop', 'org.telegram.desktop.desktop', 'com.anthropic.Claude.desktop']"):
         assert kept in text  # dark theme, fonts (CFG-016), keybindings, favourites survive unchanged
     assert "picture-uri=''" in text and "picture-options='none'" in text and "USER_PLACEHOLDER" not in text
@@ -364,9 +364,13 @@ def test_plan_apply_verify_on_arch(make_ctx, tmp_path):
     module = module_for(tmp_path)
     plan, result, checks = run(module, ctx)
     kinds = [a.kind for a in plan.actions]
-    assert kinds[-2:] == ["dconf", "extension"] and "package" in kinds
+    assert kinds[-4:] == ["dconf", "extension", "file", "command"] and "package" in kinds
+    assert [a.id for a in plan.actions][-2:] == ["file:50-linop-fallback.conf", "fc-cache"]  # K-2: own fonts
     package_argv = [" ".join(a.argv) for a in plan.actions if a.kind == "package"]
-    assert any("adw-gtk-theme" in p and "wl-clipboard" in p for p in package_argv)
+    assert any("adw-gtk-theme" in p and "wl-clipboard" in p and "ttf-jetbrains-mono" in p for p in package_argv)
+    notes = "\n".join(str(n) for n in plan.notes)
+    assert "gno.conf · font JetBrains Mono: native" in notes and "gno.conf · font Adwaita Sans: fallback" in notes
+    assert notes.count("gno.conf · font Adwaita Sans") == 1  # one line per font, from the font steps
     assert any("yay" in p and "gnome-shell-extension-clipboard-indicator" in p for p in package_argv)  # Q2: AUR ok
     dconf_action = next(a for a in plan.actions if a.kind == "dconf")
     assert dconf_action.diff and "color-scheme" in dconf_action.diff  # key diff always shown (D10)
@@ -398,7 +402,7 @@ def test_failed_load_says_how_to_get_the_app_folders_back(make_ctx, tmp_path):
 
 
 def test_second_run_has_nothing_to_load(make_ctx, tmp_path):
-    installed = ("adw-gtk-theme", "wl-clipboard", "gnome-shell-extension-clipboard-indicator")
+    installed = ("adw-gtk-theme", "wl-clipboard", "gnome-shell-extension-clipboard-indicator", "ttf-jetbrains-mono")
     ctx, dconf = gnome_ctx(make_ctx, tmp_path, installed=installed)
     module = module_for(tmp_path)
     run(module, ctx)

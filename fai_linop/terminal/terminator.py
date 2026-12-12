@@ -2,9 +2,10 @@
 
 The config is the owner's (colours, transparency, palette, cursor, scrollback, window layout, font size): it goes
 through the M4 dotfile manager (rule ``verbatim``: no D18 substitution exists for it), so an overwrite always shows
-its diff and keeps a verified backup in the journal (D10). Its dependencies (the Terminator program, Adwaita Mono)
-are resolved by D35 and listed in the summary; a missing Adwaita Mono is covered by the Fonts module's fontconfig
-fallback — the dotfile itself is never edited (D34e).
+its diff and keeps a verified backup in the journal (D10). Its dependencies (the Terminator program, JetBrains Mono)
+are resolved by D35 and listed in the summary; the font is installed by this module itself (``font_steps``, K-2:
+also without GNOME, D12) and a font the distribution does not package is covered by the fontconfig fallback — the
+dotfile itself is never edited (D34e).
 """
 
 from __future__ import annotations
@@ -38,6 +39,9 @@ class TerminatorModule(EmulatorModule):
     def profile_section(self) -> str:
         return "terminal"
 
+    def font_dotfiles(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
+        return [DOTFILE.source]  # JetBrains Mono, also without GNOME (K-2, D12)
+
     def steps(self, ctx: Context, answers: dict[str, Any], out: StepPlan) -> None:
         home = home_of()
         inputs = deploy.inputs_from(ctx.profile, user=getuser(), home=home)
@@ -60,7 +64,8 @@ class TerminatorModule(EmulatorModule):
 
 
 def dependency_lines(ctx: Context, dotfile: str) -> list[str]:
-    """D35: how every dependency of ``dotfile`` is satisfied on this distribution (never silent)."""
+    """D35: how every dependency of ``dotfile`` is satisfied on this distribution (never silent). Fonts are left
+    out: the module's own font steps give their lines (``font_steps``, K-2)."""
     pm = package_manager(ctx)
     table = RequirementTable.load()
     fonts = FontInspector(ctx.runner)
@@ -75,4 +80,5 @@ def dependency_lines(ctx: Context, dotfile: str) -> list[str]:
 
     resolver = Resolver(pm.column, catalog=pm.catalog, table=table, fonts=chains, version=pm.version,
                         flatpak_fallback=pm.flatpak_fallback, probe=present)
-    return [Note(f"dependency {row.line}", row.short) for row in resolver.resolve_all(table.for_dotfiles([dotfile]))]
+    rows = [r for r in table.for_dotfiles([dotfile]) if r.kind != "font"]
+    return [Note(f"dependency {row.line}", row.short) for row in resolver.resolve_all(rows)]

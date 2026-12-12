@@ -8,6 +8,7 @@ from fai_linop.core.runner import Result
 from fai_linop.desktop import xfce
 from fai_linop.desktop.xfce import XfceModule
 from fai_linop.detect.session import Session
+from fai_linop.fonts.manager import font_steps, write_file
 from m5kit import context, run, runner_for
 
 PROGRAMS = {"xfconf-query": "/usr/bin/xfconf-query", "gsettings": "/usr/bin/gsettings"}
@@ -76,6 +77,13 @@ def setup(make_ctx, tmp_path, *, family="arch", desktop="xfce", shortcuts=None, 
 
 def by_id(plan):
     return {a.id: a for a in plan.actions}
+
+
+def fonts_ready(ctx):
+    """gno.conf's fonts already handled by an earlier run: FAI_LinOP's fontconfig file is in place (K-2)."""
+    steps = font_steps(ctx, ["configs/gno.conf"])
+    if steps.file is not None:
+        assert write_file(ctx, "earlier-run", steps.file.change).ok
 
 
 ANSWERS = {"theme": "dark", "shortcuts": True, "replace_conflicts": False}
@@ -164,17 +172,31 @@ def test_theme_falls_back_to_builtin_adwaita_where_adw_is_not_packaged(make_ctx,
     plan = XfceModule().plan(ctx, {**ANSWERS, "theme": "light", "shortcuts": False})
     actions = by_id(plan)
     assert actions["xfce:xsettings:/Net/ThemeName"].argv[-1] == "Adwaita"
-    assert not any(a.kind == "package" for a in plan.actions)
+    assert not any("adw-gtk" in " ".join(a.argv) for a in plan.actions if a.kind == "package")  # fonts may install
     assert any("built-in Adwaita" in n for n in plan.notes)
     assert "gsettings:color-scheme" not in actions  # light = 'default' already
 
 
 def test_theme_already_set_is_idempotent(make_ctx, tmp_path):
     xs = {"/Net/ThemeName": "adw-gtk3-dark", "/Net/IconThemeName": "Adwaita", "/Gtk/CursorThemeName": "default",
-          "/Gtk/CursorThemeSize": "24", "/Gtk/FontName": "Adwaita Sans 11", "/Gtk/MonospaceFontName": "Adwaita Mono 11"}
-    ctx, _, _ = setup(make_ctx, tmp_path, xsettings=xs, installed=["adw-gtk-theme"], scheme="prefer-dark")
+          "/Gtk/CursorThemeSize": "24", "/Gtk/FontName": "Adwaita Sans 11", "/Gtk/MonospaceFontName": "JetBrains Mono 11"}
+    ctx, _, _ = setup(make_ctx, tmp_path, xsettings=xs, installed=["adw-gtk-theme", "ttf-jetbrains-mono"],
+                      scheme="prefer-dark")
+    fonts_ready(ctx)
     plan = XfceModule().plan(ctx, {**ANSWERS, "shortcuts": False})
     assert plan.empty
+
+
+def test_look_installs_the_gno_conf_fonts_itself(make_ctx, tmp_path):
+    """K-2: the look sets Adwaita Sans / JetBrains Mono, so Xfce installs them where packaged (no Fonts question)."""
+    ctx, _, _ = setup(make_ctx, tmp_path)
+    plan = XfceModule().plan(ctx, {**ANSWERS, "shortcuts": False})
+    assert [a.id for a in plan.actions][-2:] == ["file:50-linop-fallback.conf", "fc-cache"]
+    assert any("ttf-jetbrains-mono" in a.argv for a in plan.actions if a.kind == "package")
+    notes = "\n".join(str(n) for n in plan.notes)
+    assert "gno.conf · font JetBrains Mono: native" in notes and "gno.conf · font Adwaita Sans: fallback" in notes
+    keep = XfceModule().plan(ctx, {**ANSWERS, "theme": "keep", "shortcuts": False})
+    assert not any(a.id in ("file:50-linop-fallback.conf", "fc-cache") for a in keep.actions)
 
 
 def test_wallpaper_solid_black_by_default_and_file_mode(make_ctx, tmp_path):
@@ -206,7 +228,7 @@ def test_no_backdrop_yet_is_reported(make_ctx, tmp_path):
 def test_apply_verify_rollback(make_ctx, tmp_path):
     props = {f"{BACKDROP}/last-image": "x.jpg", f"{BACKDROP}/rgba1": ["0.1", "0.2", "0.3", "1.0"]}
     ctx, _, store = setup(make_ctx, tmp_path, shortcuts=dict(READY), xsettings={"/Net/ThemeName": "Adwaita"},
-                          desktop_props=props, installed=["adw-gtk-theme"])
+                          desktop_props=props, installed=["adw-gtk-theme", "ttf-jetbrains-mono"])
     before = {k: dict(v) for k, v in store.channels.items()}
     module = XfceModule()
     plan, result, checks = run(module, ctx, ANSWERS)

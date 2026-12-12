@@ -26,8 +26,9 @@ D18 #1 additions (owner 2026-12-11, v4.1.1), all detected read-only:
     installed (its exported .desktop file exists, the native one does not); both or native only: gno.conf's name;
   * no profile picture and the user's own picture set in dconf: the wallpaper keys are left out ("kept (yours)").
 
-What gno.conf references and this distribution lacks (adw-gtk3 theme, Adwaita fonts) is reported by the D35
-resolver, never patched into the file.
+What gno.conf references and this distribution lacks (adw-gtk3 theme, Adwaita Sans) is reported by the D35
+resolver, never patched into the file. gno.conf's fonts (Adwaita Sans, JetBrains Mono) are installed by this module
+itself where packaged, with FAI_LinOP's fontconfig fallback for the rest (``font_steps``, K-2, D34e).
 """
 
 from __future__ import annotations
@@ -48,8 +49,8 @@ from fai_linop.desktop.theme import BUILTIN_GTK_DARK
 from fai_linop.desktop.base import DesktopModule, running_desktop, session_of
 from fai_linop.dotfiles import deploy as dot_deploy
 from fai_linop.dotfiles.substitute import CHROME_DESKTOP, Wallpaper
-from fai_linop.fonts.manager import (StepOutcome, apply_actions, distribution, package_manager, rollback_files,
-                                     verify_files)
+from fai_linop.fonts.manager import (StepOutcome, apply_actions, distribution, font_steps, package_manager,
+                                     rollback_files, verify_files)
 from fai_linop.package.pacman import PACMAN_CONF
 from fai_linop.require.resolver import home_of
 from fai_linop.security import blackarch as blackarch_module
@@ -302,12 +303,15 @@ class GnomeModule(DesktopModule):
         # Either way plan_wallpaper's one line is the result, the D35 row would only repeat it (v4.1.1 406)
         if keep or ctx.profile.setting("wallpaper", "mode") != "file":
             rows = [r for r in rows if r.requirement.id != WALLPAPER_REQUIREMENT]
-        self.report(plan, rows)
+        fonts = font_steps(ctx, self.dotfiles)  # gno.conf's fonts: this module installs them itself (K-2)
+        self.report(plan, [r for r in rows if r.requirement.kind != "font"])
+        plan.notes += fonts.notes
         if gtk:
             plan.notes.append(f"adw-gtk3-dark not available here: gtk-theme → {gtk}")
         clipboard = bool(answers.get("clipboard_indicator",
                                      self.clipboard_method(ctx) not in ("unavailable", "unknown")))
-        ids = self.installable(rows, APPEARANCE_PKGS + ((CLIPBOARD_PKG,) if clipboard else ()))
+        ids = self.installable(rows, APPEARANCE_PKGS + ((CLIPBOARD_PKG,) if clipboard else ())) + \
+            [p for p in fonts.packages if p not in APPEARANCE_PKGS]
         if ids:
             pkg = package_manager(ctx).plan_install(
                 ids, approved=("aur",) if clipboard and CLIPBOARD_PKG in ids else (), module_id=self.id)
@@ -346,6 +350,7 @@ class GnomeModule(DesktopModule):
         plan.notes += notes
         if action is not None:
             plan.actions.append(action)
+        plan.actions += fonts.finish(plan.actions)  # fontconfig fallback file + fc-cache (D34e)
         return plan
 
     def inputs(self, ctx: Context) -> Any:

@@ -46,6 +46,9 @@ class KittyModule(EmulatorModule):
     def profile_section(self) -> str:
         return "terminal"
 
+    def font_dotfiles(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
+        return ["generated:kitty.conf"]  # JetBrainsMono Nerd Font (K-2)
+
     def questions(self, ctx: Context) -> list[Question]:
         return [Question("kitty_theme", "Which Kitty theme?", kind="choice",
                          default=ctx.profile.setting("terminal", "kitty_theme"), choices=THEMES,

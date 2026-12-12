@@ -299,7 +299,8 @@ class KdeModule(GeneratedDesktop):
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         plan = Plan(self.id)
-        look, notes = plan_look(ctx, theme.theme_mode(answers, ctx))
+        mode = theme.theme_mode(answers, ctx)
+        look, notes = plan_look(ctx, mode)
         plan.actions += look
         plan.notes += notes
         wall, notes = plan_wallpaper(ctx)
@@ -311,4 +312,6 @@ class KdeModule(GeneratedDesktop):
             keys = plan_shortcuts(ctx, model, replace=bool(answers.get("replace_conflicts")))
             plan.actions += keys.actions
             plan.notes += keys.notes
+        if mode != "keep":  # the look sets the fonts: install them (K-2)
+            self.plan_fonts(ctx, plan)
         return plan

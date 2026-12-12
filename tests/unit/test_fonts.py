@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import tomllib
 import xml.etree.ElementTree as ET
 
 import pytest
 
+from fai_linop.cli import pick_modules
 from fai_linop.core.journal import read_journal
+from fai_linop.core.registry import default_registry
 from fai_linop.fonts import fallback
 from fai_linop.fonts.manager import (
     FontData,
@@ -14,15 +17,19 @@ from fai_linop.fonts.manager import (
     FontsModule,
     charset,
     fc_escape,
+    font_steps,
     match_check,
     requested_fonts,
     wanted_dotfiles,
+    write_file,
 )
-from fai_linop.core.profile import Profile
+from fai_linop.core.profile import Profile, validate_profile
+from fai_linop.terminal.terminator import TerminatorModule
 from m5kit import USER, Fonts, context, mutating, run, runner_for
 
 OWNER = ('[modules]\n"terminal.terminator" = true\n"fonts.manager" = true\n[terminal]\nemulator = "terminator"\n'
          '[desktop]\nprimary = "none"\n')  # the GNOME fonts (CFG-016) are covered in test_gnome_fonts_* below
+GNOME = OWNER.replace('primary = "none"', 'primary = "gnome"')  # + gno.conf: Adwaita Sans (fallback on Arch)
 DATA = FontData.load()
 
 
@@ -92,10 +99,17 @@ def test_fallback_follows_the_profile_order(make_ctx, tmp_path, isolated_home):
 
 
 # ------------------------------------------------------------------ requested fonts / Nerd Font only on demand
-def test_owner_profile_requests_adwaita_mono_and_no_nerd_font_without_a_setting():
+def test_owner_profile_requests_jetbrains_mono_and_no_nerd_font_without_a_setting():
     profile = Profile(path=None, text=OWNER)  # type: ignore[arg-type]
     names = {r.name for r in requested_fonts(profile, DATA)}
-    assert names == {"Adwaita Mono"}  # Terminator only (no GNOME module in this profile, no Kitty / Zsh / Starship)
+    assert names == {"JetBrains Mono"}  # Terminator only (K-3; no GNOME module in this profile, no Kitty / Zsh / Starship)
+
+
+@pytest.mark.parametrize("desktop", ["kde", "xfce"])
+def test_kde_and_xfce_bring_the_gno_conf_fonts(desktop):
+    """The ArCoN look on KDE / Xfce sets gno.conf's fonts (desktop/theme.py), so the profile asks for them too."""
+    profile = Profile(path=None, text=OWNER.replace('primary = "none"', f'primary = "{desktop}"'))  # type: ignore[arg-type]
+    assert {r.name for r in requested_fonts(profile, DATA)} == {"Adwaita Sans", "JetBrains Mono"}
 
 
 @pytest.mark.parametrize("extra, nerd", [
@@ -114,36 +128,36 @@ def test_nerd_font_only_when_a_setting_needs_it(extra, nerd):
 
 
 def test_gnome_fonts_are_requested_with_their_chains(make_ctx, tmp_path, isolated_home):
-    """CFG-016: gno.conf asks for Adwaita Sans 11 / Adwaita Mono 11; both get an alias, the dotfile stays as it is."""
-    profile = OWNER.replace('primary = "none"', 'primary = "gnome"')
-    ctx = context(make_ctx, tmp_path, profile=profile)
+    """CFG-016: gno.conf asks for Adwaita Sans 11 / JetBrains Mono 11 (K-3); both get an alias, the dotfile stays."""
+    ctx = context(make_ctx, tmp_path, profile=GNOME)
     run(FontsModule(), ctx)
     root = ET.fromstring(target(isolated_home).read_bytes())
     families = {a.findtext("family") for a in root.findall("alias")}
-    assert families == {"Adwaita Sans", "Adwaita Mono"}
+    assert families == {"Adwaita Sans", "JetBrains Mono"}
 
 
 # ------------------------------------------------------------------ plan / apply / verify
 def test_missing_requested_font_falls_back_and_is_reported(make_ctx, tmp_path, isolated_home):
-    """Arch, Adwaita Mono not installed, no verified Arch package (reported), JetBrains Mono installed -> fallback only."""
-    fonts = Fonts(["JetBrains Mono", "DejaVu Sans Mono"], match={"Adwaita Mono": "JetBrains Mono"})
-    ctx = context(make_ctx, tmp_path, runner=runner_for(fonts=fonts), profile=OWNER)
+    """Arch, Adwaita Sans not installed, no verified Arch package (reported), Noto Sans installed -> fallback only."""
+    fonts = Fonts(["JetBrains Mono", "Noto Sans", "DejaVu Sans Mono"], match={"Adwaita Sans": "Noto Sans"})
+    ctx = context(make_ctx, tmp_path, runner=runner_for(fonts=fonts), profile=GNOME)
     plan, result, checks = run(FontsModule(), ctx)
     assert [a.id for a in plan.actions] == ["file:50-linop-fallback.conf", "fc-cache"]
     notes = "\n".join(plan.notes)
-    assert "Adwaita Mono: fallback" in notes and "not verified" in notes
+    assert "Adwaita Sans: fallback" in notes and "not verified" in notes
+    assert "font JetBrains Mono: already present" in notes
     assert result.status == "completed" and all(c.ok for c in checks), checks
     assert ("fc-cache", "-f") in [c.argv for c in ctx.runner.calls]
-    assert b"<family>Adwaita Mono</family>" in target(isolated_home).read_bytes()
+    assert b"<family>Adwaita Sans</family>" in target(isolated_home).read_bytes()
 
 
 def test_installed_requested_font_wins(make_ctx, tmp_path):
-    fonts = Fonts(["Adwaita Mono", "JetBrains Mono"])
+    fonts = Fonts(["JetBrains Mono", "DejaVu Sans Mono"])
     ctx = context(make_ctx, tmp_path, runner=runner_for(fonts=fonts), profile=OWNER)
     plan, result, checks = run(FontsModule(), ctx)
     assert "already present" in "\n".join(plan.notes)
-    fc = next(c for c in checks if c.name == "fc-match:Adwaita Mono")
-    assert fc.ok and fc.detail.startswith("Adwaita Mono")
+    fc = next(c for c in checks if c.name == "fc-match:JetBrains Mono")
+    assert fc.ok and fc.detail.startswith("JetBrains Mono")
 
 
 def test_fc_match_check_fails_when_the_chain_is_not_used():
@@ -169,19 +183,20 @@ def test_mapped_missing_nerd_font_is_installed_on_arch_only(make_ctx, tmp_path):
 
 
 def test_empty_chain_installs_one_mapped_family(make_ctx, tmp_path):
-    ctx = context(make_ctx, tmp_path, runner=runner_for(fonts=Fonts(["Some Sans"])), profile=OWNER)
+    """Adwaita Sans falls back on Arch; no family of the sans chain is installed -> the first mapped one is."""
+    ctx = context(make_ctx, tmp_path, runner=runner_for(fonts=Fonts(["Some Sans", "JetBrains Mono"])), profile=GNOME)
     plan = FontsModule().plan(ctx, {})
     install = next(a for a in plan.actions if a.kind == "package")
-    assert install.argv[-1] == "ttf-jetbrains-mono"  # first mapped family of the monospace chain, one package
-    assert "JetBrains Mono is installed to back it" in "\n".join(plan.notes)
+    assert install.argv[-1] == "ttf-dejavu"  # DejaVu Sans: first mapped family of the sans chain, one package
+    assert "DejaVu Sans is installed to back it" in "\n".join(plan.notes)
 
 
 def test_glyph_problem_is_reported_in_the_plan_and_fails_verify(make_ctx, tmp_path):
-    fonts = Fonts(["JetBrains Mono"], lacking={"JetBrains Mono": "ı"}, match={"Adwaita Mono": "JetBrains Mono"})
+    fonts = Fonts(["JetBrains Mono"], lacking={"JetBrains Mono": "ı"})
     ctx = context(make_ctx, tmp_path, runner=runner_for(fonts=fonts), profile=OWNER)
     plan, _, checks = run(FontsModule(), ctx)
     assert "font JetBrains Mono: no Turkish glyph(s) ı" in "\n".join(plan.notes)
-    bad = next(c for c in checks if c.name == "turkish-glyphs:Adwaita Mono")
+    bad = next(c for c in checks if c.name == "turkish-glyphs:JetBrains Mono")
     assert not bad.ok and "ı" in bad.detail
 
 
@@ -197,7 +212,8 @@ def test_fontconfig_missing_is_installed_first(make_ctx, tmp_path):
 
 
 def test_second_run_is_idempotent(make_ctx, tmp_path, isolated_home, paths):
-    ctx = context(make_ctx, tmp_path, profile=OWNER)
+    ctx = context(make_ctx, tmp_path, runner=runner_for(fonts=Fonts(["JetBrains Mono", "DejaVu Sans Mono"])),
+                  profile=OWNER)
     run(FontsModule(), ctx)
     before = target(isolated_home).stat().st_mtime_ns
     plan = FontsModule().plan(ctx, {})
@@ -242,3 +258,67 @@ def test_unknown_distribution_is_blocked_not_crashed(make_ctx):
     ctx = make_ctx(profile_text=OWNER)
     problems = FontsModule().validate(ctx, {})
     assert problems and problems[0].blocking and "unknown distribution" in problems[0].message
+
+
+# ------------------------------------------------------------------ K-2: each module installs its own fonts
+def test_fonts_module_is_not_in_the_full_run_but_stays_runnable():
+    """K-2 (owner 2026-12-12): no "Set up fonts?" in the staged run or `linop apply`; `-m fonts` and the menu stay."""
+    registry = default_registry()
+    assert "fonts.manager" not in [m.id for m in registry.flow()]
+    assert "terminal.terminator" in [m.id for m in registry.flow()]
+    assert [m.id for m in pick_modules(registry, "fonts")] == ["fonts.manager"]
+    assert "fonts.manager" in [m.id for m in registry.for_menu("personal")]
+
+
+def test_old_profile_answer_for_fonts_is_read_and_ignored():
+    data = tomllib.loads(OWNER)
+    assert data["modules"]["fonts.manager"] is True and validate_profile(data) == []
+
+
+def test_font_steps_of_a_dotfile_and_the_shared_file(make_ctx, tmp_path, isolated_home):
+    ctx = context(make_ctx, tmp_path, profile=OWNER)
+    steps = font_steps(ctx, ["configs/terminator/config"])
+    assert steps.packages == ["font-jetbrains-mono"] and steps.names == {"ttf-jetbrains-mono"}
+    assert steps.file is not None and steps.file.id == "file:50-linop-fallback.conf"
+    notes = "\n".join(str(n) for n in steps.notes)
+    assert "terminator/config · font JetBrains Mono: native — package ttf-jetbrains-mono" in notes
+    assert [a.id for a in steps.finish([])] == ["file:50-linop-fallback.conf", "fc-cache"]
+    assert font_steps(ctx, []).finish([]) == [] and font_steps(ctx, ["configs/hypr/hypridle.conf"]).packages == []
+
+
+def test_shared_file_is_the_same_whichever_module_writes_it(make_ctx, tmp_path, isolated_home):
+    """The fontconfig file is rendered from every font of the profile: Terminator's plan and GNOME's are the same
+    bytes, so the second module plans nothing for it; installed fonts: no install, no fc-cache (idempotent)."""
+    fonts = Fonts(["JetBrains Mono", "Noto Sans", "DejaVu Sans Mono"])
+    ctx = context(make_ctx, tmp_path, runner=runner_for(fonts=fonts), profile=GNOME)
+    first = font_steps(ctx, ["configs/terminator/config"])
+    second = font_steps(ctx, ["configs/gno.conf"])
+    assert first.file.change.new == second.file.change.new
+    run(TerminatorModule(), ctx)
+    after = font_steps(ctx, ["configs/gno.conf"])
+    assert after.packages == [] and after.file is None and after.finish([]) == []
+
+
+def test_terminator_installs_its_font_without_gnome(make_ctx, tmp_path, isolated_home):
+    """D12: Terminator's font comes with Terminator, no desktop module needed."""
+    ctx = context(make_ctx, tmp_path, profile=OWNER)
+    plan = TerminatorModule().plan(ctx, {})
+    install = next(a for a in plan.actions if a.kind == "package")
+    assert "ttf-jetbrains-mono" in install.argv
+    assert [a.id for a in plan.actions][-2:] == ["file:50-linop-fallback.conf", "fc-cache"]
+
+
+def test_module_font_steps_in_a_dry_run_write_nothing(make_ctx, tmp_path, isolated_home, paths):
+    ctx = context(make_ctx, tmp_path, profile=OWNER, dry_run=True)
+    plan, result, _ = run(TerminatorModule(), ctx)
+    assert plan.actions and result.status == "completed"
+    assert not target(isolated_home).exists() and ctx.runner.executed_mutating == []
+
+
+def test_second_module_finds_the_file_written_in_a_batch_run(make_ctx, tmp_path, isolated_home):
+    """`linop apply` plans every module first: the second plan of the same file finds it already written."""
+    ctx = context(make_ctx, tmp_path, profile=OWNER)
+    first = font_steps(ctx, ["configs/terminator/config"]).file
+    second = font_steps(ctx, ["configs/terminator/config"]).file
+    assert write_file(ctx, "terminal.terminator", first.change).ok
+    assert write_file(ctx, "terminal.zsh", second.change).ok  # same bytes: nothing to do, not "changed since"

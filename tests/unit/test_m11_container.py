@@ -29,7 +29,7 @@ REPO = Path(__file__).resolve().parents[2]
 PROFILE = REPO / "tests" / "integration" / "container.toml"
 HELPER = REPO / "tests" / "integration" / "container_check.py"
 CI = REPO / ".github" / "workflows" / "ci.yml"
-SAFE_MODULES = {"apps.install", "terminal.terminator", "terminal.zsh", "fonts.manager"}
+SAFE_MODULES = {"apps.install", "terminal.terminator", "terminal.zsh"}  # fonts.manager: not in `apply` (K-2)
 SAFE_KINDS = {"package", "file", "git", "chsh", "command"}
 SAFE_COMMANDS = {"fc-cache", "pacman.refresh", "apt.refresh", "dnf.refresh"}
 
@@ -54,7 +54,7 @@ def helper():
 
 def enabled_modules():
     profile = Profile.load(PROFILE)
-    return [m for m in default_registry().modules() if profile.module_enabled(m.id)]
+    return [m for m in default_registry().flow() if profile.module_enabled(m.id)]  # what `linop apply` runs
 
 
 # ------------------------------------------------------------------ profile

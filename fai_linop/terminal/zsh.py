@@ -16,6 +16,7 @@ from typing import Any
 from fai_linop.core.module import Context, Question
 from fai_linop.core.profile import ZSH_THEME_HINTS, ZSH_THEMES
 from fai_linop.dotfiles.diff import SAME, read_bytes
+from fai_linop.fonts.manager import zsh_font_dotfiles
 from fai_linop.require.resolver import home_of
 from fai_linop.terminal import (
     StepPlan,
@@ -85,6 +86,9 @@ class ZshModule(ShellModule):
                      choices=THEMES, hints=ZSH_THEME_HINTS, when=lambda answers: bool(answers.get("ohmyzsh"))),
         ]
 
+    def font_dotfiles(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
+        return zsh_font_dotfiles(answers)  # agnoster / powerlevel10k: Powerline + Nerd glyphs (K-2)
+
     def package_ids(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
         ids = ["zsh"]
         if answers.get("ohmyzsh"):
@@ -128,8 +132,8 @@ class ZshModule(ShellModule):
             else:
                 theme = "powerlevel10k/powerlevel10k"
         if theme in ("agnoster", "powerlevel10k/powerlevel10k"):
-            out.notes.append(f"{theme.split('/')[0]} draws Powerline / Nerd glyphs: the Fonts module installs "
-                             "JetBrainsMono Nerd Font where packaged, otherwise reports the fallback (D35)")
+            out.notes.append(f"{theme.split('/')[0]} draws Powerline / Nerd glyphs: their fonts are installed here "
+                             "where packaged, otherwise the fallback is reported (font lines below, D35)")
 
         plugins: list[str] = []
         for name in ctx.profile.setting("shell", "zsh_plugins"):

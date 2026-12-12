@@ -4,11 +4,15 @@
 (``fc-list : family``), what a request resolves to (``fc-match``) and glyph coverage (``fc-list '<family>:charset=…'``,
 Turkish ç ğ ı İ ö ş ü + a few general Unicode signs).
 
-``FontsModule`` (``fonts.manager``) installs the fonts the selected dotfiles ask for when the distribution packages
-them (mapping: data/packages.toml, M3), backs each fallback chain with one installable family when none of it is
-present, writes FAI_LinOP's own fontconfig file (``fallback.py``: diff + verified backup + journal, idempotent),
-refreshes the cache (``fc-cache``) and verifies with ``fc-match``. Nerd Fonts come in only through the settings that
-need them (Kitty, hyprlock, agnoster / powerlevel10k, Starship presets with icons). Nothing is downloaded (D35).
+``font_steps`` (K-2, v4.2.0) is the font part of a module's own plan: it installs the fonts the module's dotfiles
+ask for when the distribution packages them (mapping: data/packages.toml, M3), backs each fallback chain with one
+installable family when none of it is present, writes FAI_LinOP's own fontconfig file (``fallback.py``: diff +
+verified backup + journal, idempotent, the same bytes whichever module writes it) and refreshes the cache
+(``fc-cache``). The terminal, shell and desktop modules call it, so a terminal font is installed without GNOME (D12).
+``FontsModule`` (``fonts.manager``) runs the same steps for every font of the profile and verifies with ``fc-match``;
+it is no longer asked in the full run (``in_flow = False``), only ``linop -m fonts`` and the menu entry run it.
+Nerd Fonts come in only through the settings that need them (Kitty, hyprlock, agnoster / powerlevel10k, Starship
+presets with icons). Nothing is downloaded (D35).
 
 The small "managed steps" helpers at the end (``FileAction``, ``apply_actions``, ``rollback_files``,
 ``package_manager``) are shared with the terminal / shell modules, which depend on this package (never the reverse).
@@ -18,7 +22,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +41,7 @@ FONTS_TOML = Path(__file__).resolve().parent.parent / "data" / "fonts.toml"
 INSTALL_TIMEOUT = 3600.0
 ZSH_THEME_DOTFILE = "generated:zsh theme (agnoster / powerlevel10k)"
 STARSHIP_DOTFILE = "generated:starship.toml"
+GNO_CONF = "configs/gno.conf"
 
 
 # ===================================================================== data
@@ -131,19 +136,42 @@ class FontInspector:
 
 # ===================================================================== which fonts the profile needs
 def wanted_dotfiles(profile: Profile, data: FontData) -> list[str]:
-    """The requirements.toml ``dotfile`` values whose fonts this profile needs (D35, Nerd Font only on demand)."""
+    """The requirements.toml ``dotfile`` values whose fonts this profile needs (D35, Nerd Font only on demand).
+    KDE / Xfce set the gno.conf fonts (desktop/theme.py), so they bring gno.conf's font rows along."""
     dotfiles = dotfiles_for_profile(profile)
     if ZSH_THEME_DOTFILE in dotfiles and profile.setting("shell", "zsh_theme") not in data.nerd_zsh_themes:
         dotfiles.remove(ZSH_THEME_DOTFILE)
     if profile.module_enabled("terminal.starship") and \
             profile.setting("shell", "starship_preset") in data.nerd_starship_presets:
         dotfiles.append(STARSHIP_DOTFILE)
+    desktop = profile.setting("desktop", "primary")
+    if GNO_CONF not in dotfiles and (desktop in ("kde", "xfce") or profile.module_enabled("desktop.kde")
+                                     or profile.module_enabled("desktop.xfce")):
+        dotfiles.append(GNO_CONF)
     return dotfiles
 
 
-def requested_fonts(profile: Profile, data: FontData, table: RequirementTable | None = None) -> list[Requirement]:
+def fonts_of(dotfiles: Iterable[str], table: RequirementTable | None = None) -> list[Requirement]:
+    """The font rows (requirements.toml ``kind = "font"``) of ``dotfiles``."""
     table = table or RequirementTable.load()
-    return [r for r in table.for_dotfiles(wanted_dotfiles(profile, data)) if r.kind == "font"]
+    return [r for r in table.for_dotfiles(list(dict.fromkeys(dotfiles))) if r.kind == "font"]
+
+
+def requested_fonts(profile: Profile, data: FontData, table: RequirementTable | None = None) -> list[Requirement]:
+    return fonts_of(wanted_dotfiles(profile, data), table)
+
+
+def zsh_font_dotfiles(answers: Mapping[str, Any], data: FontData | None = None) -> list[str]:
+    """Oh-My-Zsh with a theme that draws Powerline / Nerd glyphs (agnoster, powerlevel10k) needs their fonts."""
+    data = data or FontData.load()
+    wanted = answers.get("ohmyzsh") and answers.get("zsh_theme") in data.nerd_zsh_themes
+    return [ZSH_THEME_DOTFILE] if wanted else []
+
+
+def starship_font_dotfiles(preset: Any, data: FontData | None = None) -> list[str]:
+    """A Starship preset with icons needs a Nerd Font (pure-preset needs none)."""
+    data = data or FontData.load()
+    return [STARSHIP_DOTFILE] if preset in data.nerd_starship_presets else []
 
 
 def aliases_for(requests: Iterable[Requirement], chains: Mapping[str, Sequence[str]]) -> dict[str, list[str]]:
@@ -168,6 +196,9 @@ class FontsModule(Module):
     reversible = True  # the fontconfig file is restored / removed; font packages are never rolled back (D6)
     order = 200
     menu = "personal"
+    # K-2 (owner 2026-12-12, v4.2.0): not asked in the full run — each module installs the fonts of its own dotfiles
+    # (font_steps); this module stays for `linop -m fonts` and the menu entry. A saved answer is read and ignored.
+    in_flow = False
 
     @property
     def profile_section(self) -> str:
@@ -190,52 +221,21 @@ class FontsModule(Module):
         return self.plan(ctx, {}).empty
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
+        """Every font the profile's dotfiles ask for in one plan (``linop -m fonts`` / the menu entry): the same
+        steps the terminal, shell and desktop modules take for their own dotfiles (``font_steps``)."""
         data = FontData.load()
-        insp = FontInspector(ctx.runner)
-        pm = package_manager(ctx)
-        chains = chains_of(ctx.profile)
         requests = requested_fonts(ctx.profile, data)
+        steps = font_steps(ctx, wanted_dotfiles(ctx.profile, data), data=data)
         plan = Plan(self.id)
-        ids: list[str] = [] if insp.available() else ["fontconfig"]
-
-        resolver = Resolver(pm.column, catalog=pm.catalog, fonts=chains, version=pm.version,
-                            flatpak_fallback=pm.flatpak_fallback, probe=lambda req: insp.has(req.name))
-        used_chains: list[str] = []
-        for row in resolver.resolve_all(requests):
-            plan.notes.append(row.note)
-            if row.present:
-                continue
-            if row.path == "native" and row.package is not None:
-                ids.append(row.package.id)
-            elif row.requirement.fallback not in used_chains:
-                used_chains.append(row.requirement.fallback)
-        for chain in used_chains:
-            if any(insp.has(f) for f in chains[chain]):
-                continue
-            pick = next((f for f in chains[chain] if data.package_for(f) in pm.catalog), "")
-            if pick:
-                ids.append(data.package_for(pick))
-                plan.notes.append(f"no font of the {chain} chain is installed: {pick} is installed to back it")
-            else:
-                plan.notes.append(f"no font of the {chain} chain ({', '.join(chains[chain])}) is installed and none "
-                                  "is mapped to a package: fontconfig's default font is used (reported, not guessed)")
         if requests:
             plan.notes.append("Nerd Font only where a setting needs it: "
                               + (", ".join(sorted({r.dotfile_name for r in requests if 'Nerd' in r.name})) or "none"))
-
-        pkg = pm.plan_install(list(dict.fromkeys(ids)), module_id=self.id)
-        plan.actions += pkg.actions
-        plan.notes += pkg.notes
-        plan.notes += glyph_report(insp, data, {r.name for r in requests} | {f for c in used_chains for f in chains[c]})
-
-        change = fallback_change(requests, chains)
-        if change is not None and change.status != SAME:
-            plan.actions.append(file_action(change, f"Write FAI_LinOP's fontconfig fallback file ~/{fallback.TARGET}"))
-        elif change is None:
+        else:
             plan.notes.append("no font is requested by the selected dotfiles: no fontconfig fallback file needed")
-        if plan.actions:
-            plan.actions.append(Action("fc-cache", "Refresh the font cache (fc-cache -f)", kind="command",
-                                       argv=("fc-cache", "-f")))
+        pkg = package_manager(ctx).plan_install(steps.packages, module_id=self.id)
+        plan.actions += pkg.actions
+        plan.notes += steps.notes + pkg.notes
+        plan.actions += steps.finish(plan.actions)
         return plan
 
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
@@ -264,6 +264,76 @@ class FontsModule(Module):
         result = rollback_files(ctx, self.id, entries)
         result.messages.append("font packages are not removed by rollback (D6)")
         return result
+
+
+# ===================================================================== a module's own fonts (K-2)
+@dataclass
+class FontSteps:
+    """The font part of one module's plan. ``packages`` go into the module's own install step (one install, not
+    two); ``finish`` gives what follows it: FAI_LinOP's fontconfig file, then ``fc-cache``."""
+
+    packages: list[str] = field(default_factory=list)  # logical ids of data/packages.toml
+    names: set[str] = field(default_factory=set)  # their native names: does the install step carry one?
+    notes: list[Any] = field(default_factory=list)
+    file: FileAction | None = None
+
+    def finish(self, planned: Sequence[Action]) -> list[Action]:
+        """The fontconfig file (when it changes) and ``fc-cache -f`` when a font package is really installed by
+        ``planned`` or the file changes — nothing at all on a second run (idempotent)."""
+        out: list[Action] = [self.file] if self.file is not None else []
+        installs = any(a.kind == "package" and self.names & set(a.argv) for a in planned)
+        if out or installs:
+            out.append(Action("fc-cache", "Refresh the font cache (fc-cache -f)", kind="command",
+                              argv=("fc-cache", "-f")))
+        return out
+
+
+def font_steps(ctx: Context, dotfiles: Iterable[str], *, data: FontData | None = None) -> FontSteps:
+    """The font steps of ``dotfiles`` (requirements.toml ``dotfile`` values; D35, D34e): one summary line per font,
+    the missing fonts the distribution packages (native only — no download, no Flatpak for fonts), one mapped family
+    when a fallback chain has none installed, the glyph report, and FAI_LinOP's fontconfig file.
+
+    The file is rendered from every font the PROFILE asks for plus these dotfiles' own (never from what this module
+    alone needs), so whichever module writes it first, the next one finds the same bytes and plans nothing for it.
+    Read-only: nothing is written or installed here (the dry run stays exact)."""
+    data = data or FontData.load()
+    table = RequirementTable.load()
+    own = fonts_of(dotfiles, table)
+    steps = FontSteps()
+    if not own:
+        return steps
+    insp = FontInspector(ctx.runner)
+    pm = package_manager(ctx)
+    chains = chains_of(ctx.profile)
+    ids: list[str] = [] if insp.available() else ["fontconfig"]
+    resolver = Resolver(pm.column, catalog=pm.catalog, table=table, fonts=chains, version=pm.version,
+                        flatpak_fallback=pm.flatpak_fallback, probe=lambda req: insp.has(req.name))
+    used_chains: list[str] = []
+    for row in resolver.resolve_all(own):
+        steps.notes.append(row.note)
+        if row.present:
+            continue
+        if row.path == "native" and row.package is not None:
+            ids.append(row.package.id)
+        elif row.requirement.fallback in chains and row.requirement.fallback not in used_chains:
+            used_chains.append(row.requirement.fallback)
+    for chain in used_chains:
+        if any(insp.has(f) for f in chains[chain]):
+            continue
+        pick = next((f for f in chains[chain] if data.package_for(f) in pm.catalog), "")
+        if pick:
+            ids.append(data.package_for(pick))
+            steps.notes.append(f"no font of the {chain} chain is installed: {pick} is installed to back it")
+        else:
+            steps.notes.append(f"no font of the {chain} chain ({', '.join(chains[chain])}) is installed and none "
+                               "is mapped to a package: fontconfig's default font is used (reported, not guessed)")
+    steps.packages = list(dict.fromkeys(ids))
+    steps.names = set(pm.native_names(steps.packages))
+    steps.notes += glyph_report(insp, data, {r.name for r in own} | {f for c in used_chains for f in chains[c]})
+    change = fallback_change([*requested_fonts(ctx.profile, data, table), *own], chains)
+    if change is not None and change.status != SAME:
+        steps.file = file_action(change, f"Write FAI_LinOP's fontconfig fallback file ~/{fallback.TARGET}")
+    return steps
 
 
 def fallback_change(requests: Sequence[Requirement], chains: Mapping[str, Sequence[str]]) -> FileChange | None:
@@ -385,7 +455,16 @@ def _guarded(step: Callable[[], StepOutcome]) -> StepOutcome:
 
 
 def write_file(ctx: Context, module_id: str, change: FileChange) -> StepOutcome:
-    """One managed file. The flow already showed its diff (Action.diff), so the deploy plan counts as shown."""
+    """One managed file. The flow already showed its diff (Action.diff), so the deploy plan counts as shown.
+    A file that already holds exactly the planned bytes is left alone (success, nothing written or journaled): in
+    ``linop apply`` every module plans first, so two modules may plan the same shared file (the fontconfig fallback,
+    K-2) and the second one finds it written by the first."""
+    try:
+        written = change.old != change.new and not change.target.is_symlink() and read_bytes(change.target) == change.new
+    except OSError:  # unreadable / parent is not a folder: write_changes reports it in its own words
+        written = False
+    if written:
+        return StepOutcome(True)
     plan = DeployPlan(module_id, [change], shown=True)
     res = write_changes(plan, journal=ctx.journal, backup=ctx.backup, dry_run=ctx.dry_run)
     return StepOutcome(not res.failed, "; ".join(res.messages))

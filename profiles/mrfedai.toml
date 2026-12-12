@@ -14,7 +14,7 @@ description = "Owner: Arch Linux + NVIDIA, GNOME, Terminator, Zsh + Oh-My-Zsh"
 "display.monitors" = true      # DEFERRED (D38 e): monitors are set in GNOME Settings; read and ignored
 "terminal.terminator" = true   # configs/terminator/config, byte-identical (D8)
 "terminal.zsh" = true          # Zsh + Oh-My-Zsh (see [shell])
-"fonts.manager" = true         # fonts my dotfiles ask for, fontconfig fallback (D34e, D35)
+"fonts.manager" = true         # not asked since v4.2.0 (K-2): each module installs its own fonts; `linop -m fonts`
 "optimize.steps" = true        # optimization ON (D26): the Safe + Recommended defaults of data/optimizations.toml
 "optimize.cleanup" = true      # cleanup ON (D26): cache keeps the last versions, orphans are not removed (D38 f)
 "hardware.drivers" = false     # only a device with no driver bound / failed firmware (D38 b)
@@ -51,7 +51,7 @@ mode = "dark"                  # gno.conf keeps color-scheme='prefer-dark', gtk-
 
 [fonts]
 sans = ["Noto Sans", "DejaVu Sans"]                          # used only when Adwaita Sans is missing
-monospace = ["JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono"]   # used only when Adwaita Mono is missing
+monospace = ["JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono"]   # used only when JetBrains Mono (gno.conf / Terminator) is missing
 
 [desktop]
 primary = "gnome"

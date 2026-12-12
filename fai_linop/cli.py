@@ -211,7 +211,7 @@ def main(
         if not len(registry):
             log.warning("No modules are available in this build yet (core foundation only).")
         if command == "plan":
-            outcome = BatchFlow(ctx, ui, preflight).run(registry.modules())
+            outcome = BatchFlow(ctx, ui, preflight).run(registry.flow())
             return int(outcome.exit_code)
         if command == "apply":
             clean_hint(ctx)
@@ -220,7 +220,7 @@ def main(
                 log.warning(f"Resuming: {point.describe()}")
             with RunLock(paths.lock_file):
                 outcome = BatchFlow(ctx, ui, preflight, snapshot=take_snapshot, resume=point).run(
-                    registry.modules(), yes=args.yes)
+                    registry.flow(), yes=args.yes)
             return int(outcome.exit_code)
         # menu: system header (SYS-014), then the staged flow, one module at a time (D30)
         reporter = Reporter(log)
@@ -245,7 +245,7 @@ def main(
                     show_modules(console, registry)
                     return int(ExitCode.OK if args.module == "list" else ExitCode.USAGE)
                 return run_modules(picked)
-            return run_modules(registry.modules())
+            return run_modules(registry.flow())
         return run_menu(ui, registry, run_modules=run_modules, run_check=lambda: run_check(ctx, registry),
                         run_recovery=lambda: recovery.run_recovery_menu(ctx, registry, ui, preflight))
     except LinopError as exc:

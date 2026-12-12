@@ -8,6 +8,7 @@ from fai_linop.core.runner import Result
 from fai_linop.desktop import kde
 from fai_linop.desktop.kde import KdeModule
 from fai_linop.detect.session import Session
+from fai_linop.fonts.manager import font_steps, write_file
 from m5kit import context, run, runner_for
 
 PROGRAMS = {"kwriteconfig6": "/usr/bin/kwriteconfig6", "kreadconfig6": "/usr/bin/kreadconfig6",
@@ -52,8 +53,8 @@ class FakeKConfig:
 
 
 def setup(make_ctx, tmp_path, *, desktop="kde", programs=None, store=None, profile="", dry_run=False,
-          shortcuts_file=None, home=None):
-    runner = runner_for("arch", programs={**PROGRAMS, **(programs or {})})
+          shortcuts_file=None, home=None, installed=()):
+    runner = runner_for("arch", programs={**PROGRAMS, **(programs or {})}, installed=installed)
     store = store or FakeKConfig()
     store.attach(runner)
     runner.on(["xdg-settings", "get", "default-web-browser"], stdout="google-chrome.desktop\n")
@@ -179,7 +180,9 @@ def test_shortcuts_off_and_already_dark_is_an_empty_plan(make_ctx, tmp_path):
                          ("kdeglobals", ("Icons",), "Theme"): "breeze-dark",
                          ("kdeglobals", ("General",), "font"): theme.qt_font(arcon.font),
                          ("kdeglobals", ("General",), "fixed"): theme.qt_font(arcon.monospace_font)})
-    ctx, _, _ = setup(make_ctx, tmp_path, store=store)
+    ctx, _, _ = setup(make_ctx, tmp_path, store=store, installed=("ttf-jetbrains-mono",))
+    steps = font_steps(ctx, ["configs/gno.conf"])  # an earlier run wrote the fontconfig file (K-2)
+    assert write_file(ctx, "earlier-run", steps.file.change).ok
     assert KdeModule().plan(ctx, {**ANSWERS, "shortcuts": False}).empty
 
 
@@ -245,3 +248,15 @@ def test_staged_flow_does_not_ask_kde_on_a_gnome_session(make_ctx, tmp_path, con
     assert "Configure" not in text
     skipped = {e["module"] for e in read_journal(ctx.journal.path) if e.get("status") == "skipped"}
     assert {"desktop.kde", "desktop.xfce", "desktop.generic"} <= skipped
+
+
+def test_look_installs_the_gno_conf_fonts_itself(make_ctx, tmp_path):
+    """K-2: the look sets Adwaita Sans / JetBrains Mono, so KDE installs them where packaged (no Fonts question)."""
+    ctx, _, _ = setup(make_ctx, tmp_path)
+    plan = KdeModule().plan(ctx, {**ANSWERS, "shortcuts": False})
+    assert [a.id for a in plan.actions][-2:] == ["file:50-linop-fallback.conf", "fc-cache"]
+    assert plan.actions[0].kind == "package" and "ttf-jetbrains-mono" in plan.actions[0].argv
+    notes = "\n".join(str(n) for n in plan.notes)
+    assert "gno.conf · font JetBrains Mono: native" in notes and "gno.conf · font Adwaita Sans: fallback" in notes
+    keep = KdeModule().plan(ctx, {**ANSWERS, "theme": "keep", "shortcuts": False})
+    assert not any(a.id in ("file:50-linop-fallback.conf", "fc-cache") for a in keep.actions)

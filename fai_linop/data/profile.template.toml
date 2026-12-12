@@ -19,10 +19,11 @@ description = ""
 
 # On / off per module: the default answer of "Configure <module>?" in the staged flow (D30) and what
 # `linop apply` runs. A module that is not listed is off. Module ids in the v4.1 flow:
-#   system.base · hardware.drivers · fonts.manager · terminal.terminator · terminal.kitty · terminal.alacritty ·
+#   system.base · hardware.drivers · terminal.terminator · terminal.kitty · terminal.alacritty ·
 #   terminal.gnome_terminal · terminal.starship · terminal.zsh · terminal.fish · terminal.bash ·
 #   desktop.gnome · desktop.kde · desktop.xfce · desktop.generic · apps.install · security.blackarch ·
 #   debloat.review · debloat.gnome · optimize.steps · optimize.cleanup
+# Not asked in the flow (K-2), only `linop -m fonts` / the menu: fonts.manager — each module installs its own fonts.
 # Deferred, read and ignored (D38 e):
 #   desktop.hyprland · display.monitors · security.tools · security.firewall · security.hardening · security.ssh ·
 #   security.hardened · security.scan · gaming.drivers · gaming.setup

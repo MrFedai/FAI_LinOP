@@ -177,7 +177,7 @@ def run_menu(
         if picked == EXIT:
             return code
         if picked in (FULL_RUN, FULL_RUN_ALIAS):
-            modules, title = registry.modules(), "Full staged run"
+            modules, title = registry.flow(), "Full staged run"
         else:
             entry = next(e for e in MENU if e.number == picked)
             if entry.key == "check":

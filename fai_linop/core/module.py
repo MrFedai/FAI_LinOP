@@ -157,6 +157,9 @@ class Module(ABC):
     reversible: ClassVar[bool] = True  # False for one-way modules (D16)
     order: ClassVar[int] = 1000  # execution order in the staged flow
     menu: ClassVar[str] = ""  # main-menu entry key it belongs to (ui/menu.py)
+    # False = not asked in the full run (staged `linop`, menu full run, `linop plan` / `apply`); it still runs from
+    # its menu entry and with `linop -m` (e.g. fonts.manager: every module installs its own fonts, K-2)
+    in_flow: ClassVar[bool] = True
     # the module's one yes/no question (D30, short questions D37): a dim line with ``summary``, then ">> <ask>?"
     ask: ClassVar[str] = ""  # short verb phrase, at most 49 characters; empty = "Set up <title>"
     summary: ClassVar[str] = ""  # what it does: the dim line printed before the question

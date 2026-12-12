@@ -20,7 +20,8 @@ from typing import Any
 from fai_linop.core.module import Action, Check, Context, Plan, Question
 from fai_linop.core.profile import STARSHIP_PRESET_HINTS, STARSHIP_PRESETS
 from fai_linop.dotfiles.diff import SAME, UPDATE, FileChange, read_bytes
-from fai_linop.fonts.manager import StepOutcome, apply_actions, distribution, write_file
+from fai_linop.fonts.manager import (StepOutcome, apply_actions, distribution, package_manager, starship_font_dotfiles,
+                                     write_file)
 from fai_linop.require.resolver import home_of
 from fai_linop.terminal import StepPlan, TerminalModule, chsh_handler, clone_handler
 
@@ -78,6 +79,15 @@ class StarshipModule(TerminalModule):
     def package_ids(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
         return [] if ctx.runner.which("starship") else ["starship"]
 
+    def font_dotfiles(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
+        """A preset with icons needs a Nerd Font (K-2) — only when Starship is here or this run installs it (no
+        preset is written otherwise, so no font is installed for it)."""
+        if ctx.runner.which("starship") is None:
+            found = package_manager(ctx).resolve(["starship"])[0]
+            if found.method in ("unavailable", "unknown") or (found.method == "copr" and not answers.get("starship_copr")):
+                return []
+        return starship_font_dotfiles(answers.get("starship_preset"))
+
     def steps(self, ctx: Context, answers: dict[str, Any], out: StepPlan) -> None:
         preset = str(answers.get("starship_preset") or "none")
         if preset == "none":
@@ -89,7 +99,9 @@ class StarshipModule(TerminalModule):
             out.notes.append("~/.config/starship.toml was edited outside FAI_LinOP: kept (preset not applied)")
             return
         if ctx.runner.which("starship") is None:
-            installing = any(a.kind == "package" for a in out.actions)
+            # the same install step may carry only this module's fonts: it must install starship itself
+            installing = any(a.kind == "package" and any("starship" in str(part) for part in a.argv)
+                             for a in out.actions)
             if not installing:
                 out.notes.append(f"preset {preset} not written: starship is not installed and cannot be installed here")
             elif old is not None:

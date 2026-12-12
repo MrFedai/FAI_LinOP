@@ -75,6 +75,11 @@ class Registry:
         """The modules in the flow, in execution order (``order``, then id); deferred ones are left out."""
         return [m for m in self.all_modules() if m.id not in self._deferred]
 
+    def flow(self) -> list[Module]:
+        """The full run (staged ``linop``, menu full run, ``plan`` / ``apply``): ``modules()`` without the ones that
+        run only from their menu entry or ``-m`` (``Module.in_flow`` False, e.g. fonts.manager since K-2)."""
+        return [m for m in self.modules() if m.in_flow]
+
     def all_modules(self) -> list[Module]:
         """Every registered module, deferred ones included (feature claims, profile keys, rollback)."""
         return sorted(self._modules.values(), key=lambda m: (m.order, m.id))

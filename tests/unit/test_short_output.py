@@ -84,6 +84,7 @@ def notes(text: str) -> list[str]:
 def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolated_home, machine):
     text = dry_run(console, tmp_path, monkeypatch, isolated_home, machine)
     assert "[*] GNOME settings" in text and "[*] Terminator" in text  # the run reached both font users
+    assert "Set up fonts" not in text and "[*] Fonts" not in text  # K-2: each module installs its own fonts
     assert "★ recommended (9 apps)" in text  # the apps checklist screen (printed outside RunLog) is covered too
     assert not CODE.search(text), CODE.search(text)
     assert "configs/" not in text and "data/" not in text
@@ -110,7 +111,7 @@ def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolate
 @pytest.mark.parametrize("machine", sorted(MACHINES))
 def test_verbose_dry_run_shows_every_note(console, paths, tmp_path, monkeypatch, isolated_home, machine):
     text = dry_run(console, tmp_path, monkeypatch, isolated_home, machine, "-v")
-    assert "gno.conf · font Adwaita Sans" in text and "terminator/config · font Adwaita Mono" in text
+    assert "gno.conf · font Adwaita Sans" in text and "terminator/config · font JetBrains Mono" in text
     assert "Restart systemd-journald" in text  # helper steps are back
     assert "Installing applications" not in text  # still no progress bar: nothing is installed
 

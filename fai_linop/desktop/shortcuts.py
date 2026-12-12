@@ -30,7 +30,8 @@ from typing import Any, ClassVar
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
 from fai_linop.core.profile import THEME_MODE_HINTS
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
-from fai_linop.fonts.manager import StepOutcome, apply_actions, rollback_files, verify_files
+from fai_linop.fonts.manager import GNO_CONF as GNO_FONTS  # requirements.toml dotfile value (GNO_CONF below is a path)
+from fai_linop.fonts.manager import StepOutcome, apply_actions, font_steps, package_manager, rollback_files, verify_files
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "shortcuts.toml"
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
@@ -514,6 +515,19 @@ class GeneratedDesktop(Module):
         if ctx.runner.which(self.tool) is None:
             return [Problem(f"{self.tool} not found: {self.title} is not (fully) installed")]
         return []
+
+    def plan_fonts(self, ctx: Context, plan: Plan) -> None:
+        """The ArCoN look sets gno.conf's fonts (desktop/theme.py), so this module installs them itself where packaged
+        and writes FAI_LinOP's fontconfig fallback for the rest (K-2, D34e). Called last: the fonts' install goes in
+        front of the settings, the fontconfig file and ``fc-cache`` at the end."""
+        fonts = font_steps(ctx, [GNO_FONTS])
+        if fonts.packages:
+            pkg = package_manager(ctx).plan_install(fonts.packages, module_id=self.id)
+            taken = {a.id for a in plan.actions}
+            plan.actions[:0] = [replace(a, id=f"{a.id}:fonts") if a.id in taken else a for a in pkg.actions]
+            plan.notes += pkg.notes
+        plan.notes += fonts.notes
+        plan.actions += fonts.finish(plan.actions)
 
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
         result = apply_actions(ctx, self.id, plan.actions, {"setting": setting_handler})
