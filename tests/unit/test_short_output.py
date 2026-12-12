@@ -122,7 +122,8 @@ def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolate
 def test_verbose_dry_run_shows_every_note(console, paths, tmp_path, monkeypatch, isolated_home, machine):
     text = dry_run(console, tmp_path, monkeypatch, isolated_home, machine, "-v")
     assert "gno.conf · font Adwaita Sans" in text and "terminator/config · font JetBrains Mono" in text
-    assert "Reload systemd (zram generator)" in text  # helper steps are back (journald cap is already in place here)
+    # helper steps are back; which one depends on the host /etc (O1: a host with the journald cap shows only zram)
+    assert "Restart systemd-journald" in text or "Reload systemd (zram generator)" in text
     assert "Installing applications" not in text  # still no progress bar: nothing is installed
 
 
