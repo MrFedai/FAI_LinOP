@@ -7,9 +7,11 @@ import pytest
 
 from fai_linop.core.errors import PlanError
 from fai_linop.core.journal import read_journal
+from fai_linop.fonts.manager import font_steps, zsh_font_dotfiles
 from fai_linop.terminal import BEGIN, END, SOURCES, find_block, set_block
 from fai_linop.terminal import zsh as Z
-from m5kit import USER, context, mutating, run, runner_for
+from m5kit import USER, Fonts, mutating, run, runner_for
+from m5kit import context as m5_context
 
 PROFILE = ('[shell]\nname = "zsh"\nset_default = true\nohmyzsh = true\nzsh_theme = "agnoster"\n'
            'zsh_plugins = ["git", "zsh-autosuggestions", "zsh-syntax-highlighting"]\n')
@@ -42,9 +44,27 @@ def fake_clones(home):
         (omz / "custom" / "plugins" / name / f"{name}.zsh").write_text("#\n")
 
 
+# agnoster's Powerline / Nerd glyph fonts (requirements.toml zsh.font.*): installed in the fake fontconfig, so
+# these tests see only the zsh steps; the font steps themselves (K-2) are tested in test_theme_fonts_* below.
+THEME_FONTS = ("DejaVu Sans", "DejaVu Sans Mono", "JetBrainsMono Nerd Font", "DejaVu Sans Mono for Powerline")
+
+
 def zsh_runner(**kw):
     kw.setdefault("programs", {"zsh": "/usr/bin/zsh"})
+    kw.setdefault("fonts", Fonts(THEME_FONTS))
     return runner_for(installed=("zsh", "git"), **kw)
+
+
+def context(make_ctx, tmp_path, *, settled=True, **kw):
+    """m5kit context; ``settled``: FAI_LinOP's fontconfig file is already what an earlier run wrote (with the theme
+    fonts installed, the font steps then plan nothing and these tests see only the zsh steps)."""
+    ctx = m5_context(make_ctx, tmp_path, **kw)
+    if settled:
+        steps = font_steps(ctx, zsh_font_dotfiles(answers()))
+        if steps.file is not None:
+            steps.file.change.target.parent.mkdir(parents=True, exist_ok=True)
+            steps.file.change.target.write_bytes(steps.file.change.new)
+    return ctx
 
 
 # ------------------------------------------------------------------ managed block (pure)
@@ -233,6 +253,24 @@ def test_powerlevel10k_is_a_pinned_clone(make_ctx, tmp_path, isolated_home):
     assert clone.dest.endswith(".oh-my-zsh/custom/themes/powerlevel10k") and clone.one_way
     zshrc = next(a for a in plan.actions if a.kind == "file")
     assert b'ZSH_THEME="powerlevel10k/powerlevel10k"' in zshrc.change.new
+
+
+def test_theme_fonts_are_installed_by_the_zsh_module_and_then_nothing(make_ctx, tmp_path, isolated_home):
+    """K-2: agnoster's glyph fonts are this module's own step (no GNOME needed, D12); fonts present -> none (idempotent)."""
+    fake_clones(isolated_home)
+    (isolated_home / ".zshrc").write_bytes(USER_ZSHRC)
+    fonts = Fonts(["DejaVu Sans", "DejaVu Sans Mono"])
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh", fonts=fonts), profile=PROFILE,
+                  settled=False)
+    first = Z.ZshModule().plan(ctx, answers()).actions
+    installs = [a for a in first if a.kind == "package"]
+    assert installs and {"ttf-jetbrains-mono-nerd", "powerline-fonts"} <= set(installs[0].argv)
+    assert [a.id for a in first][-2:] == ["file:50-linop-fallback.conf", "fc-cache"]
+    fonts.families += ["JetBrainsMono Nerd Font", "DejaVu Sans Mono for Powerline"]  # what the install leaves
+    run(Z.ZshModule(), ctx, answers())
+    plan = Z.ZshModule().plan(ctx, answers())
+    assert plan.empty, [a.id for a in plan.actions]
+    assert Z.ZshModule().plan(ctx, answers(zsh_theme="robbyrussell")).actions[0].kind == "file"  # no glyphs: no fonts
 
 
 def test_dry_run_changes_nothing(make_ctx, tmp_path, isolated_home, paths):
