@@ -32,7 +32,7 @@ ARCH_ONLY = (N, U, U, U)  # packaged on Arch only: Fedora's Hyprland is COPR-onl
 # columns: arch, debian, ubuntu, fedora
 EXPECTED = {
     "gno.font.adwaita-sans": (B, B, N, B),  # fonts-adwaita verified on Ubuntu only; elsewhere fontconfig chain, reported
-    "gno.font.adwaita-mono": (B, B, N, B),
+    "gno.font.jetbrains-mono": ALL_NATIVE,  # K-3 (2026-12-12): JetBrains Mono, packaged on all four
     "gno.gtk-theme.adw-gtk3-dark": (N, B, B, N),  # adw-gtk-theme / adw-gtk3-theme; Debian family: Adwaita dark
     "gno.icon-theme.adwaita": ALL_NATIVE,
     "gno.cursor.default": ALL_NATIVE,
@@ -43,7 +43,7 @@ EXPECTED = {
     "gno.app.google-chrome": (N, F, F, F),  # AUR on Arch, Flathub elsewhere (D22)
     "gno.app.telegram-desktop": (N, F, F, F),  # Arch repo, Flathub elsewhere (v3.1.0 choice)
     "gno.path.wallpaper": ALL_FALLBACK,  # solid black (D18)
-    "terminator.font.adwaita-mono": (B, B, N, B),
+    "terminator.font.jetbrains-mono": ALL_NATIVE,
     "terminator.app.terminator": ALL_NATIVE,
     "hyprland.app.terminator": ALL_NATIVE,
     "hyprland.app.nautilus": ALL_NATIVE,
@@ -97,7 +97,7 @@ def test_inventory_section_3_is_covered():
     audit = (REPO / "docs" / "SOURCE_AUDIT.md").read_text(encoding="utf-8")
     section = audit.split("## 9. Configuration dependencies", 1)[1].split("## 10.", 1)[0]
     names = {r.name.casefold() for r in TABLE} | {r.package for r in TABLE}
-    for needed in ("adwaita sans", "adwaita mono", "adw-gtk3-dark", "clipboard-indicator@tudmotu.com", "nautilus",
+    for needed in ("adwaita sans", "jetbrains mono", "adw-gtk3-dark", "clipboard-indicator@tudmotu.com", "nautilus",
                    "terminator", "google-chrome", "wofi", "nm-applet", "wpctl",  # power profile: removed 2026-12-11
                    "brightnessctl", "playerctl", "hyprlock", "iosevka nerd font", "~/.current.wall", ".face.icon",
                    "loginctl", "hyprctl", "systemctl", "jetbrainsmono nerd font"):
@@ -137,8 +137,10 @@ def test_package_names_come_from_the_mapping_table():
 
 
 def test_font_fallback_uses_the_profile_order_without_the_requested_font():
-    r = resolver("debian").resolve(TABLE.get("terminator.font.adwaita-mono"))
-    assert "JetBrains Mono → Noto Sans Mono → DejaVu Sans Mono" in r.detail
+    r = resolver("debian").resolve(TABLE.get("gno.font.adwaita-sans"))
+    assert "Noto Sans → DejaVu Sans" in r.detail
+    r = resolver("debian").resolve(TABLE.get("terminator.font.jetbrains-mono"))
+    assert r.path == "native" and r.detail == "package fonts-jetbrains-mono"
     r = resolver("arch", fonts={"monospace": ["JetBrainsMono Nerd Font", "Hack"]}).resolve(
         TABLE.get("zsh.font.nerd-glyphs"))
     assert r.path == "native"
@@ -148,7 +150,7 @@ def test_font_fallback_uses_the_profile_order_without_the_requested_font():
 
 
 def test_font_without_a_fallback_chain_is_unsupported_and_says_why():
-    r = resolver("debian", fonts={}).resolve(TABLE.get("terminator.font.adwaita-mono"))
+    r = resolver("debian", fonts={}).resolve(TABLE.get("gno.font.adwaita-sans"))
     assert r.path == "unsupported" and "not verified" in r.line  # Debian: fonts-adwaita not verified (packages.toml)
 
 
@@ -221,10 +223,10 @@ def test_probe_marks_present_items_read_only(tmp_path):
     home.mkdir(exist_ok=True)
     (home / ".current.wall").write_text("img")
     runner = FakeRunner(programs={"fc-list": "/usr/bin/fc-list", "terminator": "/usr/bin/terminator"})
-    runner.on(["fc-list", ":", "family"], stdout="Adwaita Mono\nAdwaita Sans,Adwaita Sans Text\nDejaVu Sans\n")
+    runner.on(["fc-list", ":", "family"], stdout="JetBrains Mono\nAdwaita Sans,Adwaita Sans Text\nDejaVu Sans\n")
     probe = SystemProbe(runner, home=home, root=root)
     res = {r.requirement.id: r for r in resolver("debian", probe=probe).resolve_all()}
-    for rid in ("gno.font.adwaita-mono", "gno.font.adwaita-sans", "terminator.font.adwaita-mono",
+    for rid in ("gno.font.jetbrains-mono", "gno.font.adwaita-sans", "terminator.font.jetbrains-mono",
                 "gno.gtk-theme.adw-gtk3-dark", "gno.extension.clipboard-indicator", "hyprlock.path.current-wall",
                 "gno.app.terminator"):
         assert res[rid].present is True, rid
@@ -266,7 +268,8 @@ def test_check_previews_the_owner_dependencies_on_debian(console, tmp_path):
 def test_check_preview_on_arch_and_unknown_linux(console, tmp_path):
     code, text, _ = _check(console, tmp_path, "arch")
     assert code == 0 and "Configuration dependencies (arch mapping):" in text
-    assert "terminator/config · font Adwaita Mono: fallback" in text
+    assert "gno.conf · font Adwaita Sans: fallback" in text
+    assert "terminator/config · font JetBrains Mono" not in text  # native (K-3): shown only with -v (D30)
     console.file.truncate(0)
     console.file.seek(0)
     code, text, _ = _check(console, tmp_path / "x", "unknown-opensuse")

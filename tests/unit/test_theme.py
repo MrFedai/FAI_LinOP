@@ -12,7 +12,7 @@ def test_arcon_theme_comes_from_gno_conf():
     arcon = theme.arcon_theme()
     assert arcon.gtk_theme == "adw-gtk3-dark" and arcon.color_scheme == "prefer-dark"
     assert (arcon.icon_theme, arcon.cursor_theme, arcon.cursor_size) == ("Adwaita", "default", 24)
-    assert (arcon.font, arcon.monospace_font) == ("Adwaita Sans 11", "Adwaita Mono 11")
+    assert (arcon.font, arcon.monospace_font) == ("Adwaita Sans 11", "JetBrains Mono 11")
 
 
 def test_missing_keys_keep_defaults(tmp_path):
@@ -32,7 +32,7 @@ def test_gtk_names_and_color_scheme():
 
 
 def test_fonts_for_kde():
-    assert theme.split_font("Adwaita Mono 11") == ("Adwaita Mono", 11)
+    assert theme.split_font("JetBrains Mono 11") == ("JetBrains Mono", 11)
     assert theme.split_font("Noto Sans") == ("Noto Sans", 11)
     assert theme.qt_font("Adwaita Sans 12") == "Adwaita Sans,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 

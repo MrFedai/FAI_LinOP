@@ -266,7 +266,7 @@ def test_cli_capture_needs_explicit_consent(console, isolated_home, repo_copy, m
     monkeypatch.setattr("fai_linop.cli.REPO_ROOT", repo_copy)
     live = isolated_home / ".config/terminator/config"
     live.parent.mkdir(parents=True)
-    live.write_bytes(TERMINATOR.replace(b"0.56", b"0.80"))
+    live.write_bytes(TERMINATOR.replace(b"0.95", b"0.80"))
     repo_file = repo_copy / "configs/terminator/config"
     assert run(console, "dotfiles", "capture", stdin="\n") == 0  # default answer is No
     assert repo_file.read_bytes() == TERMINATOR

@@ -1262,7 +1262,7 @@ fedora = "fontconfig"
 
 [pkg.font-jetbrains-mono]
 groups = ["shell"]
-description = "JetBrains Mono font (first monospace fallback, D34e)"
+description = "JetBrains Mono font (gno.conf monospace-font-name, terminator config since 2026-12-12, K-3; first monospace fallback, D34e)"
 arch = "ttf-jetbrains-mono"
 debian = "fonts-jetbrains-mono"
 ubuntu = "fonts-jetbrains-mono"
@@ -1378,7 +1378,7 @@ fedora = "adw-gtk3-theme"
 
 [pkg.adwaita-fonts]
 groups = ["gnome"]
-description = "Adwaita Sans / Adwaita Mono fonts (gno.conf font-name / monospace-font-name, terminator config; D35)"
+description = "Adwaita Sans font (gno.conf font-name; D35). Monospace is JetBrains Mono since 2026-12-12 (K-3)"
 arch = { unavailable = "adwaita-fonts is a known name, not verified against the repository (2026-12-11); fontconfig fallback + report (D34e)" }
 debian = { unavailable = "fonts-adwaita is a known name, not verified for Debian 13 (2026-12-11); fontconfig fallback + report (D34e)" }
 ubuntu = { repo = "fonts-adwaita", since = "26.04", older = { unavailable = "fonts-adwaita is not packaged before Ubuntu 26.04 (CI ubuntu-24.04 verify_catalog: MISSING, 2026-12-11); fontconfig fallback + report (D34e)" }, note = "verified on Ubuntu 26.04 (apt-cache policy fonts-adwaita: Candidate 49.0+dfsg-2, 2026-12-11); that it ships both Sans and Mono was not checked" }

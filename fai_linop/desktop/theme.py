@@ -51,7 +51,7 @@ class ArconTheme:
     cursor_theme: str = "default"
     cursor_size: int = 24
     font: str = "Adwaita Sans 11"
-    monospace_font: str = "Adwaita Mono 11"
+    monospace_font: str = "JetBrains Mono 11"
 
     def gtk_for(self, mode: str, *, adw_available: bool) -> str:
         """GTK theme name for ``mode``: the ArCoN adw-gtk3 pair when installable, else GTK's built-in Adwaita."""

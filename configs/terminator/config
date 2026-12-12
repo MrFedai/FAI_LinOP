@@ -3,6 +3,7 @@
   scroll_tabbar = True
   always_on_top = True
   sticky = True
+  inactive_bg_color_offset = 0.9015151515151515
   ask_before_closing = never
   always_split_with_profile = True
   clear_select_on_copy = True
@@ -14,11 +15,12 @@
     visible_bell = True
     urgent_bell = True
     background_color = "#241f31"
-    background_darkness = 0.56
+    background_darkness = 0.95
     background_type = transparent
     cursor_shape = underline
-    font = Adwaita Mono 10
+    font = JetBrains Mono 10
     foreground_color = "#ffffff"
+    show_titlebar = False
     scrollback_infinite = True
     palette = "#000000:#3584e4:#e01b24:#ff7800:#26a269:#1a5fb4:#1a5fb4:#dc8add:#000000:#9a9996:#e01b24:#fce94f:#57e389:#99c1f1:#99c1f1:#613583"
     bold_is_bright = True

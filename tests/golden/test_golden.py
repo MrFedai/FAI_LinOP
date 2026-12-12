@@ -7,9 +7,10 @@ gno.conf content change) by copying configs/gno.conf and editing only the D18 li
 gno.blackarch.conf = wallpaper keys solid black + USER_PLACEHOLDER -> arcontest (BlackArch selected);
 gno.none.conf = gno.blackarch.conf without the blackArch folder section and without 'blackArch' in folder-children;
 gno.file.conf = USER_PLACEHOLDER -> arcontest, blackArch left out; gno.kept.conf = gno.file.conf without the five
-wallpaper key lines (the user's own picture is kept).
-configs.sha256 locks every file of configs/ (gno.conf changed by the owner on 2026-12-11, the rest unchanged since
-v3.1.0).
+wallpaper key lines (the user's own picture is kept). On 2026-12-12 (v4.2.0, K-3) the owner changed gno.conf
+monospace-font-name to 'JetBrains Mono 11'; the four gno.*.conf got the same one-line edit with sed.
+configs.sha256 locks every file of configs/ (gno.conf changed by the owner on 2026-12-11 and 2026-12-12,
+terminator/config on 2026-12-12 (K-3), the rest unchanged since v3.1.0).
 """
 
 from __future__ import annotations
@@ -116,7 +117,7 @@ def test_gno_wallpaper_file_from_the_profile():
 def test_gno_owner_values_survive():
     text = render("gno", src("gno.conf"), Inputs(USER, HOME)).decode()
     for value in ("color-scheme='prefer-dark'", "gtk-theme='adw-gtk3-dark'", "font-name='Adwaita Sans 11'",
-                  "monospace-font-name='Adwaita Mono 11'", "binding='<Alt>Return'"):
+                  "monospace-font-name='JetBrains Mono 11'", "binding='<Alt>Return'"):
         assert value in text
 
 

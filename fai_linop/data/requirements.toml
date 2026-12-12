@@ -45,14 +45,15 @@ fallback = "sans"
 note = "adwaita-fonts is mapped on Ubuntu 26.04+ only (fonts-adwaita, verified on 26.04, 2026-12-11; not packaged on 24.04); Arch / Debian / Fedora names are not verified: fontconfig fallback + report (D34e)"
 
 [[requirement]]
-id = "gno.font.adwaita-mono"
+id = "gno.font.jetbrains-mono"
 dotfile = "configs/gno.conf"
-ref = "gno.conf:24 monospace-font-name='Adwaita Mono 11'"
+ref = "gno.conf:24 monospace-font-name='JetBrains Mono 11'"
 desktop = "gnome"
 kind = "font"
-name = "Adwaita Mono"
-package = "adwaita-fonts"
+name = "JetBrains Mono"
+package = "font-jetbrains-mono"
 fallback = "monospace"
+note = "owner content change 2026-12-12 (v4.2.0, K-3): was Adwaita Mono"
 
 [[requirement]]
 id = "gno.gtk-theme.adw-gtk3-dark"
@@ -159,14 +160,15 @@ note = "an image is used only with wallpaper.mode = 'file'; the private repo (D2
 # ======================================================================= configs/terminator/config
 
 [[requirement]]
-id = "terminator.font.adwaita-mono"
+id = "terminator.font.jetbrains-mono"
 dotfile = "configs/terminator/config"
-ref = "terminator/config:20 font = Adwaita Mono 10"
+ref = "terminator/config:21 font = JetBrains Mono 10"
 desktop = "none"
 kind = "font"
-name = "Adwaita Mono"
-package = "adwaita-fonts"
+name = "JetBrains Mono"
+package = "font-jetbrains-mono"
 fallback = "monospace"
+note = "owner content change 2026-12-12 (v4.2.0, K-3): was Adwaita Mono"
 
 [[requirement]]
 id = "terminator.app.terminator"
