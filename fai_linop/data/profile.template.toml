@@ -29,7 +29,12 @@ description = ""
 # Deferred, read and ignored (D38 e):
 #   desktop.hyprland · display.monitors · security.tools · security.firewall · security.hardening · security.ssh ·
 #   security.hardened · security.scan · gaming.drivers · gaming.setup
-# A table named after a module id (e.g. ["terminal.zsh"]) holds that module's saved answers (SYS-016).
+# A table named after a module id (e.g. ["terminal.zsh"]) holds that module's saved answers (SYS-016).#
+# Recommended set (D39 / D26, data/recommended.toml): on = system.base · apps.install · terminal.terminator ·
+#   terminal.zsh · optimize.steps · optimize.cleanup · optimize.snapshot · the running desktop's module;
+#   off = terminal.kitty · terminal.alacritty · terminal.gnome_terminal · terminal.fish · terminal.bash ·
+#   terminal.starship · debloat.gnome · hardware.drivers · security.blackarch. Answers: terminal = terminator,
+#   shell = zsh without Oh-My-Zsh, groups = base + recommended, no debloat app ticked.
 [modules]
 
 [packages]

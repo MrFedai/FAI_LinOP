@@ -1,0 +1,36 @@
+# Recommended settings set (D39 / D26, v4.3.0). ONE definition: fai_linop/core/recommended.py reads it; the overview
+# screen's "recommended settings" row uses it. Plain TOML (D9). No ONE-WAY step is in it (D16); Deferred modules
+# (D38 e) are never part of it.
+
+[modules]
+# on: ticked in the recommended set
+on = [
+  "system.base", "apps.install",
+  "terminal.terminator", "terminal.zsh",
+  "optimize.steps", "optimize.cleanup", "optimize.snapshot",
+]
+# off: explicitly unticked
+off = [
+  "terminal.kitty", "terminal.alacritty", "terminal.gnome_terminal", "terminal.fish", "terminal.bash",
+  "terminal.starship", "debloat.gnome", "hardware.drivers", "security.blackarch",
+]
+# The desktop module of the RUNNING desktop is on, the others off; no fixed desktop is written here.
+desktop = "running"
+desktops = ["desktop.gnome", "desktop.kde", "desktop.xfce"]
+
+# Answers saved with the set. optimize.steps is not listed: its saved step choices are written from the catalogue
+# defaults (Safe + Recommended) by recommended.py, so the list is never copied.
+[terminal]
+emulator = "terminator"
+
+[shell]
+name = "zsh"
+ohmyzsh = false
+starship = false
+
+[packages]
+groups = ["base", "recommended"]
+extra = []
+
+["debloat.gnome"]
+remove = []   # no app ticked
