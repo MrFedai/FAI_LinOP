@@ -1,0 +1,331 @@
+"""The overview screen (D39, v4.3.0 #3): ui/overview.py produces the selection only; nothing is written to disk.
+
+Modules here are test doubles with the real module ids (the recommended set in data/recommended.toml names them);
+the arrow keys come from a scripted key source, the numbered answers from a stream (ConsoleUI)."""
+
+from __future__ import annotations
+
+import io
+from types import SimpleNamespace
+from typing import Any
+
+from rich.console import Console
+
+from fai_linop.core.module import Module, Plan, Question
+from fai_linop.core.recommended import recommended_selection
+from fai_linop.core.registry import DEFERRED
+from fai_linop.ui.keys import DOWN, ENTER, ESC, SPACE, UP
+from fai_linop.ui.menu import ConsoleUI
+from fai_linop.ui.overview import Overview, overview
+
+
+class Fake(Module):
+    def plan(self, ctx, answers):  # pragma: no cover - the screen never plans
+        return Plan(self.id)
+
+
+class Base(Fake):
+    id, title, order, default_on = "system.base", "Base system", 100, True
+
+
+class Drivers(Fake):
+    id, title, order = "hardware.drivers", "Missing drivers", 120
+
+    def skip_reason(self, ctx):
+        return "no missing driver"
+
+
+class BlackArch(Fake):
+    id, title, order = "security.blackarch", "BlackArch", 140
+
+    def skip_reason(self, ctx):
+        return "Arch only (pacman repository)"
+
+
+class Apps(Fake):
+    id, title, order, summary = "apps.install", "Applications", 150, "pick by category"
+
+    @property
+    def profile_section(self):
+        return "packages"
+
+    def questions(self, ctx):
+        return [Question("demo", "Add a demo app?", default=False)]
+
+
+class Group(Fake):
+    choice_section = ""
+    value = ""
+
+    @property
+    def profile_section(self):
+        return self.choice_section
+
+    def chosen_answers(self) -> dict[str, Any]:
+        return {("emulator" if self.choice_group == "terminal" else "name"): self.value}
+
+
+class Terminator(Group):
+    id, title, order, choice_label, value = "terminal.terminator", "Terminator", 300, "Terminator", "terminator"
+    choice_group, choice_section, choice_prompt = "terminal", "terminal", "Which terminal emulator?"
+
+
+class Kitty(Group):
+    id, title, order, choice_label, value = "terminal.kitty", "Kitty", 310, "Kitty", "kitty"
+    choice_group, choice_section, choice_prompt = "terminal", "terminal", "Which terminal emulator?"
+
+    def questions(self, ctx):
+        return [Question("kitty_theme", "Which Kitty theme?", kind="choice", default="none",
+                         choices=("none", "dracula"))]
+
+
+class Zsh(Group):
+    id, title, order, choice_label, value = "terminal.zsh", "Zsh + Oh-My-Zsh", 410, "Zsh", "zsh"
+    choice_group, choice_section, choice_prompt = "shell", "shell", "Which shell?"
+
+
+class Fish(Group):
+    id, title, order, choice_label, value = "terminal.fish", "Fish + Starship", 420, "Fish", "fish"
+    choice_group, choice_section, choice_prompt = "shell", "shell", "Which shell?"
+
+
+class Starship(Fake):
+    id, title, order = "terminal.starship", "Starship prompt", 435
+
+    def skip_reason(self, ctx):
+        picked = ctx.facts.get("choice:shell")
+        if picked is None or picked in ("terminal.fish", "terminal.bash"):
+            return ""
+        return "for Fish / Bash only (Zsh uses its own theme)" if picked else "no shell chosen"
+
+
+class Kde(Fake):
+    id, title, order = "desktop.kde", "KDE Plasma", 420
+
+
+class Gnome(Fake):
+    id, title, order, default_on = "desktop.gnome", "GNOME settings", 500, True
+
+    def questions(self, ctx):
+        return [Question("clipboard_indicator", "Add the clipboard history extension?", default=True)]
+
+
+class Firewall(Fake):  # Deferred (D38 e): never a row, even when a caller passes it in
+    id, title, order = "security.firewall", "Firewall", 610
+
+
+class Fonts(Fake):  # not asked in the flow (K-2): never a row
+    id, title, order = "fonts.manager", "Fonts", 200
+
+
+class Debloat(Fake):
+    id, title, order = "debloat.gnome", "GNOME debloat", 750
+
+    def questions(self, ctx):
+        return [Question("remove", "Pick GNOME apps to remove", kind="text", default="")]
+
+
+class Steps(Fake):
+    id, title, order = "optimize.steps", "System optimisation", 800
+
+    def questions(self, ctx):
+        return [Question("zram", "Turn on zram?", default=True)]
+
+
+class Cleanup(Fake):
+    id, title, order = "optimize.cleanup", "System cleanup", 990
+
+
+class Snapshot(Fake):
+    id, title, order = "optimize.snapshot", "System snapshot", 995
+
+
+CLASSES = (Base, Drivers, BlackArch, Apps, Terminator, Kitty, Zsh, Fish, Starship, Kde, Gnome, Firewall, Fonts,
+           Debloat, Steps, Cleanup, Snapshot)
+RECOMMENDED = ["system.base", "apps.install", "terminal.terminator", "terminal.zsh", "desktop.gnome",
+               "optimize.steps", "optimize.cleanup", "optimize.snapshot"]
+SAVED = """[modules]
+"system.base" = true
+"apps.install" = false
+"terminal.kitty" = true
+"terminal.zsh" = true
+"desktop.gnome" = true
+"hardware.drivers" = true
+
+[terminal]
+emulator = "kitty"
+"""
+
+
+def modules() -> list[Module]:
+    return sorted((cls() for cls in CLASSES), key=lambda m: (m.order, m.id))
+
+
+def context(make_ctx, profile_text=""):
+    ctx = make_ctx(profile_text=profile_text)
+    ctx.facts["system"] = SimpleNamespace(session=SimpleNamespace(desktop="gnome", desktop_name="GNOME"))
+    return ctx
+
+
+def script(*seq: str):
+    it = iter(seq)
+    return lambda: next(it)
+
+
+def screen(ctx, answers="") -> Overview:
+    ov = Overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO(answers)), modules())
+    ov.prepare()
+    return ov
+
+
+def names(ov: Overview) -> list[str]:
+    return [r.name for r in ov.rows]
+
+
+def row(ov: Overview, name: str):
+    return next(r for r in ov.rows if r.name == name)
+
+
+def down_to(ov: Overview, name: str) -> list[str]:
+    return [DOWN] * (2 + names(ov).index(name))
+
+
+def rendered(ov: Overview, cursor: int = 0) -> str:
+    out = Console(file=io.StringIO(), force_terminal=False, width=200, highlight=False)
+    out.print(ov.render(cursor))
+    return out.file.getvalue()  # type: ignore[attr-defined]
+
+
+def test_a_enter_starts_with_the_opening_ticks(make_ctx):
+    ctx = context(make_ctx, SAVED)
+    ov = screen(ctx)
+    opening = ov.selected()
+    result = overview(ctx, ov.ui, modules(), key_source=script(ENTER))
+    assert result.started
+    assert result.selected == opening == ["system.base", "terminal.kitty", "terminal.zsh", "desktop.gnome"]
+    assert result.answers["terminal.kitty"] == {"emulator": "kitty", "kitty_theme": "none"}
+    assert result.answers["terminal.zsh"] == {"name": "zsh"}
+
+
+def test_b_empty_profile_gets_the_recommended_set(make_ctx):
+    ctx = context(make_ctx)
+    assert not ctx.profile.exists
+    ov = screen(ctx)
+    assert ov.star() == "match"
+    assert "[x] ★ recommended settings" in rendered(ov)
+    assert ov.selected() == RECOMMENDED
+    on = {m for m, v in recommended_selection("desktop.gnome").items() if v}
+    assert set(ov.selected()) == on & set(ov.applicable())
+    assert ov.status(row(ov, "Terminal")) == "Terminator" and ov.status(row(ov, "Shell")) == "Zsh"
+
+
+def test_c_untick_shows_tilde_and_star_space_restores(make_ctx):
+    ctx = context(make_ctx)
+    ov = screen(ctx)
+    ov.toggle(row(ov, "Clean up"))
+    assert ov.star() == "differs"
+    assert "[~] ★ recommended settings" in rendered(ov)
+    assert "optimize.cleanup" not in ov.selected()
+    ov.key_source = script(DOWN, SPACE, UP, ENTER)  # ★ row: Space -> recommended; Start
+    result = ov.run_keys()
+    assert ov.star() == "match" and "[x] ★ recommended settings" in rendered(ov)
+    assert result.started and result.selected == RECOMMENDED
+
+
+def test_d_open_row_changes_answer_and_row_text(make_ctx):
+    ctx = context(make_ctx)
+    ov = screen(ctx, "2\n\n")  # pick: 2 = Kitty; Kitty theme: Enter keeps "none"
+    assert "Terminator" in ov.text(row(ov, "Terminal"))
+    ov.key_source = script(*down_to(ov, "Terminal"), ENTER, ESC)
+    result = ov.run_keys()
+    assert not result.started
+    assert "Kitty" in ov.text(row(ov, "Terminal")) and "›" in ov.text(row(ov, "Terminal"))
+    assert ov.profile.get("terminal", "emulator") == "kitty"
+    assert ov.profile.get("terminal", "kitty_theme") == "none"
+    assert ov.profile.module_enabled("terminal.kitty") and not ov.profile.module_enabled("terminal.terminator")
+    assert "Kitty" in rendered(ov)
+
+
+def test_d_shell_pick_makes_starship_tickable(make_ctx):
+    ctx = context(make_ctx)
+    ov = screen(ctx, "2\n")  # Fish
+    assert not row(ov, "Starship").tickable
+    ov.open(row(ov, "Shell"))
+    assert ov.status(row(ov, "Shell")) == "Fish" and row(ov, "Starship").tickable
+    ov.toggle(row(ov, "Starship"))
+    assert "terminal.starship" in ov.selected() and "terminal.fish" in ov.selected()
+
+
+def test_e_inapplicable_row_is_dim_not_tickable_with_reason(make_ctx):
+    ctx = context(make_ctx, SAVED)  # the profile ticks hardware.drivers: still not selectable here
+    ov = screen(ctx)
+    drivers = row(ov, "Missing drivers")
+    assert not drivers.tickable and names(ov)[-1] in ("Missing drivers", "BlackArch", "Starship")
+    ov.toggle(drivers)
+    ov.open(drivers)
+    assert "hardware.drivers" not in ov.selected()
+    text = rendered(ov)
+    assert "Missing drivers — no missing driver" in text and "BlackArch — Arch only" in text
+    assert "[x] Missing drivers" not in text and "[ ] Missing drivers" not in text
+
+
+def test_f_esc_writes_nothing(make_ctx):
+    ctx = context(make_ctx, SAVED)
+    before = ctx.profile.path.read_bytes()
+    result = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO()), modules(),
+                      key_source=script(DOWN, DOWN, SPACE, DOWN, SPACE, ESC))
+    assert not result.started and result.selected == [] and result.answers == {}
+    assert ctx.profile.path.read_bytes() == before
+    assert not ctx.profile.dirty and ctx.profile.dumps() == SAVED  # the caller's profile object is untouched too
+
+
+def test_f_esc_on_first_run_creates_no_file(make_ctx):
+    empty = context(make_ctx)
+    overview(empty, ConsoleUI(empty.log, stream=io.StringIO()), modules(), key_source=script("q"))
+    assert not empty.profile.path.exists()
+
+
+def test_g_boxes_are_not_swallowed_as_markup(make_ctx):
+    ov = screen(context(make_ctx))
+    text = rendered(ov)
+    assert "[x] System update" in text
+    assert "[ ] Remove apps" in text
+    assert "✔ Start — 8 selected" in text
+
+
+def test_h_numbered_mode_gives_the_same_selection(make_ctx):
+    ctx = context(make_ctx, SAVED)
+    keyed = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO()), modules(),
+                     key_source=script(DOWN, DOWN, DOWN, SPACE, UP, UP, UP, ENTER))  # Applications on, Start
+    numbered = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("2\n\n")), modules())  # row 2 = Applications
+    assert numbered.started and numbered.selected == keyed.selected
+    assert numbered.answers == keyed.answers
+    assert "apps.install" in numbered.selected
+    plain = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("\n")), modules())  # empty Enter = Start
+    assert plain.selected == ["system.base", "terminal.kitty", "terminal.zsh", "desktop.gnome"]
+    recommended = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("r\n\n")), modules())
+    assert recommended.selected == RECOMMENDED
+    quit_ = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("q\n")), modules())
+    assert not quit_.started
+
+
+def test_i_no_deferred_or_unasked_row_and_one_desktop(make_ctx):
+    ov = screen(context(make_ctx))
+    ids = {m.id for r in ov.rows for m in r.members}
+    assert not ids & set(DEFERRED)
+    assert "fonts.manager" not in ids and "Firewall" not in names(ov) and "Fonts" not in names(ov)
+    assert "desktop.kde" not in ids and "desktop.gnome" in ids  # only the running desktop's row
+    assert names(ov)[:9] == ["System update", "Applications", "Terminal", "Shell", "GNOME settings", "Remove apps",
+                             "Optimize", "Clean up", "Snapshot"]
+
+
+def test_j_selected_count(make_ctx):
+    ctx = context(make_ctx)
+    ov = screen(ctx)
+    assert "Start — 8 selected" in ov.start_text()
+    ov.toggle(row(ov, "Snapshot"))
+    ov.toggle(row(ov, "Shell"))  # a group row off = Skip
+    assert ov.status(row(ov, "Shell")) == "skip"
+    assert len(ov.selected()) == 6 and "Start — 6 selected" in ov.start_text()
+    ov.toggle(row(ov, "Shell"))  # back on: the last pick
+    assert ov.status(row(ov, "Shell")) == "Zsh" and "Start — 7 selected" in ov.start_text()
