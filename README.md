@@ -80,9 +80,9 @@ From the cloned directory, `./setup.sh <arguments>` is the same as `linop <argum
 | Stage | Command | What happens |
 |---|---|---|
 | See the modules | `linop -m list` | lists the 21 modules by number and name, plus the choice groups `terminal` and `shell` |
-| Try it safely | `linop --dry-run` | walks the staged run, asks the questions, changes nothing |
+| Try it safely | `linop --dry-run` | opens the overview screen, prints the one summary, changes nothing |
 | Preview the saved profile | `linop plan` | shows what `linop apply` would do; nothing is written |
-| Run it | `linop` | staged run from module 1 |
+| Run it | `linop` | overview screen → one summary → one confirmation → apply (D39) |
 | Run one module | `linop -m debloat` | GNOME debloat only: installed candidates in one list (↑/↓, Space, Enter); add `--dry-run` to preview |
 | Pick from a menu | `linop menu` | numbered main menu |
 | Run unattended | `linop apply --yes` | applies the saved profile without asking; **this changes the system** |
@@ -154,7 +154,7 @@ yes, and no driver is changed.
 
 | Command | What it does |
 |---|---|
-| `linop` | staged run from the first module (Base system), no menu first (D37); `--dry-run` walks it without changes |
+| `linop` | overview screen (D39): tick modules (`★` = recommended set), Start → one summary with an attention block → one confirmation → apply; `--dry-run` stops after the summary |
 | `linop -m NAME` | one module only, e.g. `linop -m gnome --dry-run`; `linop -m list` shows names and numbers |
 | `linop menu` | numbered main menu (11 = full run), one module at a time: yes/no → its questions → short summary → one confirmation → apply (D30); when a section finishes, Enter continues with the next one (v2.5 flow); choices are numbered, one per line with an example in brackets |
 | `linop plan` (or `linop --dry-run`) | dry run of the saved profile; nothing is written |

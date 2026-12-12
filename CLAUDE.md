@@ -77,7 +77,7 @@ If you find a strong technical reason to deviate, STOP, explain the reason and w
 7. Report facts with evidence (command + output). If something was not run, say NOT TESTED.
 
 ## Status (2026-12-12)
-v4.0.0, v4.0.1 and v4.1.0 released (main 883dc32, tag v4.1.0). v4.1.1 closed on `dev` (2026-12-11). v4.1.2 released (main 6d48e4b, tag v4.1.2). v4.2.0 closed on `dev` (2026-12-12: Timeshift ★ + end-of-run snapshot, fonts per module, JetBrains Mono, System app folder, debloat +7, review under Optimize, p10k ready config, speed test fix). Native checklist (`docs/TESTING.md`, D20), tags and `dev` → `main` are the owner's. Old v3 code: tag `v3.1.0`, tag `archive-kademeli-kurulum`.
+v4.0.0, v4.0.1 and v4.1.0 released (main 883dc32, tag v4.1.0). v4.1.1 closed on `dev` (2026-12-11). v4.1.2 released (main 6d48e4b, tag v4.1.2). v4.2.0 closed on `dev` (2026-12-12: Timeshift ★ + end-of-run snapshot, fonts per module, JetBrains Mono, System app folder, debloat +7, review under Optimize, p10k ready config, speed test fix). v4.3.0 closed on `dev` (2026-12-12: overview screen D39, recommended set, one summary + one confirmation, summary dedupe). Native checklist (`docs/TESTING.md`, D20), tags and `dev` → `main` are the owner's. Old v3 code: tag `v3.1.0`, tag `archive-kademeli-kurulum`.
 
 ## Milestone roadmap (v4.0.0, continuous mode)
 Work through the milestones without waiting for approval between them. STOP only when a decision is genuinely the owner's (a new trade-off not covered by D1–D36). One Conventional commit per milestone (`feat(mN): …`). After every milestone: append the report to `docs/PROGRESS.md`.

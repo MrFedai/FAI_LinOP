@@ -3,6 +3,23 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## 4.3.0 — 2026-12-12
+
+D39 (owner 2026-12-12): one overview screen instead of module-by-module questions. Evidence: unit tests (FakeRunner, `tmp_path`); dry run on the orchestrator machine. NOT TESTED: arrow keys on a real terminal, a real run, container matrix, NATIVE. Report: `docs/PROGRESS.md`.
+
+### Added
+- **Overview screen (`fai_linop/ui/overview.py`):** `✔ Start — N selected`, `★ recommended settings` (`[x]` / `[~]`), one row per module; ↑/↓ + Space / Enter, numbered form without a terminal; a module that cannot apply is dim with a short reason; Snapshot follows Applications.
+- **Recommended set in one place:** `fai_linop/data/recommended.toml` + `fai_linop/core/recommended.py`.
+- **`OverviewFlow` (`fai_linop/core/flow.py`):** saves the selection, prints ONE summary with an attention block (overwrites, removals, ONE-WAY), shows AUR PKGBUILD reviews before the confirmation, asks ONE confirmation (default yes only when the attention block is empty), applies without further questions; stale-plan guard ("changed since the summary — run again"); journal flow name `overview` (resume knows it).
+- **Summary dedupe:** the same file write / command is shown once, in the first module; a module left with nothing says "no new changes (shown above)".
+
+### Changed
+- `linop`, `linop install` and `linop --dry-run` open the overview screen (D39).
+- `test_short_output`: helper-step expectation no longer depends on the host machine.
+
+### Breaking / changed behaviour
+- Interactive `linop` no longer asks module by module; use `linop -m NAME` or `linop menu` for the staged flow. `linop plan` / `apply` are unchanged.
+
 ## 4.2.0 — 2026-12-12
 
 Owner rules K-1…K-8. Evidence: unit tests (FakeRunner, `tmp_path`) and CI; no real installs (rule 3). Report: `docs/PROGRESS.md`.

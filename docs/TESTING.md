@@ -158,6 +158,13 @@ rows that passed.
 | 18 | Speed test line | the network preflight / speed step | a line "NNN KiB/s", not 403 / "unavailable" |
 | 19 | System app folder (K-6) | Ubuntu 26.04: open the GNOME app grid; install a Utility app afterwards | `System` folder in the grid; the later Utility app lands in it |
 | 20 | Debloat list (K-7) | `./setup.sh -m debloat.gnome` | the 7 new GNOME candidates among the 13 (only installed ones shown), none ticked; nothing that touches a protected package |
+| 21 | Overview, first run (D39) | no profile (`--profile /tmp/new.toml`), `./setup.sh`, one Enter on `Start` | ticks = recommended set, `★` row `[x]`; one summary with an attention block; `Apply N modules?`; applies with no further question |
+| 22 | Overview, second run | `./setup.sh` again | the saved ticks come back; "Nothing to do" / dedupe line "no new changes (shown above)" where modules repeat a write |
+| 23 | Row on / off, open a row | Space on a module; Enter on Terminal → Kitty | Space toggles and the Start count follows; the chosen answer shows on the row at once |
+| 24 | `★` row | change one tick → `★` shows `[~]`; Space / Enter on it | back to the recommended set, `★` `[x]` |
+| 25 | Attention block | a plan that overwrites a file (e.g. an edited `~/.zshrc`) | the file is named in the attention block; the confirmation defaults to **no** |
+| 26 | Esc | Esc / `q` on the screen | quits; nothing changes, profile unsaved |
+| 27 | Arrow keys on a real terminal | ↑/↓ + Space + Enter in the GNOME terminal and over SSH | cursor moves, rows toggle (cbreak works; numbered mode via `LINOP_NUMBERED=1` as fallback) |
 
 Anything that fails: keep the log (`~/.local/state/linop/logs/<run id>.jsonl`), the journal
 (`~/.local/state/linop/runs/<run id>/journal.jsonl`) and the command output, and note it under "Known issues" in the

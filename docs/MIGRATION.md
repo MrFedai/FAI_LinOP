@@ -23,7 +23,7 @@ Per-feature details: [`MIGRATION_MATRIX.md`](MIGRATION_MATRIX.md); registry: `fa
 | v3.1.0 command | 4.0 |
 |---|---|
 | `linop plan` / `linop apply` | same names; `apply [-y]` |
-| `linop wizard` | `linop` (menu; the staged flow saves answers after every module) |
+| `linop wizard` | `linop` (overview screen, D39; saves the selection and answers; staged flow only via `linop -m NAME` / `linop menu`) |
 | `linop resume` / `linop rollback` / `linop runs` | same names (`RUN` optional, `-y`) |
 | `linop doctor` | `linop check` (or `--check`) |
 | `linop profile` | edit `~/.config/linop/profile.toml`; schema in `fai_linop/data/profile.template.toml`; validated at every start |
@@ -73,7 +73,7 @@ The nine deferred modules are in no staged run, menu, `linop plan` / `apply` or 
 `linop rollback` of an older run that used one of them still works; `linop reset` is unchanged.
 | README screenshots (SYS-047) | deferred | the old images show the ArCoN wizard |
 | GPG keyring wipe every run (F12), `pacman -Scc` (F32), `dconf reset -f /` (F10), protected-list-blind deletion | fixed | rule 2: opt-in keyring repair, trimmed cache, scoped app-folders reset, protected list enforced |
-| wizard first, one confirmation (D14) | replaced | D30 staged flow (batch is `linop apply`) |
+| wizard first, one confirmation (D14) | replaced | D30 staged flow, then (v4.3.0) D39 overview screen with one summary + one confirmation (batch is `linop apply`) |
 | curl-piped installers (Oh-My-Zsh, Starship) | fixed | pinned `git clone` (D16, D24) |
 | `timeshift`, `ananicy-cpp` as packages | moved | recovery / optimisation modules |
 

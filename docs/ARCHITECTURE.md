@@ -148,7 +148,7 @@ set in one line. Profile keys of deferred modules (`[modules]`, `[display]` / `[
 ```text
 linop
  ├─ refuse root (D15) · Linux only (D31) · load profile · detect (read-only) · show system header (SYS-014)
- ├─ `linop` (D37): straight into the loop below from the first module; `linop menu` (numbered, brief §8):
+ ├─ `linop -m NAME` (D37; since v4.3.0 interactive `linop` uses the overview screen, §4.1a): the loop below; `linop menu` (numbered, brief §8):
  │   pick a section (then Enter = next section, n = back) or 11 "full run"
  └─ for module in execution order:
       1. one dim detail line (what the module does), then a short question (D37: ≤ 50 characters, one verb, no brackets;
@@ -165,6 +165,16 @@ linop
 ```
 Mid-module prompts only when unavoidable: sudo password, AUR PKGBUILD review (D14 remnant). The review (K-201) prints the
 PKGBUILD and asks "Build and install from the AUR?" (default no); batch (`linop apply`) and `--yes` skip the AUR package.
+
+### 4.1a Overview flow — `linop`, `linop install`, `linop --dry-run` (D39) [SYS-053, SYS-054]
+
+`OverviewFlow` (`core/flow.py`, a `BatchFlow` subclass) is driven by the `ui/overview.py` screen (↑/↓ + Space / Enter, numbered
+without a terminal; the `★` row comes from `core/recommended.py` + `data/recommended.toml`). Start saves the selection, every
+ticked module runs detect → validate → plan, ONE summary (with an attention block: overwrites, removals, ONE-WAY; repeated writes /
+commands shown once, `ui/report.py`) and the AUR PKGBUILD reviews come before ONE confirmation; then preflight + snapshot once and
+every module applies with no question. Stale-plan guard: each module is re-planned right before it applies; a NEW overwrite /
+removal / ONE-WAY step not in the summary is not applied and is reported ("changed since the summary — run again"). Journal flow
+name `overview` (resume knows it).
 
 ### 4.2 Batch flow — `linop apply` [SYS-017]
 
