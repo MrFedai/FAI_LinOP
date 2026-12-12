@@ -152,6 +152,12 @@ rows that passed.
 | 12 | Runs + rollback | `./setup.sh runs` then `./setup.sh rollback <run id>` (preview first, confirm) | files and settings of that run back; package installs and ONE-WAY steps listed as not undone (D6, D16) |
 | 13 | Reset, dry run only | `./setup.sh --dry-run reset` | every path and package listed by name, protected packages absent, "Dry run: nothing was deleted or removed" |
 | 14 | Reboot + Windows side | reboot into Arch, then into Windows once | GNOME login works, monitors keep their modes, the Windows boot entry still works |
+| 15 | Timeshift first snapshot (v4.2.0, K-1) | at the end of `linop`: "Take a system snapshot?" → yes, then `sudo timeshift --list` | Timeshift sets itself up on the first run; ONE new snapshot listed; no schedule created |
+| 16 | JetBrains Mono (K-3) | open Terminator; `gsettings get org.gnome.desktop.interface monospace-font-name` | Terminator shows JetBrains Mono 10; GNOME monospace `'JetBrains Mono 11'` |
+| 17 | powerlevel10k first start (K-4) | pick theme powerlevel10k, open a new terminal (`zsh -i -c exit`) | the p10k wizard does not open; the prompt shows with icons (Nerd font) or without (no Nerd font) |
+| 18 | Speed test line | the network preflight / speed step | a line "NNN KiB/s", not 403 / "unavailable" |
+| 19 | System app folder (K-6) | Ubuntu 26.04: open the GNOME app grid; install a Utility app afterwards | `System` folder in the grid; the later Utility app lands in it |
+| 20 | Debloat list (K-7) | `./setup.sh -m debloat.gnome` | the 7 new GNOME candidates among the 13 (only installed ones shown), none ticked; nothing that touches a protected package |
 
 Anything that fails: keep the log (`~/.local/state/linop/logs/<run id>.jsonl`), the journal
 (`~/.local/state/linop/runs/<run id>/journal.jsonl`) and the command output, and note it under "Known issues" in the

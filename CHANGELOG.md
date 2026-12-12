@@ -3,6 +3,26 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## 4.2.0 — 2026-12-12
+
+Owner rules K-1…K-8. Evidence: unit tests (FakeRunner, `tmp_path`) and CI; no real installs (rule 3). Report: `docs/PROGRESS.md`.
+
+### Added
+- **Timeshift is a recommended app (★ Essential, 9 recommended apps).**
+- **`optimize.snapshot`:** last module of the run; takes ONE snapshot of the finished system (Timeshift sets itself up on the first run).
+- **GNOME `System` app folder** in the grid, written on every distribution.
+- **powerlevel10k:** a ready `~/.p10k.zsh` (FAI_LinOP template), no wizard; ASCII icons without a Nerd font.
+
+### Changed
+- **Fonts:** Terminator uses the current settings with JetBrains Mono 10; GNOME monospace is JetBrains Mono 11.
+- **"Set up fonts?" is no longer asked:** each module installs the fonts of its own dotfiles; `linop -m fonts` stays.
+- **"Review packages and services?" is no longer asked:** its four read-only reviews are report steps of `optimize.steps`.
+- **Application list:** `Done` is first, the cursor starts on it, `[x]` is visible.
+- **Debloat catalog:** 13 entries (7 new GNOME apps), none ticked; a candidate whose removal touches a protected package is not listed.
+
+### Fixed
+- **Speed test:** sends a `linop` User-Agent; an HTTP error reads "unavailable" instead of a speed.
+
 ## 4.1.2 — 2026-12-12
 
 Audit fixes. Evidence: unit tests (FakeRunner, `tmp_path`) and CI; no real installs (rule 3). Report: `docs/PROGRESS.md`.
