@@ -95,6 +95,9 @@ class PackageManager:
         # D39: module id -> package ids whose Flatpak waits for that yes; the overview flow asks once, before its
         # ONE confirmation, for every module of the run (core/flow.py reads it; core never imports this package)
         self.flathub_wanted: dict[str, list[str]] = {}
+        # True in the overview flow: its question names the waiting packages itself, so the plan notes do not say
+        # "needs your yes" / "not approved" for Flathub a second time (V431 #1); staged / batch flows keep them
+        self.flathub_later = False
 
     # ------------------------------------------------------------ resolve
     def resolve(self, ids: Iterable[str]) -> list[Resolution]:
@@ -179,8 +182,9 @@ class PackageManager:
             report.needs_repo += [f"{n} (aur)" for n in aur]
             aur = []
         if FLATHUB in refused:
-            report.needs_repo += [f"{n} (flathub)" for n in flat]
-            gated.messages.append(f"{FLATHUB_YES} (asked once in Applications): {', '.join(flat)}")
+            if not self.flathub_later:
+                report.needs_repo += [f"{n} (flathub)" for n in flat]
+                gated.messages.append(f"{FLATHUB_YES} (asked once in Applications): {', '.join(flat)}")
             wanted = self.flathub_wanted.setdefault(module_id, [])
             wanted += [i for i in dict.fromkeys(flat_ids) if i not in wanted]
             flat = []

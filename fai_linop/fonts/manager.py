@@ -535,5 +535,6 @@ def package_manager(ctx: Context) -> PackageManager:
                             flatpak_fallback=profile.setting("packages", "flatpak_fallback"),
                             state_dir=ctx.paths.state_dir,
                             approvals=lambda: approved_repos(ctx.profile))  # D38 g: one Flathub yes, every module
+        pm.flathub_later = bool(ctx.facts.get("flathub_later"))  # set by the overview flow (core/flow.py)
         ctx.facts["package_manager"] = pm
     return pm

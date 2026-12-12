@@ -565,6 +565,7 @@ def apply_prompt(count: int) -> str:
 # Flatpak waits for that yes (``flathub_wanted``); core reads it by duck typing (it never imports ``package``).
 FLATHUB = "flathub"  # the source name in [apps.install] approved_repos (package.FLATHUB)
 PACKAGE_MANAGER_FACT = "package_manager"  # fonts/manager.py package_manager(ctx)
+FLATHUB_LATER_FACT = "flathub_later"  # read there: no Flathub "needs your yes" / "not approved" plan notes here
 
 
 def flathub_prompt(count: int) -> str:
@@ -608,7 +609,11 @@ class OverviewFlow(BatchFlow):
         self._chosen = chosen
         self._start(OVERVIEW, chosen)
         self._set_choices(modules)
-        wanted = getattr(ctx.facts.get(PACKAGE_MANAGER_FACT), "flathub_wanted", None)
+        ctx.facts[FLATHUB_LATER_FACT] = True  # the plans leave the Flathub notes to this flow's own question
+        pm = ctx.facts.get(PACKAGE_MANAGER_FACT)
+        if hasattr(pm, "flathub_later"):  # built before the run: tell it too (package_manager(ctx) reads the fact)
+            pm.flathub_later = True
+        wanted = getattr(pm, "flathub_wanted", None)
         if isinstance(wanted, dict):  # only this run's summary plans count
             wanted.clear()
         for module in chosen:

@@ -183,10 +183,11 @@ class AppsModule(Module):
         elif pm.family == "arch" and cyber_skipped(ctx.profile) and set(catalog.preset("cyber")) & set(sel.apps):
             plan.notes.append("BlackArch not active — cyber tools installed from the repositories")
         plan.notes += custom.notes + [n for n in pkg.notes if not n.startswith(FLATHUB_YES)]
-        if "flathub" in pkg.refused_repos:  # this module asks the Flathub question: its own line says it once
+        later = getattr(pm, "flathub_later", False)  # overview flow: its own Flathub question names the packages (V431 #1)
+        if "flathub" in pkg.refused_repos and not later:  # this module asks the Flathub question: said once
             flat = [n.removesuffix(" (flathub)") for n in pkg.report.needs_repo if n.endswith(" (flathub)")]
             plan.notes.append(f"skipped: Flathub not approved — {', '.join(flat)}")
-        if pkg.refused_repos:
+        if [r for r in pkg.refused_repos if not (later and r == "flathub")]:
             plan.notes.append("choose 'Applications' in the menu to allow a source (asked once, saved in the profile)")
         plan.notes += self._sizes(plan, providers)
         if pm.flatpak.unreachable:

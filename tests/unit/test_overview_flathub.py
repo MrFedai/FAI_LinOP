@@ -7,6 +7,7 @@ reviews). FakeRunner + tmp_path only: the real system is never touched."""
 
 from __future__ import annotations
 
+import pytest
 from m9kit import bare
 from test_apps_module import profile as apps_profile
 from test_apps_module import setup
@@ -22,6 +23,9 @@ from helpers import output
 
 PLANIFY, CLAPGREP = "io.github.alainm23.planify", "de.leopoldluley.Clapgrep"  # Flatpak-only on Arch (packages.toml)
 NAMES = "clapgrep, planify"  # the queue is sorted (APP-018)
+DECLINED = f"skipped: Flathub not approved — {NAMES}"
+# the staged / batch notes for a missing Flathub yes: the overview question says it, they are not printed before it
+TWICE = ("Flathub not approved", "needs your yes to Flathub", "choose 'Applications'", "(flathub)", CLAPGREP, PLANIFY)
 
 
 class FlatUser(Module):
@@ -56,8 +60,10 @@ def flatpak_steps(runner):
     return [a for a in executed(runner) if a[:1] == ("flatpak",)]
 
 
-def test_one_flathub_question_after_the_summary_before_the_confirmation_yes(make_ctx, tmp_path, console):
+@pytest.mark.parametrize("verbose", [False, True])  # -v prints the notes too: still none before the question
+def test_one_flathub_question_after_the_summary_before_the_confirmation_yes(make_ctx, tmp_path, console, verbose):
     module, ctx, runner = flat_ctx(make_ctx, tmp_path)
+    ctx.verbose = verbose
     events: list[str] = []
     outcome, ui = run(ctx, [module], "y\n\n", events)
     assert flathub_prompt(2) == "Add Flathub for 2 apps?" and len(flathub_prompt(2)) <= 50
@@ -66,6 +72,8 @@ def test_one_flathub_question_after_the_summary_before_the_confirmation_yes(make
     text = output(console)
     detail = f"Flathub (Flatpak apps) is needed for: {NAMES}"
     assert text.index("Install") < text.index(detail) < text.index("Add Flathub") < text.index("Apply 1 module?")
+    before = text[:text.index(detail)]
+    assert not [w for w in TWICE if w in before]  # no "skipped" note contradicts the question (V431 #1 fix)
     steps = flatpak_steps(runner)
     assert any("remote-add" in a and "flathub" in a for a in steps)
     assert any(PLANIFY in a for a in steps) and any(CLAPGREP in a for a in steps)
@@ -80,10 +88,14 @@ def test_no_adds_nothing_reports_the_names_and_keeps_the_profile(make_ctx, tmp_p
     events: list[str] = []
     outcome, ui = run(ctx, [module], "n\n\n", events)
     assert asked(events) == ["confirm:Add Flathub for 2 apps?", "confirm:Apply 1 module?"]
+    text = output(console)  # the flow prints the report after applying
+    question = text.index("Add Flathub")
+    assert not [w for w in TWICE if w in text[:question]]  # the summary does not say it before the question
+    assert DECLINED in text[question:]  # the report after the "no" names them (same short ids as the question)
     assert flatpak_steps(runner) == []
     assert any(a[:1] == ("pacman",) for a in executed(runner))  # native installs go on
     (result,) = outcome.results
-    assert f"skipped: Flathub not approved — {NAMES}" in result.messages
+    assert DECLINED in result.messages
     assert approved_repos(Profile.load(ctx.profile.path)) == []
     assert any(e["action"] == "flathub" and e["status"] == SKIPPED for e in read_journal(ctx.journal.path))
 
@@ -143,5 +155,14 @@ def test_dry_run_does_not_ask_and_names_what_waits(make_ctx, tmp_path, console):
     assert runner.executed_mutating == []
     text = output(console)
     assert f"Flathub needs your yes for {NAMES}: asked before applying" in text
+    assert text.count("Flathub") == 1 and not [w for w in TWICE if w in text]  # one line, no contradicting note
     assert "Dry run: nothing was changed" in text
     assert approved_repos(Profile.load(ctx.profile.path)) == [] and ctx.profile.path.read_bytes() == before
+
+
+def test_staged_and_batch_notes_are_unchanged(make_ctx, tmp_path):
+    """`linop -m` / `linop apply` / `linop plan` keep the module's own Flathub notes (only the overview leaves them)."""
+    module, ctx, runner = flat_ctx(make_ctx, tmp_path)
+    plan = module.plan(ctx, module.default_answers(ctx))
+    assert f"skipped: Flathub not approved — {CLAPGREP}, {PLANIFY}" in plan.notes  # its text as before (Flatpak ids)
+    assert any("choose 'Applications'" in n for n in plan.notes)
