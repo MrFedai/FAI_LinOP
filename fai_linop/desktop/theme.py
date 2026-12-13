@@ -36,6 +36,10 @@ ADW_PACKAGE = "adw-gtk-theme"  # logical id in data/packages.toml
 BUILTIN_GTK = "Adwaita"  # compiled into GTK3: present on every distribution
 BUILTIN_GTK_DARK = f"{BUILTIN_GTK}-dark"  # GNOME's gtk-theme when adw-gtk3 cannot be installed (D18 #1, v4.0.1)
 INTERFACE = "org/gnome/desktop/interface"
+WM_PREFERENCES = "org/gnome/desktop/wm/preferences"
+KEYBOARD = "org/gnome/desktop/peripherals/keyboard"
+NIGHT_LIGHT = "org/gnome/settings-daemon/plugins/color"
+NAUTILUS = "org/gnome/nautilus/preferences"
 GSETTINGS_SCHEMA = "org.gnome.desktop.interface"
 KDE_SCHEMES = {"dark": ("BreezeDark", "breeze-dark"), "light": ("BreezeLight", "breeze")}
 QT_ENV = "QT_QPA_PLATFORMTHEME=gtk3"
@@ -52,6 +56,34 @@ class ArconTheme:
     cursor_size: int = 24
     font: str = "Adwaita Sans 11"
     monospace_font: str = "JetBrains Mono 11"
+    # GNOME habits carried to KDE / Xfce (D40): window buttons + mouse, night light, rendering, Files preferences
+    button_layout: str = "appmenu:close"
+    titlebar_right_click: str = "minimize"
+    mouse_modifier: str = "<Alt>"
+    resize_with_right_button: bool = True
+    night_light: bool = True
+    night_light_temperature: int = 3700
+    font_antialiasing: str = "grayscale"
+    font_hinting: str = "slight"
+    animations: bool = False
+    hot_corners: bool = False
+    numlock: bool = True
+    files_view: str = "icon-view"
+    files_thumbnails: str = "always"
+    files_item_counts: str = "always"
+    files_recursive_search: str = "always"
+    files_create_link: bool = False
+
+    @property
+    def buttons(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """``"appmenu:close"`` -> (("appmenu",), ("close",)): GNOME's button names left and right of the title."""
+        left, _, right = self.button_layout.partition(":")
+        return (tuple(b for b in left.split(",") if b.strip()), tuple(b for b in right.split(",") if b.strip()))
+
+    @property
+    def modifier(self) -> str:
+        """``"<Alt>"`` -> ``"Alt"`` (``"Super"`` for ``<Super>``); '' when gno.conf disables the modifier."""
+        return self.mouse_modifier.strip("<>").capitalize()
 
     def gtk_for(self, mode: str, *, adw_available: bool) -> str:
         """GTK theme name for ``mode``: the ArCoN adw-gtk3 pair when installable, else GTK's built-in Adwaita."""
@@ -67,18 +99,41 @@ def arcon_theme(path: Path = GNO_CONF) -> ArconTheme:
     text = path.read_text(encoding="utf-8")
     default = ArconTheme()
 
-    def value(key: str, fallback: str) -> str:
-        return gnome_value(text, f"{INTERFACE}:{key}") or fallback
+    def value(key: str, fallback: str, section: str = INTERFACE) -> str:
+        return gnome_value(text, f"{section}:{key}") or fallback
 
-    size = value("cursor-size", str(default.cursor_size))
+    def flag(key: str, fallback: bool, section: str = INTERFACE) -> bool:
+        raw = gnome_value(text, f"{section}:{key}")
+        return raw == "true" if raw in ("true", "false") else fallback
+
+    def number(key: str, fallback: int, section: str = INTERFACE) -> int:
+        m = re.search(r"(\d+)$", gnome_value(text, f"{section}:{key}"))  # "uint32 3700" -> 3700
+        return int(m.group(1)) if m else fallback
+
     return ArconTheme(
         gtk_theme=value("gtk-theme", default.gtk_theme),
         color_scheme=value("color-scheme", default.color_scheme),
         icon_theme=value("icon-theme", default.icon_theme),
         cursor_theme=value("cursor-theme", default.cursor_theme),
-        cursor_size=int(size) if size.isdigit() else default.cursor_size,
+        cursor_size=number("cursor-size", default.cursor_size),
         font=value("font-name", default.font),
         monospace_font=value("monospace-font-name", default.monospace_font),
+        button_layout=value("button-layout", default.button_layout, WM_PREFERENCES),
+        titlebar_right_click=value("action-right-click-titlebar", default.titlebar_right_click, WM_PREFERENCES),
+        mouse_modifier=value("mouse-button-modifier", default.mouse_modifier, WM_PREFERENCES),
+        resize_with_right_button=flag("resize-with-right-button", default.resize_with_right_button, WM_PREFERENCES),
+        night_light=flag("night-light-enabled", default.night_light, NIGHT_LIGHT),
+        night_light_temperature=number("night-light-temperature", default.night_light_temperature, NIGHT_LIGHT),
+        font_antialiasing=value("font-antialiasing", default.font_antialiasing),
+        font_hinting=value("font-hinting", default.font_hinting),
+        animations=flag("enable-animations", default.animations),
+        hot_corners=flag("enable-hot-corners", default.hot_corners),
+        numlock=flag("numlock-state", default.numlock, KEYBOARD),
+        files_view=value("default-folder-viewer", default.files_view, NAUTILUS),
+        files_thumbnails=value("show-image-thumbnails", default.files_thumbnails, NAUTILUS),
+        files_item_counts=value("show-directory-item-counts", default.files_item_counts, NAUTILUS),
+        files_recursive_search=value("recursive-search", default.files_recursive_search, NAUTILUS),
+        files_create_link=flag("show-create-link", default.files_create_link, NAUTILUS),
     )
 
 
