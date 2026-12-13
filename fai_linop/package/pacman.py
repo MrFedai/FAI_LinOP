@@ -24,9 +24,12 @@ from fai_linop.package.base import (
     PackageProvider,
     PathAction,
     SearchHit,
+    Step,
+    counter_percent,
     none_list,
     parse_key_values,
     parse_size,
+    register_progress,
     split_blocks,
     unified_diff,
 )
@@ -39,6 +42,31 @@ PACMAN_GNUPG = "/etc/pacman.d/gnupg"
 BLACKARCH_KEY = "4345771566D76030457303332944B067D796237B"
 
 _NOT_FOUND_RE = re.compile(r"(?:package '([^']+)' was not found|target not found: (\S+))")
+
+# Progress (v4.3.2 K-4). Without a terminal pacman draws no bars; it prints one line when each item of a pass
+# starts: ``( 3/12) installing zsh`` (passes: checking keys / integrity, loading files, conflicts, disk space,
+# then installing / upgrading / removing) and `` zsh-5.9-1-x86_64 downloading...`` per download.
+_COUNTER_RE = re.compile(r"^\(\s*(\d+)/(\d+)\)\s+(.*)$")
+_DOWNLOAD_RE = re.compile(r"^\s*(\S+)\s+downloading\.\.\.\s*$")
+_VERBS = {"installing": "Installing", "upgrading": "Upgrading", "reinstalling": "Reinstalling",
+          "downgrading": "Downgrading", "removing": "Removing"}
+
+
+def parse_progress(line: str) -> Step | None:
+    """One pacman output line -> a progress Step (counter percent of the pass), or None."""
+    found = _COUNTER_RE.match(line.strip())
+    if found is not None:
+        number, total, text = int(found.group(1)), int(found.group(2)), found.group(3).strip()
+        verb, _, rest = text.partition(" ")
+        phase = _VERBS.get(verb, "Checking")
+        return Step(phase, counter_percent(number, total), rest if verb in _VERBS else text)
+    download = _DOWNLOAD_RE.match(line)
+    if download is not None:
+        return Step("Downloading", None, download.group(1))
+    return None
+
+
+register_progress("pacman", parse_progress)
 
 
 def parse_info(text: str, *, installed: bool) -> list[PackageInfo]:

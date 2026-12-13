@@ -12,10 +12,62 @@ import re
 from collections.abc import Sequence
 
 from fai_linop.core.runner import failure_reason
-from fai_linop.package.base import Impact, PackageInfo, PackageProvider, SearchHit, parse_key_values, parse_size, split_blocks
+from fai_linop.package.base import (
+    Impact,
+    PackageInfo,
+    PackageProvider,
+    SearchHit,
+    Step,
+    counter_percent,
+    parse_key_values,
+    parse_size,
+    register_progress,
+    split_blocks,
+    tool_speed,
+)
 
 RPM_FORMAT = "%{NAME}\\t%{VERSION}-%{RELEASE}\\n"
 _SECTION_RE = re.compile(r"^(installed|available)\s+packages\s*$", re.IGNORECASE)
+
+# Progress (v4.3.2 K-4), candidate formats of both versions:
+# dnf4 download ``(3/12): zsh-5.9-1.fc40.x86_64.rpm   1.2 MB/s | 300 kB  00:00`` (printed when the file is done),
+# dnf4 transaction ``  Installing       : zsh-5.9-1.fc40.x86_64     3/12`` (printed when the item starts),
+# dnf5 ``[ 3/12] Installing zsh-0:5.9-1.fc41.x86_64  100% | 12.3 MiB/s | 300.0 KiB | 00m00s`` (downloads have no verb).
+_DNF4_DOWNLOAD_RE = re.compile(r"^\((\d+)/(\d+)\):\s+(\S+)")
+_DNF4_STEP_RE = re.compile(r"^\s*(Installing|Upgrading|Reinstalling|Downgrading|Erasing|Removing|Cleanup|Verifying|"
+                           r"Obsoleting|Preparing|Running scriptlet)\s*:\s*(.*?)\s+(\d+)/(\d+)\s*$")
+_DNF5_RE = re.compile(r"^\[\s*(\d+)/(\d+)\]\s+(.*)$")
+_DNF5_VERBS = {"Installing": "Installing", "Upgrading": "Upgrading", "Reinstalling": "Reinstalling",
+               "Downgrading": "Downgrading", "Removing": "Removing", "Verify": "Verifying", "Prepare": "Preparing",
+               "Running": "Running scriptlets"}
+_DNF4_PHASES = {"Erasing": "Removing", "Cleanup": "Cleaning up", "Running scriptlet": "Running scriptlets"}
+
+
+def parse_progress(line: str) -> Step | None:
+    """One dnf output line -> a progress Step (counter percent), or None."""
+    found = _DNF4_DOWNLOAD_RE.match(line.strip())
+    if found is not None:
+        return Step("Downloading", counter_percent(int(found.group(1)), int(found.group(2)), finished=True),
+                    found.group(3), tool_speed(line))
+    found = _DNF4_STEP_RE.match(line)
+    if found is not None:
+        verb = found.group(1)
+        return Step(_DNF4_PHASES.get(verb, verb), counter_percent(int(found.group(3)), int(found.group(4))),
+                    found.group(2).strip())
+    found = _DNF5_RE.match(line.strip())
+    if found is None:
+        return None
+    number, total, rest = int(found.group(1)), int(found.group(2)), found.group(3)
+    head = rest.split("|", 1)[0].strip()
+    head = re.sub(r"\s+\d{1,3}%$", "", head)
+    verb, _, item = head.partition(" ")
+    finished = "100%" in rest
+    if verb in _DNF5_VERBS:
+        return Step(_DNF5_VERBS[verb], counter_percent(number, total, finished=finished), item.strip())
+    return Step("Downloading", counter_percent(number, total, finished=finished), head, tool_speed(rest))
+
+
+register_progress("dnf", parse_progress)
 
 
 def parse_rpm_query(text: str) -> dict[str, str]:

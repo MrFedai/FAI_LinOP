@@ -15,10 +15,42 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from fai_linop.package.base import Impact, PackageInfo, PackageProvider, SearchHit, parse_key_values, parse_size
+from fai_linop.package.base import (
+    Impact,
+    PackageInfo,
+    PackageProvider,
+    SearchHit,
+    Step,
+    counter_percent,
+    parse_key_values,
+    parse_size,
+    register_progress,
+    tool_speed,
+)
 
 if TYPE_CHECKING:
     from fai_linop.core.runner import Result
+
+# Progress (v4.3.2 K-4), candidate format: flatpak's transaction lines ``Installing 2/5… 45%  1.2 MB/s`` (without a
+# terminal it may print only ``Installing 2/5…`` per step: then the step counter and the elapsed time).
+_OP_RE = re.compile(r"^(Installing|Updating|Uninstalling)\s+(\d+)/(\d+)")
+_PERCENT_RE = re.compile(r"(\d{1,3})%")
+
+
+def parse_progress(line: str) -> Step | None:
+    """One flatpak output line -> a progress Step, or None. A percent on the line wins over the step counter."""
+    found = _OP_RE.match(line.strip())
+    if found is None:
+        return None
+    number, total = int(found.group(2)), int(found.group(3))
+    percent = _PERCENT_RE.search(line[found.end():])
+    where = f"{number}/{total}"
+    if percent is not None:
+        return Step(found.group(1), float(percent.group(1)), where, tool_speed(line))
+    return Step(found.group(1), counter_percent(number, total), where)
+
+
+register_progress("flatpak", parse_progress)
 
 REMOTE = "flathub"
 UNREACHABLE_NOTE = "Flathub not reachable — Flatpak apps not checked"

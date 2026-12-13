@@ -19,6 +19,7 @@ The clone lives in FAI_LinOP's state directory, not in the cwd.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from urllib.parse import quote
@@ -26,10 +27,30 @@ from urllib.parse import quote
 from fai_linop.core.log import Note
 from fai_linop.core.module import Action, Question, Review
 from fai_linop.core.runner import CommandRunner
-from fai_linop.package.base import Impact, PackageInfo, PackageProvider, SearchHit
-from fai_linop.package.pacman import PacmanProvider, parse_info, parse_search
+from fai_linop.package.base import Impact, PackageInfo, PackageProvider, SearchHit, Step, register_progress
+from fai_linop.package.pacman import PacmanProvider, parse_info, parse_progress, parse_search
 
 HELPERS = ("yay", "paru")
+# makepkg's stage lines (``==> Making package: yay-bin 12.4.2-1 (…)``): a build has no percent — stage + elapsed;
+# the pacman lines the helper passes through keep their counters (parse_progress)
+_MAKEPKG_RE = re.compile(r"^==> (Making package|Retrieving sources|Validating source files|Extracting sources|"
+                         r"Starting build|Entering fakeroot environment|Installing package)\S*:?\s*(\S*)")
+_MAKEPKG_PHASES = {"Making package": "Building", "Retrieving sources": "Downloading sources",
+                   "Validating source files": "Checking sources", "Extracting sources": "Extracting",
+                   "Starting build": "Building", "Entering fakeroot environment": "Packaging",
+                   "Installing package": "Installing"}
+
+
+def parse_build(line: str) -> Step | None:
+    """AUR helper / makepkg output: makepkg stages (no percent), else pacman's counters."""
+    found = _MAKEPKG_RE.match(line.strip())
+    if found is not None:
+        return Step(_MAKEPKG_PHASES[found.group(1)], None, found.group(2))
+    return parse_progress(line)
+
+
+for _program in (*HELPERS, "makepkg"):
+    register_progress(_program, parse_build)
 AUR_GIT = "https://aur.archlinux.org/{pkg}.git"
 AUR_PKGBUILD = "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h={pkg}"
 AUR_PAGE = "https://aur.archlinux.org/packages/{pkg}"
