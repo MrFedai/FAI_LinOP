@@ -257,7 +257,7 @@ def test_no_snapshot_tool_shows_a_summary_line(make_ctx, console):
     ctx = make_ctx(profile_text=profile_for("demo.echo"))
     outcome = batch(ctx, [DemoModule()], snapshot=take_snapshot)  # FakeRunner: no snapper / timeshift / btrfs
     assert outcome.results[0].messages[0] == SNAPSHOT_NONE
-    assert SNAPSHOT_NONE in output(console)
+    assert SNAPSHOT_NONE not in output(console)  # owner 2026-12-13 (v4.3.2): a state — the result and -v keep it
 
 
 def test_failed_snapshot_and_missing_hook_show_a_summary_line(make_ctx):
