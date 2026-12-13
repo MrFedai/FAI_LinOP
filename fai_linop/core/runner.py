@@ -143,9 +143,9 @@ class CommandRunner(ABC):
             self.log.debug(f"[dry-run] would run: {shown}", argv=list(final), dry_run=True)
             return Result(final, 0, dry_run=True)
         self.calls.append(Call(final, sudo, mutating, executed=True, input=input))
-        handler = self._safe(on_line) if on_line is not None else None
+        streamed = {"on_line": self._safe(on_line)} if on_line is not None else {}  # back-ends without it still fit
         result = self._execute(final, timeout=timeout or self.default_timeout, input=input, env=env, cwd=cwd,
-                               on_line=handler)
+                               **streamed)
         # a streamed command is a long one (an upgrade, an install): its whole output goes to the log file
         output = {"stdout": result.stdout, "stderr": result.stderr} if on_line is not None else {
             "stderr": result.stderr[-2000:]}
