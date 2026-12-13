@@ -16,7 +16,7 @@ Generated, never copied: the portable shortcut model (``desktop/shortcuts.py``) 
     ``org.kde.PlasmaShell.evaluateScript``, plug-in ``org.kde.color``); a picture the user chose is kept; when the
     current wallpaper cannot be read nothing is changed and the old instruction is printed;
   * GNOME habits (D40, values from gno.conf): close button only (kwinrc ``[org.kde.kdecoration2]``), title-bar
-    right-click = minimize and Alt + drag (``[MouseBindings]``), night light (``[NightColor]``), Overview hot corner
+    right-click = minimize and Alt + drag (``[MouseBindings]``), night light from sunset to sunrise (``[NightColor]``), Overview hot corner
     off (``[Effect-overview] BorderActivate=9``), animations off + grayscale / slight font rendering (kdeglobals),
     NumLock on (kcminputrc), then KWin ``reconfigure``; Dolphin preferences (dolphinrc + the global view
     properties). Ctrl+D = trash is not written for Dolphin (kxmlgui XML): reported.
@@ -331,7 +331,8 @@ def plan_habits(ctx: Context) -> tuple[list[Action], list[str]]:
                                "Resize"))
     if arcon.night_light:
         wanted += [Want(KWINRC, NIGHT_COLOR, "Active", "true", "Night light on", "false"),
-                   Want(KWINRC, NIGHT_COLOR, "Mode", "Constant", "Night light always on", "Automatic"),
+                   # owner 2026-12-13: sunset -> sunrise (KWin's own default mode, "Automatic"), not always on
+                   Want(KWINRC, NIGHT_COLOR, "Mode", "Automatic", "Night light from sunset to sunrise", "Automatic"),
                    Want(KWINRC, NIGHT_COLOR, "NightTemperature", str(arcon.night_light_temperature),
                         f"Night light {arcon.night_light_temperature} K", "4500")]
     if not arcon.hot_corners:
@@ -349,6 +350,9 @@ def plan_habits(ctx: Context) -> tuple[list[Action], list[str]]:
         wanted.append(Want(INPUTRC, ("Keyboard",), "NumLock", "0", "NumLock on at login", "2", notify=False))
     actions = kconfig_steps(ctx, wanted, "habit")
     notes = ["font smoothing and NumLock: Plasma applies them at the next login"]
+    if arcon.night_light:  # kwin nightlightmanager.cpp: Automatic uses LatitudeAuto / LongitudeAuto (default 0 / 0)
+        notes.append("night light: sunset / sunrise come from Plasma's location service; without a location KWin "
+                     "counts them for latitude 0 / longitude 0 (about 18:00 / 06:00 UTC)")
     if any(a.argv[2] == KWINRC for a in actions):
         reload = kwin_reconfigure(ctx)
         if reload is None:

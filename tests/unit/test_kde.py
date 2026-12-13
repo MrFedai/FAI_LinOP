@@ -79,7 +79,7 @@ HABITS = {("kwinrc", ("org.kde.kdecoration2",), "ButtonsOnLeft"): "",
           ("kwinrc", ("MouseBindings",), "CommandActiveTitlebar3"): "Minimize",
           ("kwinrc", ("MouseBindings",), "CommandInactiveTitlebar3"): "Minimize",
           ("kwinrc", ("MouseBindings",), "CommandAllKey"): "Alt",
-          ("kwinrc", ("NightColor",), "Active"): "true", ("kwinrc", ("NightColor",), "Mode"): "Constant",
+          ("kwinrc", ("NightColor",), "Active"): "true", ("kwinrc", ("NightColor",), "Mode"): "Automatic",
           ("kwinrc", ("NightColor",), "NightTemperature"): "3700",
           ("kwinrc", ("Effect-overview",), "BorderActivate"): "9",
           ("kdeglobals", ("KDE",), "AnimationDurationFactor"): "0",
@@ -303,7 +303,9 @@ def test_habits_from_gno_conf_as_kwinrc_kdeglobals_kcminputrc(make_ctx, tmp_path
     assert "kde:habit:kwinrc:MouseBindings:CommandAll1" not in a  # Move / Resize are Plasma's defaults
     assert "kde:habit:kwinrc:MouseBindings:CommandAll3" not in a
     assert a["kde:habit:kwinrc:NightColor:Active"].argv[-1] == "true"
-    assert a["kde:habit:kwinrc:NightColor:Mode"].argv[-1] == "Constant"
+    assert "kde:habit:kwinrc:NightColor:Mode" not in a  # sunset -> sunrise = KWin's default "Automatic"
+    assert any("Plasma's location service" in n and "latitude 0" in n for n in plan.notes)
+    assert not any(needs_attention(n) for n in plan.notes if n.startswith("night light"))
     assert a["kde:habit:kwinrc:NightColor:NightTemperature"].argv[-1] == "3700"
     assert a["kde:habit:kwinrc:Effect-overview:BorderActivate"].argv[-1] == "9"
     assert a["kde:habit:kdeglobals:KDE:AnimationDurationFactor"].argv[-1] == "0"
@@ -458,3 +460,22 @@ def test_dolphin_preferences_and_ctrl_d_report(make_ctx, tmp_path, isolated_home
     plan = KdeModule().plan(ctx, {**NO_LOOK, "shortcuts": True})
     assert not [x for x in plan.actions if x.id.startswith("kde:files:")]
     assert any("Dolphin is absent" in n for n in plan.notes) and not any("Ctrl+D" in n for n in plan.notes)
+
+
+def test_night_light_always_on_is_switched_to_sunset_to_sunrise(make_ctx, tmp_path):
+    """Owner 2026-12-13: KDE night light from sunset to sunrise, not always on; the old mode is journaled."""
+    store = FakeKConfig({("kwinrc", ("NightColor",), "Mode"): "Constant"})
+    ctx, _, store = setup(make_ctx, tmp_path, store=store, programs=QDBUS)
+    ctx.runner.on(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])
+    module = KdeModule()
+    plan = module.plan(ctx, NO_LOOK)
+    mode = by_id(plan)["kde:habit:kwinrc:NightColor:Mode"]
+    assert mode.argv == (*NOTIFY, "--group", "NightColor", "--key", "Mode", "Automatic")
+    assert mode.restore[-1] == "Constant" and mode.description == "Night light from sunset to sunrise"
+    assert not any("location" in " ".join(x.argv).casefold() for x in plan.actions)  # no location key written
+    result = module.apply(ctx, plan)
+    assert result.status == "completed"
+    assert store.values[("kwinrc", ("NightColor",), "Mode")] == "Automatic"
+    assert "kde:habit:kwinrc:NightColor:Mode" not in by_id(module.plan(ctx, NO_LOOK))  # idempotent
+    back = module.rollback(ctx, read_journal(ctx.paths.journal_file("test-run")))
+    assert back.status == "completed" and store.values == {("kwinrc", ("NightColor",), "Mode"): "Constant"}
