@@ -3,6 +3,14 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## 4.4.1 — 2026-12-13
+
+Speed fix after the owner's first 4.4.0 run (the overview took ~21 s to appear; v4.3.2: ~13 s). Measured on the owner's Ubuntu 26.04 laptop with `linop --dry-run` (numbered mode, quit at the screen / Start to the summary): screen ~21 s → ~3 s; cursor moves no longer re-run package queries. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job. NOT TESTED: a real terminal session with the arrow keys (redraw cost measured through the numbered form only), Arch / Fedora timing.
+
+### Fixed
+- **Remove apps list computed once per run:** the overview asked for the debloat candidates four times on opening and again on every redraw, each time simulating one removal per entry (`apt-get -s remove`, ~0.5 s each); the answer is now kept while the installed set is the same, and the simulations run side by side (read-only).
+- **GPU names without waking devices:** the start-up header read every PCI device through `lspci`, which woke the sleeping NVIDIA GPU and nine other suspended devices (~3 s, and battery); names now come from hwdata's `pci.ids` file (`lspci` only when that file is missing).
+
 ## 4.4.0 — 2026-12-13
 
 Recommended set on every start, one Zsh question, instant-only start snapshot (K-1 … K-8), owner 2026-12-13. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2295 passed. NOT TESTED: a real Timeshift / Btrfs snapshot, a real terminal.

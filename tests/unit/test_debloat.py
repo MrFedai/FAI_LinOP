@@ -157,6 +157,24 @@ def test_candidate_whose_own_impact_hits_a_protected_package_is_not_listed(make_
     assert [pid for pid, _ in candidates(ctx)] == ["gnome-logs", "baobab"]
 
 
+def test_candidates_are_simulated_once_per_installed_set(make_ctx, tmp_path):
+    """v4.4.1: the overview asked for the list four times on opening, each a removal simulation per entry
+    (~15 s on the owner's Ubuntu). One answer per installed set; a changed set is asked again."""
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed=set(K7_GNOME))
+    apt_simulation(runner)
+
+    def simulations():
+        return sum(1 for c in runner.calls if list(c.argv[:3]) == ["apt-get", "-s", "remove"])
+
+    first = candidates(ctx)
+    count = simulations()
+    assert count == len(K7_GNOME)
+    for _ in range(3):
+        assert candidates(ctx) == first
+    gnome().questions(ctx)
+    assert simulations() == count  # no new simulation while the installed set is the same
+
+
 def test_catalogue_is_the_v25_gnome_list_and_a_saved_empty_list_ticks_nothing(make_ctx, tmp_path):
     ctx, _ = m9_ctx(make_ctx, tmp_path, installed=set(V25_GNOME), profile='["debloat.gnome"]\nremove = []\n')
     (question,) = gnome().questions(ctx)

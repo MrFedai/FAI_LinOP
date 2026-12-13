@@ -18,6 +18,7 @@ are read as the ticks until ``remove`` is saved, and are never deleted.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from fai_linop.apps.install import PickerQuestion
@@ -33,6 +34,8 @@ from fai_linop.ui.pick import pick_numbers
 
 MODULE_ID = "debloat.gnome"
 GROUP = "debloat"
+IMPACT_WORKERS = 4  # removal simulations at a time (read-only; apt-get -s takes no lock)
+CANDIDATES_FACT = "debloat.candidates"  # ctx.facts: installed set -> listed candidates (read-only cache)
 REMOVABLE = ("repo", "ppa", "copr", "aur")  # resolution methods removed through the native package manager
 KEY = "remove"  # [debloat.gnome] remove = [logical ids]
 TITLE = "Pick GNOME apps to remove"
@@ -56,13 +59,26 @@ def candidates(ctx: Context) -> list[tuple[str, str]]:
     present = set(pm.native.present_of(list(names.values()))) if names else set()
     if not present:
         return []
+    # One answer per run while the installed set is the same (v4.4.1): the overview asked this four times on
+    # opening and each time simulated a removal per entry (``apt-get -s remove``, ~0.6 s each) — ~15 s of waiting.
+    cache = ctx.facts.setdefault(CANDIDATES_FACT, {})
+    key = tuple(sorted(present))
+    if key not in cache:
+        cache[key] = _listed(ctx, entries, names, present)
+    return list(cache[key])
+
+
+def _listed(ctx: Context, entries: list[tuple[str, str]], names: dict[str, str],
+            present: set[str]) -> list[tuple[str, str]]:
     protected = protected_set(ctx)
+    shown = [(pid, desc, names[pid]) for pid, desc in entries
+             if names.get(pid) in present and not protected.why(names[pid])]
+    # read-only simulations, independent of each other: run side by side (v4.4.1; ~0.5 s each one after another)
+    with ThreadPoolExecutor(max_workers=IMPACT_WORKERS) as pool:
+        impacts = list(pool.map(lambda item: dependency_impact(ctx, [item[2]]), shown))
     listed = []
-    for pid, desc in entries:
-        name = names.get(pid)
-        if name not in present or protected.why(name):
-            continue
-        impact = dependency_impact(ctx, [name])  # read-only; an unknown impact stays listed (plan refuses it)
+    for (pid, desc, name), impact in zip(shown, impacts):
+        # an unknown impact stays listed (the plan refuses it)
         hit = [n for n in impact.removed if n != name and protected.why(n)] if impact.ok else []
         if hit:  # only a candidate whose OWN removal is clean is listed
             ctx.log.info(f"debloat: {name} kept: {hit[0]} depends on it")

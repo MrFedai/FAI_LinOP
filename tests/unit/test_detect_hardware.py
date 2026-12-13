@@ -95,6 +95,39 @@ def test_hybrid_intel_nvidia_with_drivers_and_lspci_names(tmp_path):
     assert all(not c.mutating for c in runner.calls)
 
 
+PCI_IDS = """# comment
+8086  Intel Corporation
+\ta780  Raptor Lake-S GT1 [UHD Graphics 770]
+10de  NVIDIA Corporation
+\t2786  AD104 [GeForce RTX 4070]
+\t\t1043 88f2  subsystem line (ignored)
+\t2860  AD106M [GeForce RTX 4070 Max-Q / Mobile]
+C 03  Display controller
+\t00  VGA compatible controller
+"""
+
+
+def test_gpu_names_from_pci_ids_without_lspci(tmp_path):
+    """v4.4.1: names come from hwdata's pci.ids (a file read); lspci, which woke every suspended device for ~3 s
+    on each start, is not run when pci.ids is there."""
+    sr = SysRoot(tmp_path)
+    sr.pci("0000:00:02.0", 0x8086, 0xA780, driver="i915", boot_vga=True)
+    sr.pci("0000:01:00.0", 0x10DE, 0x2786, driver="nvidia")
+    sr.write("/usr/share/hwdata/pci.ids", PCI_IDS)
+    runner = FakeRunner(programs={"lspci": "/usr/bin/lspci"})
+    intel, nvidia = detect_gpus(runner, sr.path).devices
+    assert intel.name == "Intel Corporation Raptor Lake-S GT1 [UHD Graphics 770]"
+    assert nvidia.label == "NVIDIA Corporation AD104 [GeForce RTX 4070] (nvidia)"
+    assert not runner.calls  # no lspci
+
+
+def test_gpu_unknown_to_pci_ids_keeps_its_id(tmp_path):
+    sr = SysRoot(tmp_path).pci("0000:01:00.0", 0x10DE, 0x9999, driver="nvidia")
+    sr.write("/usr/share/misc/pci.ids", PCI_IDS)
+    (gpu,) = detect_gpus(FakeRunner(programs={"lspci": "/usr/bin/lspci"}), sr.path).devices
+    assert gpu.name == "" and gpu.label == "NVIDIA [10de:9999] (nvidia)"
+
+
 def test_proprietary_nvidia_module_version_from_proc(tmp_path):
     sr = SysRoot(tmp_path).pci("0000:01:00.0", 0x10DE, 0x1B80, driver="nvidia")
     sr.write("/proc/driver/nvidia/version",
