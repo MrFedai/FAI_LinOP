@@ -61,15 +61,88 @@ def test_catalogue_has_13_entries_resolved_in_all_four_columns():
         assert {pkg.data[col] for col in ("arch", "debian", "ubuntu", "fedora")} == {pid}
 
 
-def test_k7_apps_are_listed_unticked_and_the_plan_removes_only_the_picked_one(make_ctx, tmp_path):
+def test_k7_apps_are_listed_recommended_ticked_and_the_plan_removes_only_the_picked_one(make_ctx, tmp_path):
     ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed=set(K7_GNOME))
     apt_simulation(runner)
     assert [pid for pid, _ in candidates(ctx)] == K7_GNOME
     (question,) = gnome().questions(ctx)
-    assert question.default == []
+    assert question.default == ["sysprof", "gnome-characters", "gnome-logs", "baobab"]  # K-7: 3 stay unticked
     plan = gnome().plan(ctx, ticked("baobab"))
     argvs = [bare(a.argv) for a in plan.actions if a.argv]
     assert argvs and argvs[0][-1] == "baobab" and "seahorse" not in argvs[0]
+
+
+# ------------------------------------------------------------------ recommended entries (K-4, K-7)
+RECOMMENDED = V25_GNOME + ["sysprof", "gnome-characters", "gnome-logs", "baobab"]
+UNTICKED = ["seahorse", "gnome-font-viewer", "gnome-clocks"]
+
+
+def test_recommended_are_exactly_the_ten_k7_entries():
+    assert gnome_mod.recommended_ids() == RECOMMENDED
+    assert sorted(set(V25_GNOME + K7_GNOME) - set(RECOMMENDED)) == sorted(UNTICKED)
+
+
+def test_default_selection_is_the_listed_recommended_entries_in_catalogue_order():
+    assert gnome_mod.default_selection(["seahorse", "baobab", "gnome-tour", "gnome-clocks"]) == ["gnome-tour",
+                                                                                                 "baobab"]
+    assert gnome_mod.default_selection(UNTICKED) == []
+    assert gnome_mod.default_selection([]) == []
+
+
+def test_first_open_ticks_the_listed_recommended_entries(make_ctx, tmp_path):
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed=set(V25_GNOME + K7_GNOME))
+    assert not gnome_mod.has_saved(ctx.profile)
+    (question,) = gnome().questions(ctx)
+    assert question.default == RECOMMENDED
+
+
+@pytest.mark.parametrize(("saved", "expected"), [
+    ("remove = []\n", []),
+    ('remove = ["seahorse"]\n', ["seahorse"]),
+    ("gnome-maps = false\n", []),  # an older profile's boolean is a saved answer too
+])
+def test_a_saved_selection_wins_over_the_recommended_ticks(make_ctx, tmp_path, saved, expected):
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed={"gnome-maps", "seahorse"},
+                    profile=f'["debloat.gnome"]\n{saved}')
+    assert gnome_mod.has_saved(ctx.profile)
+    (question,) = gnome().questions(ctx)
+    assert question.default == expected
+
+
+def test_protected_recommended_candidate_is_neither_listed_nor_ticked(make_ctx, tmp_path):
+    ctx, runner = m9_ctx(make_ctx, tmp_path, installed={"gnome-maps", "gnome-tour", "epiphany"},
+                         processes=["/usr/bin/epiphany"])
+    runner.on(["pacman", "-Qqo", "/usr/bin/epiphany"], stdout="epiphany\n")
+    (question,) = gnome().questions(ctx)
+    assert question.default == ["gnome-tour", "gnome-maps"]  # epiphany is recommended but protected here
+
+
+def test_recommended_rows_carry_the_recommended_tag(make_ctx, tmp_path, console):
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed={"gnome-tour", "seahorse"})
+    (question,) = gnome().questions(ctx)
+    question.picker(ctx.log.console, io.StringIO("\n"), question.default)
+    rows = {pid: line for line in output(console).splitlines() for pid in ("gnome-tour", "seahorse")
+            if f"] {pid}" in line}
+    assert rows["gnome-tour"].split()[1:4] == ["[x]", "gnome-tour", "recommended"]
+    assert "recommended" not in rows["seahorse"] and "[ ] seahorse" in rows["seahorse"]
+    assert keys.LEVEL_STYLES["recommended"] == "cyan"  # the colour comes from the one tag table
+
+
+@pytest.mark.parametrize(("profile", "expected"), [
+    ("", "10/13"),  # nothing saved: the recommended entries listed here
+    ('["debloat.gnome"]\nremove = []\n', "0/13"),
+    ('["debloat.gnome"]\nremove = ["seahorse", "not-listed"]\n', "1/13"),
+])
+def test_overview_counts_what_the_list_opens_with(make_ctx, tmp_path, profile, expected):
+    from fai_linop.ui.overview import debloat_status
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed=set(V25_GNOME + K7_GNOME), profile=profile)
+    assert debloat_status(ctx.profile, [pid for pid, _ in candidates(ctx)]) == expected
+
+
+def test_module_stays_off_in_the_recommended_set():
+    from fai_linop.core.recommended import load, recommended_selection
+    assert recommended_selection("desktop.gnome")["debloat.gnome"] is False
+    assert load()["debloat.gnome"]["remove"] == []
 
 
 def test_candidate_whose_own_impact_hits_a_protected_package_is_not_listed(make_ctx, tmp_path):
@@ -84,8 +157,8 @@ def test_candidate_whose_own_impact_hits_a_protected_package_is_not_listed(make_
     assert [pid for pid, _ in candidates(ctx)] == ["gnome-logs", "baobab"]
 
 
-def test_catalogue_is_the_v25_gnome_list_and_nothing_is_ticked_by_default(make_ctx, tmp_path):
-    ctx, _ = m9_ctx(make_ctx, tmp_path, installed=set(V25_GNOME))
+def test_catalogue_is_the_v25_gnome_list_and_a_saved_empty_list_ticks_nothing(make_ctx, tmp_path):
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed=set(V25_GNOME), profile='["debloat.gnome"]\nremove = []\n')
     (question,) = gnome().questions(ctx)
     assert question.key == "remove" and question.kind == "checklist" and question.default == []
     plan = gnome().plan(ctx, gnome().default_answers(ctx))
@@ -101,7 +174,8 @@ def test_list_holds_only_installed_unprotected_apps(make_ctx, tmp_path, console)
     (question,) = gnome().questions(ctx)
     assert question.picker(ctx.log.console, io.StringIO("\n"), []) == []
     shown = output(console)
-    assert "1) [ ] gnome-tour  GNOME welcome tour" in shown and "2) [ ] gnome-maps  GNOME Maps" in shown
+    assert "1) [ ] gnome-tour  recommended  GNOME welcome tour" in shown
+    assert "2) [ ] gnome-maps  recommended  GNOME Maps" in shown
     assert "epiphany:" not in shown and "gnome-weather" not in shown
     assert not mutating_argvs(runner)
 
@@ -117,7 +191,8 @@ def test_nothing_installed_passes_the_module_over_without_a_question(make_ctx, t
 
 @pytest.mark.parametrize("pick", ["", "none"])
 def test_nothing_selected_runs_no_command(make_ctx, tmp_path, console, pick):
-    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed={"gnome-maps", "gnome-tour"})
+    ctx, runner = m9_ctx(make_ctx, tmp_path, family="debian", installed={"gnome-maps", "gnome-tour"},
+                         profile='["debloat.gnome"]\nremove = []\n')  # Enter keeps this saved empty selection
     staged(ctx, f"y\n{pick}\n")
     assert not mutating_argvs(runner)
     assert "removed packages are not rolled back" not in output(console)

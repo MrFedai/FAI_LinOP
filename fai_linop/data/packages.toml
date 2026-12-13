@@ -1401,9 +1401,12 @@ ubuntu = "wl-clipboard"
 fedora = "wl-clipboard"
 
 # ----------------------------------------------------------------------- GNOME debloat (DBL-001, removal only)
+# recommended = true: ticked in the list when nothing is saved (K-4, K-7); the module itself stays off in the
+# recommended set (data/recommended.toml), so the recommended run removes nothing by itself.
 
 [pkg.gnome-tour]
 groups = ["debloat"]
+recommended = true
 description = "GNOME welcome tour"
 arch = "gnome-tour"
 debian = "gnome-tour"
@@ -1412,6 +1415,7 @@ fedora = "gnome-tour"
 
 [pkg.gnome-weather]
 groups = ["debloat"]
+recommended = true
 description = "GNOME Weather"
 arch = "gnome-weather"
 debian = "gnome-weather"
@@ -1420,6 +1424,7 @@ fedora = "gnome-weather"
 
 [pkg.gnome-maps]
 groups = ["debloat"]
+recommended = true
 description = "GNOME Maps"
 arch = "gnome-maps"
 debian = "gnome-maps"
@@ -1428,6 +1433,7 @@ fedora = "gnome-maps"
 
 [pkg.gnome-contacts]
 groups = ["debloat"]
+recommended = true
 description = "GNOME Contacts"
 arch = "gnome-contacts"
 debian = "gnome-contacts"
@@ -1436,6 +1442,7 @@ fedora = "gnome-contacts"
 
 [pkg.gnome-music]
 groups = ["debloat"]
+recommended = true
 description = "GNOME Music"
 arch = "gnome-music"
 debian = "gnome-music"
@@ -1444,6 +1451,7 @@ fedora = "gnome-music"
 
 [pkg.epiphany]
 groups = ["debloat"]
+recommended = true
 description = "GNOME Web browser"
 arch = "epiphany"
 debian = "epiphany-browser"
@@ -1452,6 +1460,7 @@ fedora = "epiphany"
 
 [pkg.sysprof]
 groups = ["debloat"]
+recommended = true
 description = "Sysprof (system profiler)"
 arch = "sysprof"
 debian = "sysprof"
@@ -1460,6 +1469,7 @@ fedora = "sysprof"
 
 [pkg.gnome-characters]
 groups = ["debloat"]
+recommended = true
 description = "Characters"
 arch = "gnome-characters"
 debian = "gnome-characters"
@@ -1484,6 +1494,7 @@ fedora = "gnome-font-viewer"
 
 [pkg.gnome-logs]
 groups = ["debloat"]
+recommended = true
 description = "Logs"
 arch = "gnome-logs"
 debian = "gnome-logs"
@@ -1492,6 +1503,7 @@ fedora = "gnome-logs"
 
 [pkg.baobab]
 groups = ["debloat"]
+recommended = true
 description = "Disk Usage Analyzer"
 arch = "baobab"
 debian = "baobab"

@@ -13,7 +13,8 @@ method each:
 
 Optional per entry: ``since = "24.10"`` (the method applies from that release on; older releases use ``older``,
 another method table, or are unavailable), ``note``. Per package: ``groups``, ``description``, ``flatpak`` (Flathub
-id used when the native name is missing at runtime — D22), ``alternatives``, ``optional``, ``v25`` (ArCoN name).
+id used when the native name is missing at runtime — D22), ``alternatives``, ``optional``, ``v25`` (ArCoN name),
+``recommended`` (debloat: ticked when nothing is saved, K-4).
 
 An id that is not in the table is reported as unknown — never guessed (SYS-040).
 """
@@ -111,6 +112,10 @@ class Package:
     @property
     def optional(self) -> bool:
         return bool(self.data.get("optional", False))
+
+    @property
+    def recommended(self) -> bool:
+        return bool(self.data.get("recommended", False))
 
     @property
     def alternatives(self) -> tuple[str, ...]:

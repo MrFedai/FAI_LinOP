@@ -50,7 +50,7 @@ from fai_linop.core.profile import MODULES, Profile
 from fai_linop.core.recommended import NOT_ASKED, apply_recommended, recommended_state
 from fai_linop.core.registry import DEFERRED
 from fai_linop.core.runner import os_reason
-from fai_linop.debloat.gnome import candidates, saved_selection
+from fai_linop.debloat.gnome import candidates, current_selection
 from fai_linop.desktop.base import running_desktop
 from fai_linop.optimize.catalog import Item, items_for
 from fai_linop.optimize.snapshot import NOT_INSTALLED
@@ -164,8 +164,9 @@ def step_items(module: Module) -> list[Item]:
 
 def debloat_status(profile: Profile, listed: Sequence[str]) -> str:
     """``ticked/listed``: only the apps the list shows here (installed, not protected); never the catalogue size
-    (owner 2026-12-12: the number on the screen = the rows of the list)."""
-    return f"{sum(1 for pid in saved_selection(profile) if pid in listed)}/{len(listed)}"
+    (owner 2026-12-12: the number on the screen = the rows of the list). Ticked = what the list opens with: the
+    saved ticks, else the recommended entries listed here (K-4)."""
+    return f"{sum(1 for pid in current_selection(profile, listed) if pid in listed)}/{len(listed)}"
 
 
 STATUS = {"apps.install": _apps_status}

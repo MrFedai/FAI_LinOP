@@ -3,8 +3,11 @@
 The catalogue is the ``debloat`` group of ``data/packages.toml`` (gnome-tour, gnome-weather, gnome-maps,
 gnome-contacts, gnome-music, epiphany — the v2.5 list — plus sysprof, gnome-characters, gnome-clocks,
 gnome-font-viewer, gnome-logs, baobab, seahorse; K-7), mapped per distro; a missing mapping is reported, never
-guessed. ONE checklist (D38 d): only the entries installed here and not protected are listed, nothing is ticked by
-default — nothing is removed because it looks unused, only what the user ticks. No such entry = the staged flow
+guessed. ONE checklist (D38 d): only the entries installed here and not protected are listed; the entries marked
+``recommended = true`` (K-4, K-7: all but seahorse, gnome-font-viewer, gnome-clocks) carry the ``recommended`` tag
+and are ticked when nothing is saved (``default_selection``); a saved answer (an empty list too) always wins. Only
+what is ticked is removed, and only when the module itself is ticked — it stays off in the recommended set
+(``data/recommended.toml``), so the recommended run removes nothing by itself. No listed entry = the staged flow
 passes the module over. The plan names every package that goes, incl. the dependency impact, and refuses protected
 packages (``debloat/protected.py``).
 
@@ -14,7 +17,7 @@ are read as the ticks until ``remove`` is saved, and are never deleted.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from fai_linop.apps.install import PickerQuestion
@@ -34,6 +37,7 @@ REMOVABLE = ("repo", "ppa", "copr", "aur")  # resolution methods removed through
 KEY = "remove"  # [debloat.gnome] remove = [logical ids]
 TITLE = "Pick GNOME apps to remove"
 NOTHING = "nothing to remove here"
+RECOMMENDED = "recommended"  # the row tag of a ``recommended = true`` entry (a level in keys.LEVEL_STYLES)
 
 
 def catalogue(catalog: Catalog | None = None) -> list[tuple[str, str]]:
@@ -67,6 +71,25 @@ def candidates(ctx: Context) -> list[tuple[str, str]]:
     return listed
 
 
+def recommended_ids(catalog: Catalog | None = None) -> list[str]:
+    """The catalogue entries marked ``recommended = true`` (K-7), in table order."""
+    catalog = catalog or Catalog.load()
+    return [pid for pid, pkg in catalog.packages.items() if GROUP in pkg.groups and pkg.recommended]
+
+
+def default_selection(listed: Iterable[str]) -> list[str]:
+    """The ticks when nothing is saved (K-4): the recommended entries among ``listed`` (the ids the list shows
+    here — ``candidates(ctx)``: installed and not protected), in catalogue order. Pure; reads only the table."""
+    shown = set(listed)
+    return [pid for pid in recommended_ids() if pid in shown]
+
+
+def has_saved(profile: Profile) -> bool:
+    """True when the profile holds an answer: the ``remove`` list (an empty one too) or older per-app booleans."""
+    section = profile.section(MODULE_ID)
+    return isinstance(section.get(KEY), list) or any(isinstance(section.get(pid), bool) for pid, _ in catalogue())
+
+
 def saved_selection(profile: Profile) -> list[str]:
     """The saved ticks: the ``remove`` list, else the per-app booleans of older profiles."""
     section = profile.section(MODULE_ID)
@@ -76,16 +99,23 @@ def saved_selection(profile: Profile) -> list[str]:
     return [pid for pid, _ in catalogue() if section.get(pid) is True]
 
 
+def current_selection(profile: Profile, listed: Iterable[str]) -> list[str]:
+    """What the list opens with: the saved ticks when there are any (``has_saved``), else ``default_selection``."""
+    return saved_selection(profile) if has_saved(profile) else default_selection(listed)
+
+
 def app_picker(apps: list[tuple[str, str]], verbose: bool = False) -> Callable[[Any, Any, Any], list[str]]:
     """One checklist: ↑/↓ + Space on a terminal, else a numbered list (Enter keeps the shown selection). Saved
-    ticks of apps that are not listed here (not installed / protected) stay in the answer."""
+    ticks of apps that are not listed here (not installed / protected) stay in the answer. A recommended entry
+    carries the one-word ``recommended`` tag (its colour comes from ``keys.LEVEL_STYLES``)."""
+    starred = set(recommended_ids())
 
     def pick(console: Any, stream: Any, default: Any) -> list[str]:
         saved = [str(v) for v in default] if isinstance(default, list) else []
         ids = [pid for pid, _ in apps]
         hidden = [pid for pid in saved if pid not in ids]
         chosen = [pid for pid in ids if pid in saved]
-        choices = [keys.Choice(pid, desc) for pid, desc in apps]
+        choices = [keys.Choice(pid, desc, tag=RECOMMENDED if pid in starred else "") for pid, desc in apps]
         if keys.interactive(console, stream):  # ↑/↓ + Space on a terminal (D37)
             marked = keys.pick_many(console, question_text(TITLE), choices,
                                     {i for i, pid in enumerate(ids) if pid in chosen}, verbose=verbose)
@@ -119,7 +149,8 @@ class GnomeDebloatModule(RemovalModule):
         apps = candidates(ctx)
         if not apps:
             return []
-        return [PickerQuestion(KEY, TITLE, kind="checklist", default=saved_selection(ctx.profile),
+        default = current_selection(ctx.profile, [pid for pid, _ in apps])
+        return [PickerQuestion(KEY, TITLE, kind="checklist", default=default,
                                picker=app_picker(apps, ctx.verbose))]
 
     def validate(self, ctx: Context, answers: dict[str, Any]) -> list[Problem]:
