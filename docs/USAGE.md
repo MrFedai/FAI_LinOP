@@ -132,18 +132,18 @@ with `…`):
 $ linop --dry-run
 FAI_LinOP 4.3.1
 Ubuntu 26.04 · GNOME (Wayland) · apt
-FAI_LinOP 4.3.1 — choose what to apply
-  ✔ Start — 8 selected  (Enter)
+FAI_LinOP 4.4.0 — choose what to apply
+  ✔ Start — 7 selected  (Enter)
   [x] ★ recommended settings  (r)
   1. [x] System update
-  2. [x] Applications     9/84  ›
+  2. [x] Applications     8/84  ›
   3. [x] Terminal         Terminator  ›
   4. [x] Shell            Zsh  ›
   5. [x] GNOME settings
   6. [ ] Remove apps      0/7  ›
   7. [x] Optimize         8/10  ›
   8. [x] Clean up         2/2  ›
-  9. [x] Snapshot
+  9. [ ] Snapshot
     Missing drivers — nothing to install
     BlackArch — Arch only
     Starship — for Fish / Bash only
