@@ -15,14 +15,15 @@ The flows never print or prompt directly: they talk to an ``Interaction`` (imple
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from fai_linop.core.errors import ExitCode, LinopError, UserAbort
-from fai_linop.core.log import FULL_DIFF_HINT, brief
+from fai_linop.core.log import FULL_DIFF_HINT, brief, needs_attention
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Question, Review
-from fai_linop.core.preflight import Preflight
+from fai_linop.core.preflight import SUDO_TIMEOUT, Preflight
 from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, MODULES, approved_repos
 from fai_linop.core.runner import os_reason
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED
@@ -31,6 +32,9 @@ NO_SNAPSHOT = "no filesystem snapshot hook for this run; per-file backups only"
 # the summary line of the first applied module when no snapshot was taken (the log has the reason)
 SNAPSHOT_NONE = "no snapshot: per-file backups only"
 SNAPSHOT_FAILED = "snapshot failed: per-file backups only"
+# the plans this run applies, (module id, plan) in order: recovery/snapshot.py words its "no snapshot" line from them
+# (a snapshot at the end of this run, Timeshift installed in this run; v4.3.2 #6)
+RUN_PLANS_FACT = "run_plans"
 
 
 class Interaction(Protocol):
@@ -45,6 +49,76 @@ class Interaction(Protocol):
     def show_plans(self, items: Sequence[tuple[Module, Plan]], verbose: bool) -> None: ...
 
     def show_report(self, results: Sequence[ModuleResult], dry_run: bool) -> None: ...
+
+    def apply_list(self, rows: Sequence[tuple[str, str]], known: Mapping[str, ModuleResult]) -> ApplyRows: ...
+
+
+# ------------------------------------------------------------ apply list (owner 2026-12-13, v4.3.2 K-3)
+# Applying shows the run's modules as a ticked list: pending "[ ]", the running one, done "✓", failed "✗" + a one-line
+# reason, skipped "–" (ui/progress.py ApplyList: live on a terminal, one line per module without one).
+MARKS = {COMPLETED: "✓", FAILED: "✗", "partial": "✗", SKIPPED: "–"}
+NOTHING_TO_DO = "nothing to do"
+_NOT_A_REASON = ("no snapshot", "snapshot failed")  # the first module's snapshot note: not why it failed
+
+
+class ApplyRows(Protocol):
+    """The apply list of one run (``Interaction.apply_list``); ``live`` = redrawn in place on a terminal."""
+
+    live: bool
+
+    def start(self, module_id: str) -> None: ...
+
+    def finish(self, module_id: str, result: ModuleResult) -> None: ...
+
+    def paused(self) -> AbstractContextManager[None]: ...  # a sudo password prompt on the plain terminal
+
+    def close(self) -> None: ...
+
+
+class _NoRows:
+    """No list open (e.g. preflight before the first module): nothing to pause."""
+
+    live = False
+
+    def start(self, module_id: str) -> None:
+        return None
+
+    def finish(self, module_id: str, result: ModuleResult) -> None:
+        return None
+
+    @contextmanager
+    def paused(self) -> Iterator[None]:
+        yield
+
+    def close(self) -> None:
+        return None
+
+
+def result_note(result: ModuleResult) -> str:
+    """The note after a finished row: done -> its own note ("1 installed") + what was left out (a stale step, a
+    declined Flathub / PKGBUILD: nothing is dropped silently); failed / skipped -> the reasons, a stale step's
+    "changed since the summary — run again" first. One terminal line on screen ("…"); the log file has all."""
+    messages = [m for m in result.messages if not m.startswith(_NOT_A_REASON) and "not rolled back" not in m]
+    if result.status == COMPLETED:
+        messages = [m for m in messages if STALE in m or needs_attention(m)]
+    ordered = [m for m in messages if STALE in m] + [m for m in messages if STALE not in m]
+    parts = [result.note] if result.status in (COMPLETED, "partial") and result.note else []
+    note = " · ".join(dict.fromkeys(parts + ordered))
+    if note or result.status == COMPLETED:
+        return note
+    return "skipped" if result.status == SKIPPED else "failed"
+
+
+def known_note(result: ModuleResult) -> str:
+    """A row whose result was known before applying: nothing to do, a resumed module, a skip or a failure."""
+    if result.status == COMPLETED and not result.note:
+        return result.messages[0] if result.messages else NOTHING_TO_DO
+    return result_note(result)
+
+
+def row_text(title: str, note: str) -> str:
+    """``Applications — 1 installed``; the mark (``MARKS``) goes in front."""
+    return f"{title} — {note}" if note else title
 
 
 # Returns a truthy value when a snapshot was taken; an object may add ``journal`` (dict of extra journal fields:
@@ -97,6 +171,7 @@ class _Base:
         self._prepared = False
         self._snapshot_note = ""  # shown once, in the summary row of the first applied module
         self._not_reviewed: dict[str, list[str]] = {}  # batch: module id -> reviews left out (K-201)
+        self._rows: ApplyRows = _NoRows()  # the open apply list (paused for a sudo password prompt)
 
     def _start(self, flow: str, modules: Sequence[Module]) -> None:
         extra = {"resumes": self.resume.run_id} if self.resume is not None else {}
@@ -117,13 +192,27 @@ class _Base:
     # ------------------------------------------------------------ shared
     def _prepare_once(self, plan: Plan) -> None:
         """Preflight + snapshot once, right before the first module that really changes something (D30)."""
-        if self._prepared or self.ctx.dry_run or not plan.mutating:
+        self._prepare(plan.mutating, plan.needs_network)
+
+    def _prepare_first(self, plans: Sequence[Plan]) -> None:
+        """Batch / overview: preflight + snapshot before the apply list opens (v4.3.2 K-3), so the sudo password is
+        asked on the plain terminal, never under the live list; the network check is required when any module
+        needs the network."""
+        if any(p.mutating for p in plans):
+            self._prepare(True, any(p.needs_network for p in plans))
+
+    def _prepare(self, mutating: bool, needs_network: bool) -> None:
+        if self._prepared or self.ctx.dry_run or not mutating:
             return
+        with self._rows.paused():
+            self._prepare_now(needs_network)
+
+    def _prepare_now(self, needs_network: bool) -> None:
         self._prepared = True
         journal = self.ctx.journal
         journal.record("", "preflight", STARTED, phase="preflight")
         try:
-            results = self.preflight.run(needs_network=plan.needs_network)
+            results = self.preflight.run(needs_network=needs_network)
         except LinopError:
             journal.record("", "preflight", FAILED, phase="preflight",
                            checks=[r.__dict__ for r in self.preflight.results])
@@ -147,7 +236,8 @@ class _Base:
         try:
             result = module.apply(ctx, plan)
         except (LinopError, OSError) as exc:  # OSError: read-only folder, full disk… (v4.1.1 303) — this module
-            ctx.log.error(f"{module.title}: {os_reason(exc)}")  # fails, its journal entry closes, the next runs
+            # fails, its journal entry closes, the next runs; the screen shows the reason on its "✗" row (v4.3.2)
+            ctx.log.record("error", f"{module.title}: {os_reason(exc)}")
             result = ModuleResult(module.id, status=FAILED, messages=[os_reason(exc)])
         if self._snapshot_note:
             result.messages.insert(0, self._snapshot_note)
@@ -160,13 +250,31 @@ class _Base:
             self._report_checks(module, checks, result)
         ctx.journal.record(module.id, MODULE, result.status if result.status != "partial" else FAILED,
                            phase="verify", done=result.done, failed=result.failed, messages=result.messages)
-        if result.status == COMPLETED:
-            if ctx.dry_run:  # nothing was changed: "done" would be a lie (v4.1.2 9)
-                count = len(plan.actions)
-                ctx.log.success(f"{module.title}: planned, would change {count} item{'s' if count != 1 else ''}")
-            else:
-                ctx.log.success(f"{module.title}: done")
-        return result
+        if result.status == COMPLETED and ctx.dry_run and not result.note:  # nothing was changed: "done" would be a
+            count = len(plan.actions)                                         # lie (v4.1.2 9)
+            result.note = f"planned, would change {count} item{'s' if count != 1 else ''}"
+        return result  # its row in the apply list shows it (v4.3.2 K-3): no "done" line of its own
+
+    def _keep_sudo(self, plan: Plan) -> None:
+        """Under the live list a sudo password prompt would be drawn over (v4.3.2 K-3): before a module that uses
+        sudo the cached credentials are checked; when they expired, the list pauses for ``sudo -v``."""
+        if not self._rows.live or self.ctx.dry_run or not self._prepared or not any(a.sudo for a in plan.actions):
+            return
+        runner = self.ctx.runner
+        if runner.run(["sudo", "-n", "true"], mutating=False, timeout=15).ok:
+            return
+        with self._rows.paused():
+            runner.run(["sudo", "-v"], mutating=False, timeout=SUDO_TIMEOUT)
+
+    @contextmanager
+    def _listing(self, modules: Sequence[Module], known: Sequence[ModuleResult]) -> Iterator[ApplyRows]:
+        """The apply list of ``modules``; ``known``: results decided before applying (skipped, nothing to do)."""
+        self._rows = self.ui.apply_list([(m.id, m.title) for m in modules], {r.module_id: r for r in known})
+        try:
+            yield self._rows
+        finally:
+            self._rows.close()
+            self._rows = _NoRows()
 
     def _report_checks(self, module: Module, checks: list[Check], result: ModuleResult) -> None:
         for check in checks:
@@ -233,7 +341,7 @@ class StagedFlow(_Base):
             chosen = self._pick(module)
         else:
             if self._nothing_to_do(module):  # e.g. every font already installed: no question (D37)
-                ctx.log.success(f"{module.title}: nothing to do")
+                ctx.log.success(row_text(module.title, NOTHING_TO_DO))
                 ctx.journal.record(module.id, MODULE, COMPLETED, phase="ask", message="nothing to do")
                 return ModuleResult(module.id)
             ui.detail(module.ask_detail(ctx))
@@ -301,7 +409,7 @@ class StagedFlow(_Base):
             ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=os_reason(exc))
             return ModuleResult(module.id, status=FAILED, messages=[f"planning failed: {os_reason(exc)}"])
         if plan.empty:
-            ctx.log.success(f"{module.title}: already as configured, nothing to do")
+            ctx.log.success(row_text(module.title, "already as configured, nothing to do"))
             ctx.journal.record(module.id, MODULE, COMPLETED, phase="plan", message="nothing to do")
             return ModuleResult(module.id)
         self.ui.show_plan(module, plan, ctx.verbose)
@@ -342,9 +450,12 @@ class StagedFlow(_Base):
             if not self.ui.confirm(one_way_prompt(len(one_way)), True):
                 ctx.journal.record(module.id, MODULE, SKIPPED, phase="confirm", message="one-way step not confirmed")
                 return ModuleResult(module.id, status=SKIPPED, messages=["not confirmed"])
-        self._prepare_once(plan)
-        result = self._apply(module, plan)
-        result.messages += not_reviewed
+        self._prepare_once(plan)  # before the row: a sudo password is asked on the plain terminal
+        with self._listing([module], []) as rows:  # one module: one row, the same form as the run's list
+            rows.start(module.id)
+            result = self._apply(module, plan)
+            result.messages += not_reviewed
+            rows.finish(module.id, result)
         return result
 
     def _review(self, module: Module, review: Review) -> bool:
@@ -448,11 +559,17 @@ class BatchFlow(_Base):
         if not yes and not self.ui.confirm(f"Apply {len(outcome.planned)} module(s)?", False):
             ctx.journal.record("", RUN, SKIPPED, phase="confirm", message="not confirmed")
             raise UserAbort("not confirmed; nothing was changed")
-        for module, plan in outcome.planned:
-            self._prepare_once(plan)
-            result = self._apply(module, plan)
-            result.messages += self._not_reviewed.get(module.id, [])
-            outcome.results.append(result)
+        ctx.facts[RUN_PLANS_FACT] = [(m.id, p) for m, p in outcome.planned]
+        self._prepare_first([p for _, p in outcome.planned])
+        with self._listing(enabled, outcome.results) as rows:
+            for module, plan in outcome.planned:
+                self._keep_sudo(plan)
+                rows.start(module.id)
+                self._prepare_once(plan)
+                result = self._apply(module, plan)
+                result.messages += self._not_reviewed.get(module.id, [])
+                rows.finish(module.id, result)
+                outcome.results.append(result)
         self._finish(outcome)
         self._offer_reboot(outcome, ask=not yes)
         return outcome
@@ -648,8 +765,15 @@ class OverviewFlow(BatchFlow):
         for module, plan in outcome.planned:
             self._shown[module.id] = set(attention(plan))
             self._approved[module.id] = {a.id for a in plan.actions if a.review is not None}
-        for module, summary in outcome.planned:
-            outcome.results.append(self._apply_again(module, summary))
+        ctx.facts[RUN_PLANS_FACT] = [(m.id, p) for m, p in outcome.planned]
+        self._prepare_first([p for _, p in outcome.planned])
+        with self._listing(chosen, outcome.results) as rows:
+            for module, summary in outcome.planned:
+                self._keep_sudo(summary)
+                rows.start(module.id)
+                result = self._apply_again(module, summary)
+                rows.finish(module.id, result)
+                outcome.results.append(result)
         self._finish(outcome)
         self._offer_reboot(outcome, ask=False)  # D39: no question after the confirmation; the report says so
         return outcome
@@ -825,7 +949,7 @@ class OverviewFlow(BatchFlow):
         messages = list(self._not_reviewed.get(module.id, []))
         for what in stale:
             message = f"{what}: {STALE}"
-            ctx.log.warning(f"{module.title}: {message}")
+            ctx.log.record("warning", f"{module.title}: {message}")  # the screen: the reason on its row (v4.3.2)
             ctx.journal.record(module.id, "stale", SKIPPED, phase="apply", message=message)
             messages.append(message)
         if plan.empty:

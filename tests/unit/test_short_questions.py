@@ -262,7 +262,7 @@ def test_fonts_with_nothing_to_do_ask_nothing(make_ctx, tmp_path, console, monke
     monkeypatch.setattr(FontsModule, "plan", lambda self, ctx, answers: Plan(self.id, notes=["all present"]))
     outcome = staged(ctx, [FontsModule()], "")  # no answer is read: an empty stream would end the run
     text = output(console)
-    assert "Fonts: nothing to do" in text and "Set up fonts?" not in text
+    assert "✓ Fonts — nothing to do" in text and "Set up fonts?" not in text  # the row form (v4.3.2 K-3)
     assert outcome.results[0].status == "completed"
 
 

@@ -155,9 +155,11 @@ class Preflight:
         if needs_network and results[1].ok and self._speed is not None:
             results.append(self._speed())
         self.results, self.done = results, True
+        # ONE line "✓ preflight" (owner 2026-12-13, v4.3.2 K-3): a passed check (the speed included) only with -v
+        # and in the log file; a warning or an error is always shown
         for r in results:
             if r.ok:
-                self.log.success(f"preflight {r.name}: {r.detail}")
+                self.log.debug(f"preflight {r.name}: {r.detail}")
             elif r.fatal:
                 self.log.error(f"preflight {r.name}: {r.detail}")
             else:
@@ -165,4 +167,5 @@ class Preflight:
         failed = [r for r in results if not r.ok and r.fatal]
         if failed:
             raise PreflightFailed("preflight failed: " + "; ".join(f"{r.name}: {r.detail}" for r in failed))
+        self.log.success("preflight")
         return results

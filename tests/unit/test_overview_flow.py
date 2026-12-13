@@ -242,7 +242,9 @@ def test_failing_module_does_not_stop_the_next_and_is_red(make_ctx, console):
     outcome, ui = run(ctx, [Step("broken", events, order=1), Step("after", events, order=2)], "\n", events)
     assert [r.status for r in outcome.results] == [FAILED, COMPLETED]
     assert did(ctx.runner, "after") and outcome.exit_code == 3
-    assert "red" in STATUS_STYLE[FAILED] and "Summary" in output(console)
+    text = output(console)  # v4.3.2 K-3: the ticked rows + one count line + the failed module, no table
+    assert "red" in STATUS_STYLE[FAILED] and "✗ Broken" in text and "✓ After" in text
+    assert "1 done · 1 failed" in text and "Summary" not in text
 
 
 # ------------------------------------------------------------------ j) Esc

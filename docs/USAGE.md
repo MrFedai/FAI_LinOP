@@ -185,6 +185,28 @@ $ linop -m gaming
 ! Gaming: applications and GameMode (gaming.setup): deferred: gaming is deferred for now; the code is kept
 ```
 
+Applying (v4.3.2): after the one confirmation a single `✓ preflight` line (the checks with `-v` and in the log file;
+a warning or an error always shows), one line when no snapshot is taken, then the selected modules as a ticked list.
+On a terminal the list is redrawn in place: waiting `[ ]` (dim), the running module with a spinner and its elapsed
+time (a progress bar under it while it installs), done `✓` with a short note, failed `✗` with the reason, skipped
+`–` with the reason. Without a terminal (a pipe, `LINOP_NUMBERED=1`) each module prints one line as it finishes. The
+end is one count line and the failed modules; the table of results only with `-v` (never in a dry run). Example
+without a terminal (from the unit tests, `tests/unit/test_apply_list.py`):
+
+```text
+✓ preflight
+! no snapshot: per-file backups only (Timeshift in Applications adds snapshots)
+✓ Applications — 1 installed
+✗ Broken — mirror unreachable
+– Later — needs KDE
+1 done · 1 failed · 1 skipped
+✗ Broken — mirror unreachable
+```
+
+When this run installs Timeshift the snapshot line says so; when `Snapshot` (`optimize.snapshot`) is ticked it reads
+`no snapshot now: snapshot at the end of this run`. The sudo password is asked before the list opens; if the cached
+credentials run out between modules, the list steps aside for the prompt and comes back.
+
 ## Deferred modules
 
 These modules are out of the flow (D38). Their code is kept and saved profile answers are ignored, not deleted.

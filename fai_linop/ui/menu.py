@@ -6,7 +6,7 @@ modules have not been built yet says "not available yet" — never a fake succes
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, TextIO
 
@@ -18,6 +18,7 @@ from fai_linop.core.module import Module, ModuleResult, Plan, Question
 from fai_linop.core.registry import Registry
 from fai_linop.ui import keys
 from fai_linop.ui.keys import detail_text, question_text
+from fai_linop.ui.progress import ApplyList
 from fai_linop.ui.report import Reporter
 
 
@@ -138,6 +139,12 @@ class ConsoleUI:
 
     def show_report(self, results: Sequence[ModuleResult], dry_run: bool) -> None:
         self.reporter.show_report(results, dry_run)
+
+    def apply_list(self, rows: Sequence[tuple[str, str]], known: Mapping[str, ModuleResult]) -> ApplyList:
+        """The ticked list while modules apply (v4.3.2 K-3): live on a terminal, one line per module otherwise
+        (the same test as the arrow-key lists: ``keys.interactive``)."""
+        self.reporter.titles.update(dict(rows))
+        return ApplyList(self.log, rows, known, live=keys.interactive(self.console, self.stream))
 
 
 def entry_modules(entry: MenuEntry, registry: Registry) -> list[Module]:

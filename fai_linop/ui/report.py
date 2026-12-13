@@ -15,13 +15,16 @@ from rich.markup import escape
 from rich.table import Table
 
 from fai_linop import DISPLAY_NAME, __version__
-from fai_linop.core.flow import overwrite_target
+from fai_linop.core.flow import MARKS, overwrite_target, result_note
 from fai_linop.core.log import FULL_DIFF_HINT, NOTE_PREFIX, RunLog, needs_attention, plain, print_line, short_note
 from fai_linop.core.module import Action, Module, ModuleResult, Plan
+from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.detect.system import SystemInfo
 from fai_linop.dotfiles.diff import stat_text
 from fai_linop.ui.keys import detail_text
+from fai_linop.ui.progress import row_line
 
+PARTIAL = "partial"
 STATUS_STYLE = {"completed": "green", "skipped": "yellow", "failed": "bold red", "partial": "yellow"}
 ROLLBACK_NOTE = re.compile(r"\bnot rolled back automatically\b")  # "package installs are not rolled back …"
 REMOVAL_LIST = re.compile(r"\bto remove: ")  # "packages to remove: a b c" (linop reset)
@@ -153,6 +156,7 @@ class Reporter:
         self.log = log
         self.console = log.console
         self._short_diffs = False  # a file diff was shown as one line (show_plans prints the -v hint once)
+        self.titles: dict[str, str] = {}  # module id -> title, for the failed lines of the final report
 
     def header(self) -> None:
         self.log.record("info", f"{DISPLAY_NAME} {__version__}")
@@ -206,6 +210,7 @@ class Reporter:
     def show_plan(self, module: Module, plan: Plan, verbose: bool,
                   actions: Sequence[Action] | None = None) -> None:
         """``actions``: the subset to show (``show_plans`` drops what an earlier module already showed)."""
+        self.titles[module.id] = module.title
         shown = plan.actions if actions is None else list(actions)
         if plan.actions and not shown:
             count = "no new changes (shown above)"
@@ -317,26 +322,51 @@ class Reporter:
             self.console.print(table)
 
     def show_report(self, results: Sequence[ModuleResult], dry_run: bool) -> None:
+        """The end of a run (owner 2026-12-13, v4.3.2 K-3): the apply list already showed every module, so ONE count
+        line (``7 done · 1 failed · 1 skipped``) + one line per failed module with its reason. The table only with
+        -v, never in a dry run (nothing was done: its "completed 0 0" rows misled). The log file has every result."""
         if not results:
             return
-        title = "Summary (dry run — nothing changed)" if dry_run else "Summary"
-        table = Table(title=title)
+        for r in results:
+            self.log.record("info", "result", module=r.module_id, status=r.status, done=r.done, failed=r.failed,
+                            messages=r.messages)
+        if self.verbose and not dry_run:
+            self._result_table(results)
+        line = summary_line(results, dry_run)
+        if line:
+            self.log.record("info", line)
+            print_line(self.console, line, "bold")
+        for r in results:
+            if r.status in (FAILED, PARTIAL):
+                title = self.titles.get(r.module_id, r.module_id)
+                print_line(self.console, row_line(MARKS[r.status], title,
+                                                  self.log.masker.mask(self.log.text(result_note(r))), r.status))
+        # the "not rolled back" sentence of every package module becomes one footnote (v4.1.1 406)
+        if not dry_run and any(ROLLBACK_NOTE.search(m) for r in results for m in r.messages):
+            self.console.print(ROLLBACK_FOOTNOTE, style="dim", markup=False, highlight=False)
+
+    def _result_table(self, results: Sequence[ModuleResult]) -> None:
+        table = Table(title="Summary")
         table.add_column("Module")
         table.add_column("Status")
         table.add_column("Done", justify="right")
         table.add_column("Failed", justify="right")
         table.add_column("Notes")
-        footnote = False
         for r in results:
             style = STATUS_STYLE.get(r.status, "")
             status = escape(r.status)
-            # the same "not rolled back" sentence on every package row becomes one footnote (v4.1.1 406)
             messages = [m for m in r.messages if not ROLLBACK_NOTE.search(m)]
-            footnote = footnote or len(messages) < len(r.messages)
             table.add_row(escape(r.module_id), f"[{style}]{status}[/]" if style else status, str(len(r.done)),
                           str(len(r.failed)), escape(self.log.masker.mask(self.log.text("; ".join(messages)))))
-            self.log.record("info", "result", module=r.module_id, status=r.status, done=r.done, failed=r.failed,
-                            messages=r.messages)
         self.console.print(table)
-        if footnote:
-            self.console.print(ROLLBACK_FOOTNOTE, style="dim", markup=False, highlight=False)
+
+
+def summary_line(results: Sequence[ModuleResult], dry_run: bool) -> str:
+    """``7 done · 1 failed · 1 skipped``; a zero count is left out. A dry run changed nothing: no "done" count."""
+    done = sum(r.status == COMPLETED for r in results)
+    failed = sum(r.status in (FAILED, PARTIAL) for r in results)
+    skipped = sum(r.status == SKIPPED for r in results)
+    parts = [] if dry_run else [f"{done} done"]
+    parts += [f"{failed} failed"] if failed else []
+    parts += [f"{skipped} skipped"] if skipped else []
+    return " · ".join(parts)

@@ -133,6 +133,8 @@ class ModuleResult:
     failed: list[str] = field(default_factory=list)
     messages: list[str] = field(default_factory=list)
     needs_reboot: bool = False
+    # the short note on the module's row of the apply list ("1 installed", v4.3.2 K-3); screen only, not journalled
+    note: str = ""
 
 
 @dataclass

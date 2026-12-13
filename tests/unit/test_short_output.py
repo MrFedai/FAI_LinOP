@@ -319,7 +319,7 @@ def test_stat_text_counts_added_and_removed_lines(diff, text):
 def test_rollback_sentence_is_one_footnote_without_code(make_ctx, console):
     results = [ModuleResult("a", done=["x"], messages=["package installs are not rolled back automatically (D6)"]),
                ModuleResult("b", done=["y"], messages=["font packages are not rolled back automatically (D6)"])]
-    Reporter(make_ctx().log).show_report(results, dry_run=True)
+    Reporter(make_ctx().log).show_report(results, dry_run=False)  # a dry run installed nothing: no footnote
     text = output(console)
     assert text.count("rolled back automatically") == 1 and ROLLBACK_FOOTNOTE in text and "(D6)" not in text
 

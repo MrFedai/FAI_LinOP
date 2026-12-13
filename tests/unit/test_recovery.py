@@ -253,7 +253,9 @@ def test_no_snapshot_tool_reports_per_file_backups_only(make_ctx, tmp_path, cons
     result = snap.take_snapshot(snap_ctx(make_ctx, runner), root=tmp_path)
     assert not result and "per-file backups only (D6)" in result.message
     assert runner.executed_mutating == []
-    assert "no filesystem snapshot" in output(console)
+    # v4.3.2 #6: ONE screen line, short; the log file keeps the reason and the hint
+    assert output(console).splitlines() == ["! no snapshot: per-file backups only (Timeshift in Applications adds "
+                                            "snapshots)"]
 
 
 def test_failed_snapshot_never_stops_the_run(make_ctx, tmp_path):

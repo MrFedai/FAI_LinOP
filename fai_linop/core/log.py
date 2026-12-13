@@ -216,9 +216,14 @@ class RunLog:
         self.record("info", message, **fields)
         self._print(f"✓ {message}", "green")
 
-    def warning(self, message: str, **fields: Any) -> None:
+    def warning(self, message: str, *, short: str | None = None, **fields: Any) -> None:
+        """``short``: the console line without -v, ONE terminal line ("…", v4.3.2); -v and the file keep
+        ``message``."""
         self.record("warning", message, **fields)
-        self._print(f"! {message}", "yellow")
+        if short is not None and not self.verbose:
+            self._print(f"! {short}", "yellow", one_line=True)
+        else:
+            self._print(f"! {message}", "yellow")
 
     def error(self, message: str, **fields: Any) -> None:
         self.record("error", message, **fields)

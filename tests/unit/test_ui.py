@@ -47,13 +47,24 @@ def test_report_short_by_default_details_with_verbose(tmp_path, console):
     assert "zsh 5.9" in (tmp_path / "l.jsonl").read_text()  # details always reach the log file
 
 
-def test_final_summary_table(console):
-    Reporter(RunLog(console)).show_report(
-        [ModuleResult("demo.echo", done=["a"]), ModuleResult("demo.x", status="failed", failed=["b"], messages=["rc 1"])],
-        dry_run=True,
-    )
+def test_final_summary_is_one_line_and_the_failed_modules(console):
+    """v4.3.2 K-3: the apply list showed every module; the end is ONE count line + each failed module's reason."""
+    results = [ModuleResult("demo.echo", done=["a"]), ModuleResult("demo.x", status="failed", failed=["b"],
+                                                                     messages=["rc 1"])]
+    Reporter(RunLog(console)).show_report(results, dry_run=False)
+    assert output(console).splitlines() == ["1 done · 1 failed", "✗ demo.x — rc 1"]
+
+
+def test_final_summary_table_only_with_verbose_and_never_in_a_dry_run(console):
+    results = [ModuleResult("demo.echo", done=["a"]), ModuleResult("demo.x", status="failed", messages=["rc 1"])]
+    Reporter(RunLog(console, verbose=True)).show_report(results, dry_run=False)
+    assert "Summary" in output(console) and "demo.echo" in output(console)
+    console.file.seek(0)
+    console.file.truncate()
+    Reporter(RunLog(console, verbose=True)).show_report(results, dry_run=True)  # "completed 0 0" misled
     text = output(console)
-    assert "dry run" in text and "demo.echo" in text and "failed" in text and "rc 1" in text
+    assert "Summary" not in text and "demo.echo" not in text and "done" not in text
+    assert text.splitlines() == ["1 failed", "✗ demo.x — rc 1"]
 
 
 def test_console_ui_prompts_from_stream(console):

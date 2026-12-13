@@ -165,7 +165,7 @@ def test_oserror_in_apply_fails_one_module_and_the_run_goes_on(make_ctx, console
     assert raised.status == "failed" and "/ro/target: Permission denied" in raised.messages
     assert next(r for r in outcome.results if r.module_id == "demo.echo").status == "completed"
     assert open_started(read_journal(ctx.journal.path)) == []
-    assert "Raise: /ro/target: Permission denied" in output(console)
+    assert "✗ Raise — /ro/target: Permission denied" in output(console)  # its row (v4.3.2 K-3)
 
 
 # ------------------------------------------------------------------ run_actions / apply_actions (204, 303)

@@ -264,6 +264,13 @@ class AppsModule(Module):
                 self._step(ctx, action, providers, result, failed_packages, failed_sources, bar)
         if any(d in providers or d.split(":", 1)[0] in providers for d in result.done):
             result.messages.append("package installs are not rolled back automatically (D6)")
+        # the package count is the note on the module's row ("Applications — 3 installed", v4.3.2 K-3), not a line
+        # of its own per package manager (those stay in the log file)
+        installed = sum(len(install_names(a, providers[a.id])) for a in plan.actions
+                        if a.id in providers and a.id in result.done)
+        installed += sum(1 for d in result.done if ":" in d and d.split(":", 1)[0] in providers)
+        if installed:
+            result.note = f"would install {installed}" if ctx.dry_run else f"{installed} installed"
         if result.failed:
             result.status = FAILED if not result.done else "partial"
         return result
@@ -323,10 +330,11 @@ class AppsModule(Module):
         if res.ok:
             bar.advance(len(names))
             result.done.append(action.id)
-            if ctx.dry_run:  # nothing was installed: never a ✓ for it (v4.1.1 406)
-                log.info(f"{provider.name}: would install {len(names)} package(s)")
+            # the count goes on the module's row (v4.3.2 K-3): this line only in the log file and with -v
+            if ctx.dry_run:  # nothing was installed: never "installed" for it (v4.1.1 406)
+                log.debug(f"{provider.name}: would install {len(names)} package(s)")
             else:
-                log.success(f"{provider.name}: {len(names)} package(s) installed")
+                log.debug(f"{provider.name}: {len(names)} package(s) installed")
             log.debug(f"{provider.name}: {' '.join(names)}")
             return
         log.warning(f"{provider.name}: batch install failed (exit code {res.returncode}); "
@@ -336,7 +344,7 @@ class AppsModule(Module):
             one = self._install_one(ctx, action, provider, name, "retry", bar)
             if one.ok:
                 result.done.append(f"{action.id}:{name}")
-                log.success(f"  [{number}/{len(names)}] {name}: installed")
+                log.debug(f"  [{number}/{len(names)}] {name}: installed")
             else:
                 result.failed.append(f"{action.id}:{name}")
                 failed_packages.add(name)
@@ -361,8 +369,8 @@ class AppsModule(Module):
                 rc = rc or one.returncode
                 log.error(f"  [{number}/{len(names)}] {name}: failed (exit code {one.returncode})")
         ctx.journal.record(self.id, action.id, FAILED if lost else COMPLETED, kind="package", phase="apply", rc=rc)
-        if done:
-            log.success(f"{provider.name}: {len(done)} package(s) installed")
+        if done:  # the count is the module row's note (v4.3.2 K-3)
+            log.debug(f"{provider.name}: {len(done)} package(s) installed")
             log.debug(f"{provider.name}: {' '.join(done)}")
         if not lost:
             result.done.append(action.id)

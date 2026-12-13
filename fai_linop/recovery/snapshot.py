@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from fai_linop.core.flow import RUN_PLANS_FACT, SNAPSHOT_NONE
 from fai_linop.core.module import Context
 from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.core.state import COMPLETED
@@ -131,13 +132,34 @@ def run_snapshot(ctx: Context, tool: SnapshotTool, label: str, btrfs_target: str
     return SnapshotResult(True, tool.name, ref, f"{tool.name} snapshot taken{f': {ref}' if ref else ''} ({tool.reason})")
 
 
+def _timeshift_package(ctx: Context) -> str:
+    dist = getattr(ctx.facts.get("system"), "distribution", None)
+    if dist is None or dist.family is None:
+        return TIMESHIFT
+    res = Catalog.load().resolve("timeshift", column_for(dist.family, dist.id), dist.version_id or None)
+    return res.name if res.installable and res.name else TIMESHIFT
+
+
+def no_snapshot_line(ctx: Context) -> str:
+    """The ONE screen line when no pre-run snapshot is taken (owner 2026-12-13, v4.3.2 #6), worded from this run's
+    plans (``RUN_PLANS_FACT``): ``optimize.snapshot`` selected -> "snapshot at the end of this run"; Timeshift
+    installed in this run -> says so; never "install it" when this run already does. The log has the full text."""
+    plans = ctx.facts.get(RUN_PLANS_FACT) or []
+    if any(mid == END_OF_RUN for mid, _ in plans):
+        return "no snapshot now: snapshot at the end of this run"
+    package = _timeshift_package(ctx)
+    if any(package in action.argv for _, plan in plans for action in plan.actions):
+        return f"{SNAPSHOT_NONE}; Timeshift is installed in this run"
+    return f"{SNAPSHOT_NONE} (Timeshift in Applications adds snapshots)"
+
+
 def take_snapshot(ctx: Context, *, root: Path = Path("/")) -> SnapshotResult:
     """Take the pre-run snapshot; never raises for a missing tool or a failed snapshot (per-file backups remain)."""
     log = ctx.log
     tool = detect_tool(ctx.runner, root)
     if not tool.name:
         message = f"no filesystem snapshot: {tool.reason}; per-file backups only (D6). {install_hint(ctx)}"
-        log.warning(message)
+        log.warning(message, short=no_snapshot_line(ctx))  # one screen line; the log file and -v: all of it
         return SnapshotResult(False, message=message)
     run_id = ctx.journal.run_id or "run"
     result = run_snapshot(ctx, tool, f"FAI_LinOP {run_id}", f"/{BTRFS_DIR}/linop-{run_id}")
@@ -145,7 +167,7 @@ def take_snapshot(ctx: Context, *, root: Path = Path("/")) -> SnapshotResult:
         log.success(result.message)
     elif result.tool and not result.message.startswith("dry run"):
         result = SnapshotResult(False, result.tool, message=f"{result.message}; per-file backups only (D6)")
-        log.warning(result.message)
+        log.warning(result.message, short=result.message)  # one screen line ("…"), the whole reason in the log
     return result
 
 

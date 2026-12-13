@@ -18,6 +18,7 @@ from fai_linop.apps.catalog import PACKAGE_GROUPS, AppCatalog, dedupe
 from fai_linop.apps.checklist import parse_numbers
 from fai_linop.apps.install import AppsModule, approved_repos, install_names
 from fai_linop.core.flow import BatchFlow, StagedFlow
+from fai_linop.core.log import read_log
 from fai_linop.core.module import Plan
 from fai_linop.core.preflight import Preflight
 from fai_linop.core.profile import validate_profile
@@ -226,7 +227,9 @@ def test_failed_batch_is_retried_package_by_package(make_ctx, tmp_path):
     retries = [e for e in ctx.journal.entries if e.get("phase") == "retry" and e["status"] == "failed"]
     assert [e["package"] for e in retries] == ["zip"]
     text = output(ctx.log.console)
-    assert "batch install failed" in text and "[9/9] zip: failed" in text and "[1/9] curl: installed" in text
+    assert "batch install failed" in text and "[9/9] zip: failed" in text and "[1/9] curl: installed" not in text
+    assert "[1/9] curl: installed" in logged(ctx)  # a success per package: log file / -v only (v4.3.2 K-3)
+    assert result.note == f"{len(BASE_NAMES) - 1} installed"
 
 
 def test_successful_batch_is_one_command(make_ctx, tmp_path):
@@ -314,7 +317,9 @@ def test_every_flatpak_is_its_own_command_and_moves_the_bar(make_ctx, tmp_path, 
     assert bar_steps.total == 3 and bar_steps.steps == list(zip((0, 1, 2), FLATS, strict=True))
     assert bar_steps.bar.completed == 3
     assert result.status == "completed" and result.done == ["flatpak.install"]
-    assert "flatpak: 3 package(s) installed" in output(ctx.log.console)
+    # v4.3.2 K-3: the count is the module row's note, no "flatpak: …" line of its own (the log file has it)
+    assert result.note == "3 installed" and "package(s) installed" not in output(ctx.log.console)
+    assert "flatpak: 3 package(s) installed" in logged(ctx)
 
 
 def test_mixed_plan_total_is_the_number_of_packages(make_ctx, tmp_path, bar_steps):
@@ -337,15 +342,21 @@ def test_a_failed_flatpak_does_not_stop_the_others(make_ctx, tmp_path, bar_steps
     assert result.failed == [f"flatpak.install:{FLATS[1]}"]
     assert f"flatpak: not installed: {FLATS[1]}" in result.messages
     text = output(ctx.log.console)
-    assert f"[2/3] {FLATS[1]}: failed (exit code 1)" in text and "flatpak: 2 package(s) installed" in text
+    assert f"[2/3] {FLATS[1]}: failed (exit code 1)" in text and "package(s) installed" not in text
+    assert result.note == "2 installed" and "flatpak: 2 package(s) installed" in logged(ctx)
 
 
 def test_dry_run_keeps_the_one_flatpak_command(make_ctx, tmp_path):
     module, ctx, runner = setup(make_ctx, tmp_path, dry_run=True)
-    module.apply(ctx, flat_plan(ctx))
+    result = module.apply(ctx, flat_plan(ctx))
     planned = [c.argv for c in runner.calls if c.mutating and "install" in c.argv]
     assert len(planned) == 1 and planned[0][-3:] == FLATS
-    assert "flatpak: would install 3 package(s)" in output(ctx.log.console)
+    assert result.note == "would install 3" and "flatpak: would install 3 package(s)" in logged(ctx)
+
+
+def logged(ctx) -> str:
+    """Every message of the run's log file, one per line."""
+    return "\n".join(e["msg"] for e in read_log(ctx.log.path))
 
 
 # ------------------------------------------------------------------ Flathub approval (D38 g)
