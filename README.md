@@ -13,7 +13,7 @@ Overview screen (★ recommended rows are already ticked; nothing changes until 
 The same command installs and updates: it clones when the folder is missing, pulls the newest version when it exists:
 
 ```bash
-[ -d FAI_LinOP ] || git clone https://github.com/MrFedai/FAI_LinOP.git; cd FAI_LinOP && git pull --ff-only && ./setup.sh
+[ -d FAI_LinOP ] || git clone https://github.com/MrFedai/FAI_LinOP.git && cd FAI_LinOP && git pull --ff-only && ./setup.sh
 ```
 
 Preview (same screen and summary, changes nothing):

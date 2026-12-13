@@ -12,7 +12,7 @@
 ## Install and first run
 
 ```bash
-[ -d FAI_LinOP ] || git clone https://github.com/MrFedai/FAI_LinOP.git; cd FAI_LinOP && git pull --ff-only && ./setup.sh
+[ -d FAI_LinOP ] || git clone https://github.com/MrFedai/FAI_LinOP.git && cd FAI_LinOP && git pull --ff-only && ./setup.sh
 ```
 
 The same command installs and updates. A missing `FAI_LinOP` folder is cloned; an existing one (a second
