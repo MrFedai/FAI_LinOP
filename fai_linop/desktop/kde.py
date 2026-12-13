@@ -11,8 +11,15 @@ Generated, never copied: the portable shortcut model (``desktop/shortcuts.py``) 
     fixed command (terminator). kglobalaccel reads the file at login, so new shortcuts work after the next login;
   * look: ``plasma-apply-colorscheme BreezeDark`` (or BreezeLight), breeze-dark icons, the ArCoN fonts in
     kdeglobals; GTK follows through kde-gtk-config, Qt is native — no other theme system is installed;
-  * wallpaper (D25 / D18): ``wallpaper.mode = "file"`` -> ``plasma-apply-wallpaperimage``; solid black has no
-    command-line tool in Plasma, so it is an instruction.
+  * wallpaper (D25 / D18): ``wallpaper.mode = "file"`` -> ``plasma-apply-wallpaperimage``; otherwise a desktop that
+    still shows the distribution's default becomes solid black through Plasma's scripting interface (D-Bus
+    ``org.kde.PlasmaShell.evaluateScript``, plug-in ``org.kde.color``); a picture the user chose is kept; when the
+    current wallpaper cannot be read nothing is changed and the old instruction is printed;
+  * GNOME habits (D40, values from gno.conf): close button only (kwinrc ``[org.kde.kdecoration2]``), title-bar
+    right-click = minimize and Alt + drag (``[MouseBindings]``), night light (``[NightColor]``), Overview hot corner
+    off (``[Effect-overview] BorderActivate=9``), animations off + grayscale / slight font rendering (kdeglobals),
+    NumLock on (kcminputrc), then KWin ``reconfigure``; Dolphin preferences (dolphinrc + the global view
+    properties). Ctrl+D = trash is not written for Dolphin (kxmlgui XML): reported.
 
 Every setting journals its previous value (rollback restores it, or deletes a key that did not exist). Monitors
 are not this module's: ``display.monitors`` is Deferred (D38 e), set them in the desktop's display settings
@@ -531,7 +538,7 @@ class KdeModule(GeneratedDesktop):
     id = "desktop.kde"
     title = "KDE Plasma"
     ask = "Apply your KDE Plasma settings"
-    summary = "colour mode, your shortcuts, fonts and icons"
+    summary = "your GNOME look, habits and shortcuts"
     features = ("DSK-026", "DSK-029", "DSK-030", "DSK-031")
     order = 420
     desktop = "kde"

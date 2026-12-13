@@ -12,7 +12,11 @@ Everything goes through ``xfconf-query`` (the CommandRunner), read first, writte
     GTK's built-in Adwaita-dark, reported — D35), IconThemeName, CursorThemeName / Size and the fonts from gno.conf,
     plus ``color-scheme`` through gsettings for libadwaita apps; Qt follows GTK by itself on XFCE;
   * wallpaper (channel ``xfce4-desktop``, D25 / D18): ``mode = "none"`` -> solid black on every backdrop xfdesktop
-    knows, ``mode = "file"`` -> that image (zoomed).
+    knows, ``mode = "file"`` -> that image (zoomed);
+  * GNOME habits (D40, values from gno.conf): xfwm4 ``button_layout`` ``|C`` + GTK ``Gtk/DecorationLayout``, Alt +
+    drag (``easy_click``; Alt + right drag resizes by itself), Xft grayscale / slight, ``Gtk/EnableAnimations``
+    off, NumLock (channel ``keyboards``); Thunar preferences (channel ``thunar``) and Ctrl+D = move to trash in its
+    ``accels.scm`` (conflicts per DSK-030). Xfce has no title-bar right-click action and no night light: reported.
 
 Every write journals the previous value (rollback restores it or removes a property that did not exist).
 Monitors are not this module's: ``display.monitors`` is Deferred (D38 e), set them in the desktop's display
@@ -403,7 +407,7 @@ class XfceModule(GeneratedDesktop):
     id = "desktop.xfce"
     title = "Xfce"
     ask = "Apply your Xfce settings"
-    summary = "colour mode, your shortcuts, fonts and icons"
+    summary = "your GNOME look, habits and shortcuts"
     features = ("DSK-027", "DSK-029", "DSK-030", "DSK-031")
     order = 430
     desktop = "xfce"

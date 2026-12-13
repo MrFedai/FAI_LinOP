@@ -22,6 +22,30 @@ def test_missing_keys_keep_defaults(tmp_path):
     assert arcon.gtk_theme == "Custom-dark" and arcon.cursor_size == 24 and arcon.icon_theme == "Adwaita"
 
 
+def test_gnome_habits_come_from_gno_conf():
+    """D40: the window, mouse, night light, rendering, NumLock and Files values are read, never hard-coded."""
+    arcon = theme.arcon_theme()
+    assert arcon.buttons == (("appmenu",), ("close",)) and arcon.titlebar_right_click == "minimize"
+    assert arcon.modifier == "Alt" and arcon.resize_with_right_button
+    assert (arcon.night_light, arcon.night_light_temperature) == (True, 3700)  # "uint32 3700"
+    assert (arcon.font_antialiasing, arcon.font_hinting) == ("grayscale", "slight")
+    assert (arcon.animations, arcon.hot_corners, arcon.numlock) == (False, False, True)
+    assert (arcon.files_view, arcon.files_thumbnails, arcon.files_item_counts) == ("icon-view", "always", "always")
+    assert arcon.files_recursive_search == "always" and arcon.files_create_link is False
+
+
+def test_gnome_habits_follow_a_changed_file(tmp_path):
+    conf = tmp_path / "gno.conf"
+    conf.write_text("[org/gnome/desktop/wm/preferences]\nbutton-layout='close,minimize:maximize'\n"
+                    "mouse-button-modifier='<Super>'\n[org/gnome/settings-daemon/plugins/color]\n"
+                    "night-light-enabled=false\nnight-light-temperature=uint32 4100\n"
+                    "[org/gnome/desktop/interface]\nenable-animations=true\n")
+    arcon = theme.arcon_theme(conf)
+    assert arcon.buttons == (("close", "minimize"), ("maximize",)) and arcon.modifier == "Super"
+    assert (arcon.night_light, arcon.night_light_temperature, arcon.animations) == (False, 4100, True)
+    assert arcon.numlock and arcon.titlebar_right_click == "minimize"  # missing keys keep the documented defaults
+
+
 def test_gtk_names_and_color_scheme():
     arcon = theme.arcon_theme()
     assert arcon.gtk_for("dark", adw_available=True) == "adw-gtk3-dark"
