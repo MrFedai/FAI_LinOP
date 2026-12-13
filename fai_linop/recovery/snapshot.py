@@ -9,6 +9,12 @@ The flow calls ``take_snapshot`` once, right before the first module that really
    ``/.snapshots`` directory already exists — a read-only snapshot ``/.snapshots/linop-<run id>`` goes there.
    FAI_LinOP never creates subvolumes or folders in ``/`` for this.
 
+At the start of a run only an instant (copy-on-write) snapshot is taken (owner 2026-12-13, v4.4.0 K-1: "it keeps us
+waiting"): a Timeshift in rsync mode copies the whole root file system, so it is passed over there and the order
+goes on — a plain Btrfs snapshot when it is safe, else none (one screen line, per-file backups, D6). Timeshift's mode
+is read from ``timeshift.json`` (``"btrfs_mode" : "true"``, a string as Timeshift writes it); unreadable, broken or
+without the key -> rsync. Snapper comes before Timeshift anyway. The end-of-run snapshot keeps every tool.
+
 No tool → no snapshot: the run continues with per-file backups only (D6) and says so; the summary says that
 Timeshift is in the application list (Essential), never installed on its own here. A snapshot is not
 restored automatically: rolling a whole system back needs a reboot and discards everything after it, so
@@ -21,6 +27,7 @@ pre-run snapshot by themselves.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +47,9 @@ TIMESHIFT_CONFIG = "etc/timeshift/timeshift.json"
 BTRFS_DIR = ".snapshots"
 _TIMESHIFT_NAME = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}")
 SNAPSHOT_NAMES = {SNAPPER: "Snapper", TIMESHIFT: "Timeshift"}  # else Btrfs
+# why no snapshot is taken at the start of a run with a Timeshift in rsync mode (K-1 v4.4.0), and its screen line
+TIMESHIFT_RSYNC = "Timeshift (rsync) is slow"
+RSYNC_LINE = f"no snapshot at start: {TIMESHIFT_RSYNC} — per-file backups"
 
 # Timeshift progress (v4.3.2 K-4), candidate format: rsync mode prints ``Synching files with rsync...`` and then
 # ``45.23% complete (2m 10s remaining)`` lines (``\r``-separated); without them: the stage + elapsed time.
@@ -89,21 +99,47 @@ def root_fstype(runner: CommandRunner) -> str:
     return res.stdout.strip() if res.ok else ""
 
 
-def detect_tool(runner: CommandRunner, root: Path = Path("/")) -> SnapshotTool:
-    """Read-only: which snapshot tool this machine can use (see module docstring for the order)."""
+def timeshift_btrfs_mode(runner: CommandRunner, root: Path = Path("/")) -> bool:
+    """Read-only: True only when ``timeshift.json`` says ``"btrfs_mode" : "true"`` (Timeshift writes every value as a
+    string; a JSON ``true`` counts too). Unreadable, broken JSON or no key -> False (rsync: not taken at the start)."""
+    path = root / TIMESHIFT_CONFIG
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except PermissionError:  # a root-only file: read through the runner (preflight took the sudo password)
+        res = runner.run(["cat", str(path)], sudo=True, mutating=False, timeout=15)
+        text = res.stdout if res.ok else ""
+    except OSError:
+        return False
+    try:
+        config = json.loads(text or "{}")
+    except ValueError:
+        return False
+    return isinstance(config, dict) and str(config.get("btrfs_mode", "")).lower() == "true"
+
+
+def detect_tool(runner: CommandRunner, root: Path = Path("/"), *, at_start: bool = False) -> SnapshotTool:
+    """Read-only: which snapshot tool this machine can use (see module docstring for the order). ``at_start``: the
+    pre-run snapshot — a Timeshift in rsync mode is passed over (K-1 v4.4.0) and the order goes on."""
     fstype = root_fstype(runner)
     if fstype == "btrfs" and runner.which("snapper") and (root / SNAPPER_CONFIG).is_file():
         return SnapshotTool(SNAPPER, "Snapper 'root' configuration on a Btrfs root")
+    slow = ""
     if runner.which("timeshift") and (root / TIMESHIFT_CONFIG).is_file():
-        return SnapshotTool(TIMESHIFT, "Timeshift is set up")
+        if not at_start:
+            return SnapshotTool(TIMESHIFT, "Timeshift is set up")
+        if timeshift_btrfs_mode(runner, root):
+            return SnapshotTool(TIMESHIFT, "Timeshift is set up (Btrfs mode)")
+        slow = TIMESHIFT_RSYNC
     if fstype == "btrfs":
         if not runner.which("btrfs"):
-            return SnapshotTool("", "Btrfs root but btrfs-progs is not installed")
+            return SnapshotTool("", slow or "Btrfs root but btrfs-progs is not installed")
         if not (root / BTRFS_DIR).is_dir():
-            return SnapshotTool("", "Btrfs root without Snapper / Timeshift and no /.snapshots folder")
+            return SnapshotTool("", slow or "Btrfs root without Snapper / Timeshift and no /.snapshots folder")
         if not runner.run(["btrfs", "subvolume", "show", "/"], sudo=True, mutating=False, timeout=30).ok:
-            return SnapshotTool("", "/ is not a Btrfs subvolume")
-        return SnapshotTool(BTRFS, "Btrfs root with /.snapshots")
+            return SnapshotTool("", slow or "/ is not a Btrfs subvolume")
+        return SnapshotTool(BTRFS, "Btrfs root with /.snapshots" + (" (Timeshift is in rsync mode)" if slow else ""))
+    if slow:
+        return SnapshotTool("", slow)
     if runner.which("snapper") or runner.which("timeshift"):
         return SnapshotTool("", "Snapper / Timeshift installed but not set up")
     return SnapshotTool("", f"no snapshot tool (root filesystem: {fstype or 'unknown'})")
@@ -163,13 +199,16 @@ def _timeshift_package(ctx: Context) -> str:
     return res.name if res.installable and res.name else TIMESHIFT
 
 
-def no_snapshot_line(ctx: Context) -> str:
+def no_snapshot_line(ctx: Context, reason: str = "") -> str:
     """The ONE screen line when no pre-run snapshot is taken (owner 2026-12-13, v4.3.2 #6), worded from this run's
-    plans (``RUN_PLANS_FACT``): ``optimize.snapshot`` selected -> "snapshot at the end of this run"; Timeshift
-    installed in this run -> says so; never "install it" when this run already does. The log has the full text."""
+    plans (``RUN_PLANS_FACT``): ``optimize.snapshot`` selected -> "snapshot at the end of this run"; a Timeshift in
+    rsync mode passed over (``reason``, K-1 v4.4.0) -> says so, never "install it"; Timeshift installed in this run
+    -> says so; never "install it" when this run already does. The log has the full text."""
     plans = ctx.facts.get(RUN_PLANS_FACT) or []
     if any(mid == END_OF_RUN for mid, _ in plans):
         return "no snapshot now: snapshot at the end of this run"
+    if reason == TIMESHIFT_RSYNC:
+        return RSYNC_LINE
     package = _timeshift_package(ctx)
     if any(package in action.argv for _, plan in plans for action in plan.actions):
         return f"{SNAPSHOT_NONE}; Timeshift is installed in this run"
@@ -179,7 +218,12 @@ def no_snapshot_line(ctx: Context) -> str:
 def take_snapshot(ctx: Context, *, root: Path = Path("/")) -> SnapshotResult:
     """Take the pre-run snapshot; never raises for a missing tool or a failed snapshot (per-file backups remain)."""
     log = ctx.log
-    tool = detect_tool(ctx.runner, root)
+    tool = detect_tool(ctx.runner, root, at_start=True)
+    if tool.reason == TIMESHIFT_RSYNC:  # K-1 v4.4.0: passed over on purpose — ONE screen line, no install hint
+        message = (f"no filesystem snapshot at the start: {TIMESHIFT_RSYNC} (rsync copies the whole root file "
+                   "system); per-file backups only (D6)")
+        log.info(message, short=no_snapshot_line(ctx, TIMESHIFT_RSYNC), one_line=True)
+        return SnapshotResult(False, message=message)
     if not tool.name:
         message = f"no filesystem snapshot: {tool.reason}; per-file backups only (D6). {install_hint(ctx)}"
         # owner 2026-12-13 (v4.3.2): a state, not a fault — the log file and -v only (D6 unchanged: the run's

@@ -92,6 +92,14 @@ def test_set_up_timeshift_and_snapper_use_their_own_tool(make_ctx, tmp_path):
     assert result.status == COMPLETED and not any(a[0] == "df" for a in map(bare, (c.argv for c in runner.calls)))
 
 
+def test_rsync_timeshift_is_still_planned_at_the_end(make_ctx, tmp_path):
+    """K-1 v4.4.0: only the START skips a Timeshift in rsync mode; the end-of-run snapshot keeps using it."""
+    ctx, runner = ctx_for(make_ctx, tmp_path, config={"btrfs_mode": "false"})
+    plan = SnapshotModule().plan(ctx, {})
+    assert take(plan).argv[:2] == ("timeshift", "--create") and FIRST_RUN not in take(plan).description
+    assert mutating_argvs(runner) == []
+
+
 def test_no_tool_passes_the_module_over_with_a_reason(make_ctx, tmp_path):
     ctx, runner = ctx_for(make_ctx, tmp_path, programs=())
     module = SnapshotModule()

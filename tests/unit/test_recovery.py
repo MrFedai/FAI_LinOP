@@ -16,7 +16,7 @@ import pytest
 from fai_linop.cli import main
 from fai_linop.core.backup import BackupStore, sha256_file
 from fai_linop.core.errors import BackupError, ExitCode, PreflightFailed
-from fai_linop.core.flow import BatchFlow, StagedFlow
+from fai_linop.core.flow import RUN_PLANS_FACT, BatchFlow, StagedFlow
 from fai_linop.core.journal import Journal, read_journal
 from fai_linop.core.module import Action, Module, ModuleResult, Plan
 from fai_linop.core.preflight import CheckResult, Preflight
@@ -229,9 +229,13 @@ def test_snapper_snapshot_taken_with_its_number(make_ctx, tmp_path):
     assert snap.restore_hint("snapper", "42").startswith("sudo snapper -c root rollback 42")
 
 
+def timeshift_config(root: Path, text: str) -> None:
+    (root / "etc/timeshift").mkdir(parents=True, exist_ok=True)
+    (root / "etc/timeshift/timeshift.json").write_text(text)
+
+
 def test_timeshift_snapshot_name_read_from_output(make_ctx, tmp_path):
-    (tmp_path / "etc/timeshift").mkdir(parents=True)
-    (tmp_path / "etc/timeshift/timeshift.json").write_text("{}")
+    timeshift_config(tmp_path, '{"btrfs_mode" : "true"}')  # K-1 v4.4.0: only Btrfs mode at the start
     runner = snap_runner("ext4", ["timeshift"], stdout="Tagged snapshot '2026-11-29_12-00-00': ondemand\n")
     result = snap.take_snapshot(snap_ctx(make_ctx, runner), root=tmp_path)
     assert result and (result.tool, result.ref) == ("timeshift", "2026-11-29_12-00-00")
@@ -262,6 +266,71 @@ def test_failed_snapshot_never_stops_the_run(make_ctx, tmp_path):
     (tmp_path / "etc/snapper/configs/root").write_text("")
     result = snap.take_snapshot(snap_ctx(make_ctx, snap_runner("btrfs", ["snapper"], fail=True)), root=tmp_path)
     assert not result and "no space" in result.message
+
+
+# K-1 v4.4.0 (owner 2026-12-13): at the start only an instant snapshot; a Timeshift in rsync mode never runs there
+def timeshift_calls(runner):
+    return [c.argv for c in runner.calls if "timeshift" in c.argv]
+
+
+def test_rsync_timeshift_is_not_run_at_the_start_one_line(make_ctx, tmp_path, console):
+    timeshift_config(tmp_path, '{"backup_device_uuid" : "abcd", "btrfs_mode" : "false"}')
+    runner = snap_runner("ext4", ["timeshift"])
+    result = snap.take_snapshot(snap_ctx(make_ctx, runner), root=tmp_path)
+    assert not result and timeshift_calls(runner) == [] and runner.executed_mutating == []
+    assert "Timeshift (rsync) is slow" in result.message and "Applications" not in result.message
+    lines = output(console).splitlines()
+    assert lines == ["no snapshot at start: Timeshift (rsync) is slow — per-file backups"]
+    # the end-of-run snapshot keeps it: detect_tool without at_start still finds Timeshift
+    assert snap.detect_tool(runner, tmp_path).name == "timeshift"
+
+
+def test_rsync_timeshift_line_gives_way_to_the_end_of_run_snapshot(make_ctx, tmp_path, console):
+    timeshift_config(tmp_path, '{"btrfs_mode" : "false"}')
+    ctx = snap_ctx(make_ctx, snap_runner("ext4", ["timeshift"]))
+    ctx.facts[RUN_PLANS_FACT] = [("optimize.snapshot", Plan("optimize.snapshot"))]
+    snap.take_snapshot(ctx, root=tmp_path)
+    assert output(console).splitlines() == ["no snapshot now: snapshot at the end of this run"]
+
+
+def test_broken_or_keyless_timeshift_config_counts_as_rsync(make_ctx, tmp_path):
+    for i, text in enumerate(("{}", "not json", "[]", '{"btrfs_mode" : ""}')):
+        root = tmp_path / str(i)
+        timeshift_config(root, text)
+        runner = snap_runner("ext4", ["timeshift"])
+        assert not snap.take_snapshot(snap_ctx(make_ctx, runner), root=root) and timeshift_calls(runner) == []
+    timeshift_config(tmp_path / "bool", '{"btrfs_mode": true}')  # a JSON true counts too
+    assert snap.timeshift_btrfs_mode(FakeRunner(), tmp_path / "bool")
+
+
+def test_btrfs_timeshift_is_taken_at_the_start(make_ctx, tmp_path):
+    timeshift_config(tmp_path, '{"btrfs_mode" : "true"}')
+    runner = snap_runner("btrfs", ["timeshift"], stdout="Tagged snapshot '2026-12-13_09-00-00': ondemand\n")
+    result = snap.take_snapshot(snap_ctx(make_ctx, runner), root=tmp_path)
+    assert result and (result.tool, result.ref) == ("timeshift", "2026-12-13_09-00-00")
+    assert [a[2:4] for a in timeshift_calls(runner)] == [("timeshift", "--create")]
+
+
+def test_rsync_timeshift_on_btrfs_goes_on_to_plain_btrfs_or_snapper(make_ctx, tmp_path):
+    timeshift_config(tmp_path, '{"btrfs_mode" : "false"}')
+    runner = snap_runner("btrfs", ["timeshift", "btrfs"])
+    assert snap.detect_tool(runner, tmp_path, at_start=True).reason == "Timeshift (rsync) is slow"  # no /.snapshots
+    (tmp_path / ".snapshots").mkdir()
+    result = snap.take_snapshot(snap_ctx(make_ctx, runner), root=tmp_path)
+    assert result and result.tool == "btrfs" and timeshift_calls(runner) == []
+    (tmp_path / "etc/snapper/configs").mkdir(parents=True)  # Snapper comes before Timeshift anyway
+    (tmp_path / "etc/snapper/configs/root").write_text("")
+    assert snap.detect_tool(snap_runner("btrfs", ["timeshift", "snapper"]), tmp_path, at_start=True).name == "snapper"
+
+
+def test_rsync_timeshift_skip_is_journaled_with_the_reason(make_ctx, tmp_path):
+    timeshift_config(tmp_path, '{"btrfs_mode" : "false"}')
+    ctx = make_ctx(runner=snap_runner("ext4", ["timeshift"]),
+                   profile_text='[modules]\n"demo.files" = true\n')
+    batch(ctx, [Files(tmp_path / "out", {"a": "1"})], snapshot=lambda c: snap.take_snapshot(c, root=tmp_path))
+    entry = next(e for e in read_journal(ctx.journal.path) if e["action"] == "snapshot")
+    assert entry["status"] == "skipped" and "Timeshift (rsync) is slow" in entry["message"]
+    assert (tmp_path / "out" / "a").read_text() == "1"  # the run goes on with per-file backups (D6)
 
 
 def test_snapshot_once_before_first_changing_module_and_journaled(make_ctx, tmp_path):
