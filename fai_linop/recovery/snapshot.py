@@ -182,7 +182,9 @@ def take_snapshot(ctx: Context, *, root: Path = Path("/")) -> SnapshotResult:
     tool = detect_tool(ctx.runner, root)
     if not tool.name:
         message = f"no filesystem snapshot: {tool.reason}; per-file backups only (D6). {install_hint(ctx)}"
-        log.warning(message, short=no_snapshot_line(ctx))  # one screen line; the log file and -v: all of it
+        # owner 2026-12-13 (v4.3.2): a state, not a fault — the log file and -v only (D6 unchanged: the run's
+        # summary still records "no snapshot"); a snapshot that FAILED below stays a warning
+        log.debug(f"{no_snapshot_line(ctx)} — {message}")
         return SnapshotResult(False, message=message)
     run_id = ctx.journal.run_id or "run"
     result = run_snapshot(ctx, tool, f"FAI_LinOP {run_id}", f"/{BTRFS_DIR}/linop-{run_id}")

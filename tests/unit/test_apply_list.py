@@ -98,7 +98,6 @@ def test_three_modules_one_failed_one_skipped_without_a_terminal(make_ctx, conso
     assert [r.status for r in outcome.results] == [SKIPPED, "completed", FAILED]
     assert from_preflight(output(console)) == [
         "✓ preflight",
-        "! no snapshot: per-file backups only (Timeshift in Applications adds snapshots)",
         "✓ Applications — 1 installed",
         "✗ Broken — mirror unreachable",
         "– Later — needs KDE",
@@ -281,10 +280,13 @@ def test_no_snapshot_line_follows_this_run(make_ctx):
     assert snap.no_snapshot_line(ctx) == "no snapshot now: snapshot at the end of this run"
 
 
-def test_no_snapshot_warning_is_one_line_on_a_narrow_terminal(make_ctx, tmp_path):
+def test_no_snapshot_line_only_with_verbose(make_ctx, tmp_path):
     console = Console(file=io.StringIO(), width=65, highlight=False)
     ctx = make_ctx()
     ctx.log.console = console
     ctx.facts[RUN_PLANS_FACT] = [("optimize.snapshot", Plan("optimize.snapshot"))]
     snap.take_snapshot(ctx, root=tmp_path)
-    assert output(console).splitlines() == ["! no snapshot now: snapshot at the end of this run"]
+    assert output(console) == ""  # owner 2026-12-13 (v4.3.2): no snapshot tool is a state — log file and -v only
+    ctx.log.verbose = True
+    snap.take_snapshot(ctx, root=tmp_path)
+    assert " ".join(output(console).split()).startswith("no snapshot now: snapshot at the end of this run — no filesystem")

@@ -220,7 +220,7 @@ class _Base:
             raise
         journal.record("", "preflight", COMPLETED, phase="preflight", checks=[r.__dict__ for r in results])
         if self.snapshot is None:
-            self.ctx.log.warning(NO_SNAPSHOT)
+            self.ctx.log.debug(NO_SNAPSHOT)  # log file and -v only (owner 2026-12-13, v4.3.2)
             journal.record("", "snapshot", SKIPPED, phase="snapshot", message=NO_SNAPSHOT)
             self._snapshot_note = SNAPSHOT_NONE
         else:
