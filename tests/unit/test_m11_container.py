@@ -102,7 +102,9 @@ def test_planned_actions_are_container_safe(make_ctx, tmp_path, family):
                 assert Path(action.path).is_relative_to(home), f"{module_id}: {action.path} outside $HOME"
                 assert not action.sudo
             if isinstance(action, CloneAction):
-                assert Path(action.dest).is_relative_to(home) and action.one_way and not action.sudo
+                # ONE-WAY except Oh-My-Zsh itself: rollback removes the ~/.oh-my-zsh a run created (K-6)
+                omz = Path(action.dest) == home / ".oh-my-zsh"
+                assert Path(action.dest).is_relative_to(home) and (action.one_way or omz) and not action.sudo
     assert {"package", "file", "git", "chsh"} <= kinds  # the run exercises every kind it claims to
     assert all(not c.executed or not c.mutating for c in runner.calls), "planning changed something"
 

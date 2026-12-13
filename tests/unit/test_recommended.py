@@ -19,9 +19,10 @@ from fai_linop.optimize.catalog import items_for
 
 ROOT = Path(__file__).resolve().parents[2]
 ON = {"system.base", "apps.install", "terminal.terminator", "terminal.zsh", "optimize.steps",
-      "optimize.cleanup", "optimize.snapshot"}
+      "optimize.cleanup"}
 OFF = {"terminal.kitty", "terminal.alacritty", "terminal.gnome_terminal", "terminal.fish", "terminal.bash",
-       "terminal.starship", "debloat.gnome", "hardware.drivers", "security.blackarch"}
+       "terminal.starship", "debloat.gnome", "hardware.drivers", "security.blackarch",
+       "optimize.snapshot"}  # snapshot off since v4.4.0 (K-1)
 
 
 def empty(tmp_path) -> Profile:
@@ -37,7 +38,8 @@ def test_a_empty_profile_gets_the_full_set(tmp_path):
         assert p.get("modules", module_id) is False, module_id
     assert p.get("terminal", "emulator") == "terminator"
     assert p.get("shell", "name") == "zsh"
-    assert p.get("shell", "ohmyzsh") is False and p.get("shell", "starship") is False
+    assert p.get("shell", "ohmyzsh") is True and p.get("shell", "zsh_theme") == "agnoster"  # K-3
+    assert p.get("shell", "starship") is False
     assert p.get("packages", "groups") == ["base", "recommended"] and p.get("packages", "extra") == []
     assert p.get("debloat.gnome", "remove") == []
     for item in items_for("optimize.steps"):
@@ -49,8 +51,9 @@ def test_a_empty_profile_gets_the_full_set(tmp_path):
 def test_b_no_one_way_step(tmp_path):
     p = empty(tmp_path)
     apply_recommended(p, "desktop.gnome")
-    assert p.get("shell", "ohmyzsh") is False
-    assert p.get("shell", "zsh_theme") is None and p.setting("shell", "zsh_theme") == "agnoster"
+    assert not p.module_enabled("optimize.snapshot")
+    # Oh-My-Zsh is in the set and not ONE-WAY since K-6 (its clone: test_zsh)
+    assert p.get("shell", "ohmyzsh") is True and p.setting("shell", "zsh_theme") == "agnoster"
     assert p.module_enabled("security.blackarch") is False
     assert "security.blackarch" in recommended_selection("desktop.gnome")
     assert not recommended_selection("desktop.gnome")["security.blackarch"]
@@ -80,6 +83,26 @@ def test_d_owner_profile_differs_and_file_unchanged(tmp_path):
     assert hashlib.sha256(src.read_bytes()).hexdigest() == before
 
 
+def test_d2_older_profile_without_oh_my_zsh_differs_and_keeps_its_keys(tmp_path):
+    """K-3: ohmyzsh = false (theme agnoster) reads as none -> [~]; applying the set writes both keys."""
+    path = tmp_path / "profile.toml"
+    path.write_text('[shell]\nname = "zsh"\nohmyzsh = false\nzsh_theme = "agnoster"\n', encoding="utf-8")
+    p = Profile.load(path)
+    assert p.setting("shell", "zsh_theme") == "none"
+    apply_recommended(p, "desktop.gnome")
+    p.set("shell", "ohmyzsh", False)  # only the Oh-My-Zsh answer differs from the set
+    assert recommended_state(p, "desktop.gnome") == "differs"
+    apply_recommended(p, "desktop.gnome")
+    assert recommended_state(p, "desktop.gnome") == "match"
+    p.set("modules", "optimize.snapshot", True)
+    assert recommended_state(p, "desktop.gnome") == "differs"
+    p.set("modules", "optimize.snapshot", False)
+    assert recommended_state(p, "desktop.gnome") == "match"
+    p.save()
+    again = Profile.load(path)
+    assert again.get("shell", "ohmyzsh") is True and again.get("shell", "zsh_theme") == "agnoster"
+
+
 def test_e_desktop_choice():
     kde = recommended_selection("desktop.kde")
     assert kde["desktop.kde"] and not kde["desktop.gnome"] and not kde["desktop.xfce"]
@@ -105,14 +128,13 @@ def test_g_other_keys_untouched(tmp_path):
     p.set("display", "layout", "x")
     p.set("wallpaper", "mode", "file")
     p.set("approved_repos", "aur", True)
-    p.set("shell", "zsh_theme", "powerlevel10k")
     p.set("shell", "zsh_plugins", ["git"])
     p.set("fonts", "sans", ["Foo"])
     before = {s: dict(p.section(s)) for s in ("display", "wallpaper", "approved_repos", "fonts")}
-    theme, plugins = p.get("shell", "zsh_theme"), p.get("shell", "zsh_plugins")
+    plugins = p.get("shell", "zsh_plugins")
     apply_recommended(p, "desktop.gnome")
     assert {s: dict(p.section(s)) for s in before} == before
-    assert p.get("shell", "zsh_theme") == theme and p.get("shell", "zsh_plugins") == plugins
+    assert p.get("shell", "zsh_plugins") == plugins  # zsh_theme is part of the set since K-3
 
 
 def test_h_template_lists_the_same_modules():

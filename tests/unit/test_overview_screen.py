@@ -143,7 +143,7 @@ class Snapshot(Fake):
 CLASSES = (Base, Drivers, BlackArch, Apps, Terminator, Kitty, Zsh, Fish, Starship, Kde, Gnome, Firewall, Fonts,
            Debloat, Steps, Cleanup, Snapshot)
 RECOMMENDED = ["system.base", "apps.install", "terminal.terminator", "terminal.zsh", "desktop.gnome",
-               "optimize.steps", "optimize.cleanup", "optimize.snapshot"]
+               "optimize.steps", "optimize.cleanup"]  # optimize.snapshot off since v4.4.0 (K-1)
 SAVED = """[modules]
 "system.base" = true
 "apps.install" = false
@@ -315,7 +315,7 @@ def test_g_boxes_are_not_swallowed_as_markup(make_ctx):
     text = rendered(ov)
     assert "[x] System update" in text
     assert "[ ] Remove apps" in text
-    assert "✔ Start — 8 selected" in text
+    assert "✔ Start — 7 selected" in text
 
 
 def test_h_numbered_mode_gives_the_same_selection(make_ctx):
@@ -347,13 +347,13 @@ def test_i_no_deferred_or_unasked_row_and_one_desktop(make_ctx):
 def test_j_selected_count(make_ctx):
     ctx = context(make_ctx)
     ov = screen(ctx)
-    assert "Start — 8 selected" in ov.start_text()
-    ov.toggle(row(ov, "Snapshot"))
+    assert "Start — 7 selected" in ov.start_text()
+    ov.toggle(row(ov, "Clean up"))
     ov.toggle(row(ov, "Shell"))  # a group row off = Skip
     assert ov.status(row(ov, "Shell")) == "skip"
-    assert len(ov.selected()) == 6 and "Start — 6 selected" in ov.start_text()
+    assert len(ov.selected()) == 5 and "Start — 5 selected" in ov.start_text()
     ov.toggle(row(ov, "Shell"))  # back on: the last pick
-    assert ov.status(row(ov, "Shell")) == "Zsh" and "Start — 7 selected" in ov.start_text()
+    assert ov.status(row(ov, "Shell")) == "Zsh" and "Start — 6 selected" in ov.start_text()
 
 
 # ------------------------------------------------------------------ fixes after the first review
@@ -364,11 +364,14 @@ class SnapshotNeedsTimeshift(Snapshot):  # optimize/snapshot.py with no snapshot
 
 def test_snapshot_is_tickable_when_applications_installs_timeshift(make_ctx):
     ctx = context(make_ctx)
-    ov = screen(ctx, "", SnapshotNeedsTimeshift)  # first run: Applications on, the ★ apps hold Timeshift
+    ov = screen(ctx, "\n", SnapshotNeedsTimeshift)  # Applications' own question: Enter keeps the default
+    assert not row(ov, "Snapshot").tickable  # Timeshift is no ★ app since v4.4.0 (K-1)
+    ov.profile.update("packages", {"groups": ["base", "recommended"], "extra": ["timeshift"]})  # ticked in the list
+    ov.open(row(ov, "Applications"))
     snapshot = row(ov, "Snapshot")
-    assert snapshot.tickable and ov.ticked(snapshot)
-    assert ov.star() == "match" and ov.selected() == RECOMMENDED
-    assert "[x] ★ recommended settings" in rendered(ov)
+    assert snapshot.tickable and not ov.ticked(snapshot)  # not in the recommended set since v4.4.0 (K-1)
+    ov.toggle(snapshot)
+    assert ov.ticked(snapshot) and "optimize.snapshot" in ov.selected()
     ov.toggle(row(ov, "Applications"))  # Applications off: nothing installs Timeshift -> dim again
     assert not row(ov, "Snapshot").tickable and "optimize.snapshot" not in ov.selected()
     assert "Snapshot — Timeshift is not installed" in rendered(ov)

@@ -31,10 +31,10 @@ description = ""
 #   security.hardened · security.scan · gaming.drivers · gaming.setup
 # A table named after a module id (e.g. ["terminal.zsh"]) holds that module's saved answers (SYS-016).
 # Recommended set (D39 / D26, data/recommended.toml): on = system.base · apps.install · terminal.terminator ·
-#   terminal.zsh · optimize.steps · optimize.cleanup · optimize.snapshot · the running desktop's module;
+#   terminal.zsh · optimize.steps · optimize.cleanup · the running desktop's module;
 #   off = terminal.kitty · terminal.alacritty · terminal.gnome_terminal · terminal.fish · terminal.bash ·
-#   terminal.starship · debloat.gnome · hardware.drivers · security.blackarch. Answers: terminal = terminator,
-#   shell = zsh without Oh-My-Zsh, groups = base + recommended, no debloat app ticked.
+#   terminal.starship · debloat.gnome · hardware.drivers · security.blackarch · optimize.snapshot. Answers:
+#   terminal = terminator, shell = zsh + Oh-My-Zsh with theme agnoster, groups = base + recommended, no debloat app ticked.
 [modules]
 
 [packages]
@@ -58,8 +58,8 @@ alacritty_theme = "none"  # none | dracula | nord | gruvbox_dark | tokyo_night |
 [shell]
 name = "bash"             # zsh | fish | bash — the login shell
 set_default = true        # make it the login shell (chsh, only when it is not already)
-ohmyzsh = false           # Oh-My-Zsh, pinned git clone — never curl | sh (D24); ONE-WAY (D16)
-zsh_theme = "agnoster"    # agnoster | robbyrussell | bira | powerlevel10k (pinned clone)
+ohmyzsh = true            # follows zsh_theme (none = false); Oh-My-Zsh by pinned git clone, never curl | sh (D24)
+zsh_theme = "agnoster"    # agnoster | robbyrussell | bira | powerlevel10k (pinned clone) | none = plain Zsh
 zsh_plugins = ["git", "zsh-autosuggestions", "zsh-syntax-highlighting"]   # a plugin whose command is missing is skipped
 starship = false          # start Starship from ~/.bashrc / config.fish (guarded: only when installed)
 starship_preset = "none"  # none | pastel | tokyo-night | pure-preset | gruvbox-rainbow (~/.config/starship.toml)

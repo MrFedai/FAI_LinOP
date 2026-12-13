@@ -1,8 +1,10 @@
 """Zsh + Oh-My-Zsh (F25, TRM-011…TRM-016).
 
 v2.5 ran the upstream ``install.sh`` through ``curl | sh`` and edited ``~/.zshrc`` with ``sed -i`` without a backup
-(audit: rule 2). v4: Oh-My-Zsh and the plugin / theme checkouts come from pinned commits (D24) and are labelled
-ONE-WAY (D16); ``~/.zshrc`` changes only inside FAI_LinOP's marked block — every other byte is kept, the diff is
+(audit: rule 2). v4: Oh-My-Zsh and the plugin / theme checkouts come from pinned commits (D24). ONE question picks
+the theme; every theme but ``none`` comes with Oh-My-Zsh (K-3). Oh-My-Zsh is not ONE-WAY (K-6): rollback removes
+the ``~/.oh-my-zsh`` this run created, never one that was there before; the plugin and powerlevel10k checkouts stay
+ONE-WAY (D16). ``~/.zshrc`` changes only inside FAI_LinOP's marked block — every other byte is kept, the diff is
 shown, a verified backup is journaled and a second run changes nothing. A plugin whose command is missing is not
 enabled; FAI_LinOP adds no aliases. ``chsh`` only when the login shell is not zsh already.
 """
@@ -14,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Context, Question
-from fai_linop.core.profile import ZSH_THEME_HINTS, ZSH_THEMES
+from fai_linop.core.profile import ZSH_NO_OMZ, ZSH_THEME_HINTS, ZSH_THEMES
 from fai_linop.dotfiles.diff import SAME, FileChange, read_bytes
 from fai_linop.fonts.manager import FontInspector, zsh_font_dotfiles
 from fai_linop.require.resolver import home_of
@@ -51,6 +53,11 @@ def omz_complete(path: Path) -> bool:
     return (path / "oh-my-zsh.sh").is_file()
 
 
+def uses_ohmyzsh(answers: dict[str, Any]) -> bool:
+    """The theme decides (K-3): ``none`` = plain Zsh. An explicit ``ohmyzsh = False`` (older answers) is honoured."""
+    return answers.get("zsh_theme") != ZSH_NO_OMZ and answers.get("ohmyzsh") is not False
+
+
 def zshrc_lines(theme: str, plugins: list[str], *, sources_omz: bool) -> list[str]:
     """Block body. When the user's own lines already source Oh-My-Zsh, the block only sets theme + plugins and is
     placed before that line; otherwise it also exports ZSH and sources oh-my-zsh.sh itself."""
@@ -75,7 +82,7 @@ class ZshModule(ShellModule):
     choice_label = "Zsh"
     choice_hint = "themes: agnoster, powerlevel10k, ..."
     features = ("TRM-011", "TRM-012", "TRM-013", "TRM-014", "TRM-015", "TRM-016")
-    reversible = False  # Oh-My-Zsh / plugin checkouts are ONE-WAY (D16); ~/.zshrc and chsh are rolled back
+    reversible = False  # plugin / powerlevel10k checkouts are ONE-WAY (D16); Oh-My-Zsh, ~/.zshrc, chsh roll back
     order = 410
     command = "zsh"
 
@@ -87,19 +94,20 @@ class ZshModule(ShellModule):
         p = ctx.profile
         return [
             *login_questions(ctx, "zsh"),
-            Question("ohmyzsh", "Install Oh-My-Zsh?", default=p.setting("shell", "ohmyzsh"),
-                     detail="themes and plugins for zsh; a pinned git checkout that rollback does not remove"),
-            # the theme is an Oh-My-Zsh setting: no question after "no" (D37)
+            # one question (K-3): a theme comes with Oh-My-Zsh, none = plain Zsh; the profile's ohmyzsh follows it
             Question("zsh_theme", "Which Zsh theme?", kind="choice", default=p.setting("shell", "zsh_theme"),
-                     choices=THEMES, hints=ZSH_THEME_HINTS, when=lambda answers: bool(answers.get("ohmyzsh"))),
+                     choices=THEMES, hints=ZSH_THEME_HINTS, detail="a theme comes with Oh-My-Zsh and its plugins"),
         ]
+
+    def removable_clone(self, path: Path) -> bool:
+        return path == home_of() / ".oh-my-zsh"  # the only reversible checkout; the path is fixed (K-6)
 
     def font_dotfiles(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
         return zsh_font_dotfiles(answers)  # agnoster / powerlevel10k: Powerline + Nerd glyphs (K-2)
 
     def package_ids(self, ctx: Context, answers: dict[str, Any]) -> list[str]:
         ids = ["zsh"]
-        if answers.get("ohmyzsh"):
+        if uses_ohmyzsh(answers):
             ids.append("git")
         if answers.get("name") == "zsh" and answers.get("set_default") and ctx.runner.which("chsh") is None:
             ids.append("chsh")
@@ -108,7 +116,7 @@ class ZshModule(ShellModule):
     def steps(self, ctx: Context, answers: dict[str, Any], out: StepPlan) -> None:
         home = home_of()
         zshrc = home / ".zshrc"
-        if not answers.get("ohmyzsh"):
+        if not uses_ohmyzsh(answers):
             change = block_change("zshrc", zshrc, None, OWNER)
             if change.status != SAME:
                 out.add(file_action(change, "Remove FAI_LinOP's Oh-My-Zsh block from ~/.zshrc (Oh-My-Zsh is off)"))
@@ -123,7 +131,8 @@ class ZshModule(ShellModule):
         sources = load_sources()
         omz = home / ".oh-my-zsh"
         custom = omz / "custom"
-        action, note = plan_clone(sources.get("ohmyzsh"), omz, omz_complete, one_way=True, label="Oh-My-Zsh")
+        # not ONE-WAY (K-6): planned only while ~/.oh-my-zsh is absent, so rollback removes what this run made
+        action, note = plan_clone(sources.get("ohmyzsh"), omz, omz_complete, label="Oh-My-Zsh")
         out.add(action, note)
         if not omz_complete(omz) and action is None:
             out.notes.append("~/.zshrc is not changed: Oh-My-Zsh is not available (see above)")
@@ -185,7 +194,7 @@ class ZshModule(ShellModule):
 
     def _plugin_problem(self, ctx: Context, name: str, omz: Path, custom: Path, answers: dict[str, Any]) -> str:
         command = PLUGIN_COMMANDS.get(name)
-        if command and ctx.runner.which(command) is None and not (command == "git" and answers.get("ohmyzsh")):
+        if command and ctx.runner.which(command) is None and not (command == "git" and uses_ohmyzsh(answers)):
             return f"needs the `{command}` command, which is not installed"
         if name in EXTERNAL_PLUGINS or not omz_complete(omz):
             return ""  # bundled plugins are checked once Oh-My-Zsh is present

@@ -29,7 +29,7 @@ def system(monkeypatch, tmp_path):
 
 
 def answers(**kw):
-    base = {"name": "zsh", "set_default": True, "ohmyzsh": True, "zsh_theme": "agnoster"}
+    base = {"name": "zsh", "set_default": True, "zsh_theme": "agnoster"}  # K-3: the theme decides Oh-My-Zsh
     base.update(kw)
     return base
 
@@ -98,8 +98,10 @@ def test_fresh_home_clones_pinned_commits_and_writes_the_block(make_ctx, tmp_pat
     plan = Z.ZshModule().plan(ctx, answers())
     ids = [a.id for a in plan.actions]
     assert ids == ["git:ohmyzsh", "git:zsh-autosuggestions", "git:zsh-syntax-highlighting", "file:zshrc", "chsh"]
-    clones = [a for a in plan.actions if a.kind == "git"]
-    assert all(a.one_way and not a.reversible for a in clones)  # D16 ONE-WAY in the summary
+    clones = {a.id: a for a in plan.actions if a.kind == "git"}
+    omz = clones.pop("git:ohmyzsh")
+    assert omz.reversible and not omz.one_way  # K-6: Oh-My-Zsh is not ONE-WAY, never in the attention block
+    assert all(a.one_way and not a.reversible for a in clones.values())  # the plugins stay ONE-WAY (D16)
     Z.ZshModule().apply(ctx, plan)
     cmds = [c.argv for c in ctx.runner.calls if c.mutating]
     fetches = [c for c in cmds if c[:1] == ("git",) and "fetch" in c]
@@ -175,8 +177,9 @@ def test_plugin_without_its_command_is_not_enabled(make_ctx, tmp_path, isolated_
 
 def test_git_plugin_needs_git_when_oh_my_zsh_is_off(make_ctx, tmp_path, isolated_home):
     ctx = context(make_ctx, tmp_path, runner=zsh_runner(programs={"git": None}), profile=PROFILE)
-    problem = Z.ZshModule()._plugin_problem(ctx, "git", isolated_home / ".oh-my-zsh", isolated_home, {"ohmyzsh": False})
-    assert "needs the `git` command" in problem
+    for off in ({"zsh_theme": "none"}, {"ohmyzsh": False}):
+        problem = Z.ZshModule()._plugin_problem(ctx, "git", isolated_home / ".oh-my-zsh", isolated_home, off)
+        assert "needs the `git` command" in problem
 
 
 def test_chsh_only_when_the_login_shell_differs(make_ctx, tmp_path, isolated_home):
@@ -205,12 +208,47 @@ def test_chsh_is_journaled_and_rolled_back(make_ctx, tmp_path, isolated_home, pa
     assert "restore:login-shell" in result.done
 
 
-def test_oh_my_zsh_checkout_is_one_way_on_rollback(make_ctx, tmp_path, isolated_home, paths):
+def test_rollback_removes_the_oh_my_zsh_this_run_created(make_ctx, tmp_path, isolated_home, paths):
+    """K-6: the journaled ~/.oh-my-zsh (created by this run) goes, with the plugin checkouts inside it; ~/.zshrc
+    is restored from its backup."""
+    (isolated_home / ".zshrc").write_bytes(USER_ZSHRC)
     ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=PROFILE)
     run(Z.ZshModule(), ctx, answers())
+    fake_clones(isolated_home)  # what the fetches left behind (the FakeRunner creates nothing)
     result = Z.ZshModule().rollback(ctx, read_journal(paths.journal_file("test-run")))
-    assert any("ONE-WAY" in m for m in result.messages)
-    assert not Z.ZshModule.reversible
+    assert "remove:.oh-my-zsh" in result.done and not (isolated_home / ".oh-my-zsh").exists()
+    assert not any("left in place" in m for m in result.messages)  # the plugins went with it
+    assert (isolated_home / ".zshrc").read_bytes() == USER_ZSHRC
+    assert not Z.ZshModule.reversible  # plugin / powerlevel10k checkouts are still ONE-WAY (D16)
+
+
+def test_rollback_never_removes_an_oh_my_zsh_that_was_there(make_ctx, tmp_path, isolated_home, paths):
+    fake_clones(isolated_home)  # present before the run: no clone is planned, nothing journaled
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=PROFILE)
+    plan, _, _ = run(Z.ZshModule(), ctx, answers())
+    assert not any(a.kind == "git" for a in plan.actions)
+    Z.ZshModule().rollback(ctx, read_journal(paths.journal_file("test-run")))
+    assert (isolated_home / ".oh-my-zsh" / "oh-my-zsh.sh").is_file()
+
+
+def test_rollback_removes_only_the_fixed_path_and_follows_no_symlink(make_ctx, tmp_path, isolated_home):
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=PROFILE)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "keep").write_text("x")
+    (isolated_home / ".oh-my-zsh").symlink_to(elsewhere)
+    entry = {"module": Z.ZshModule.id, "action": "git:ohmyzsh:checkout", "status": "completed", "kind": "git"}
+    other = {**entry, "path": str(elsewhere)}
+    link = {**entry, "path": str(isolated_home / ".oh-my-zsh")}
+    result = Z.ZshModule().rollback(ctx, [other, link])
+    assert (elsewhere / "keep").is_file() and (isolated_home / ".oh-my-zsh").is_symlink()
+    assert not any(d.startswith("remove:") for d in result.done)
+    # a dry-run rollback removes nothing either
+    (isolated_home / ".oh-my-zsh").unlink()
+    (isolated_home / ".oh-my-zsh").mkdir()
+    dry = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=PROFILE, dry_run=True)
+    Z.ZshModule().rollback(dry, [link])
+    assert (isolated_home / ".oh-my-zsh").is_dir()
 
 
 def test_unpinned_source_is_skipped_never_downloaded(make_ctx, tmp_path, isolated_home, monkeypatch):
@@ -234,8 +272,30 @@ def test_oh_my_zsh_off_removes_only_our_block(make_ctx, tmp_path, isolated_home)
     (isolated_home / ".zshrc").write_bytes(USER_ZSHRC)
     ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=PROFILE)
     run(Z.ZshModule(), ctx, answers())
-    run(Z.ZshModule(), ctx, answers(ohmyzsh=False))
+    plan, _, _ = run(Z.ZshModule(), ctx, answers(zsh_theme="none"))  # none = plain Zsh (K-3)
+    assert not any(a.kind == "git" for a in plan.actions)
     assert (isolated_home / ".zshrc").read_bytes() == USER_ZSHRC
+    run(Z.ZshModule(), ctx, answers())
+    run(Z.ZshModule(), ctx, answers(ohmyzsh=False))  # older answers: ohmyzsh = False still means none
+    assert (isolated_home / ".zshrc").read_bytes() == USER_ZSHRC
+
+
+def test_theme_none_clones_nothing_and_leaves_a_plain_zshrc(make_ctx, tmp_path, isolated_home):
+    (isolated_home / ".zshrc").write_bytes(USER_ZSHRC)
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=PROFILE, settled=False)
+    plan = Z.ZshModule().plan(ctx, answers(zsh_theme="none"))
+    assert plan.empty, [a.id for a in plan.actions]  # no clone, no git, no glyph fonts, ~/.zshrc untouched
+    assert "git" not in Z.ZshModule().package_ids(ctx, answers(zsh_theme="none"))
+
+
+def test_one_theme_question_with_none(make_ctx, tmp_path, isolated_home):
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile="")
+    questions = Z.ZshModule().questions(ctx)
+    assert [q.key for q in questions] == ["zsh_theme"]  # no "Install Oh-My-Zsh?" (K-3)
+    q = questions[0]
+    assert q.prompt == "Which Zsh theme?" and q.default == "agnoster"
+    assert q.choices == ("agnoster", "robbyrussell", "bira", "powerlevel10k", "none")
+    assert q.hints["none"] == "plain Zsh, no Oh-My-Zsh" and len(q.detail) <= 60
 
 
 def test_zsh_and_git_are_installed_through_the_mapping(make_ctx, tmp_path, isolated_home):
@@ -333,7 +393,7 @@ def test_rollback_removes_only_the_p10k_file_linop_created(make_ctx, tmp_path, i
     entries = read_journal(paths.journal_file("test-run"))
     result = Z.ZshModule().rollback(ctx, entries)
     assert "restore:.p10k.zsh" in result.done and not (isolated_home / ".p10k.zsh").exists()
-    assert (isolated_home / ".oh-my-zsh").is_dir()  # the clone stays: ONE-WAY (D16)
+    assert (isolated_home / ".oh-my-zsh").is_dir()  # there before the run (fake_clones): never removed (K-6)
     # a file the user changed afterwards is kept
     (isolated_home / ".p10k.zsh").write_text("# mine\n")
     Z.ZshModule().rollback(ctx, entries)

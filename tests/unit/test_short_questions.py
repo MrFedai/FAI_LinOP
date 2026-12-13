@@ -207,13 +207,17 @@ def shell_ctx(make_ctx, tmp_path, shell, login, profile):
     return context(make_ctx, tmp_path, runner=runner, profile=profile, dry_run=True)
 
 
+# the shell's next question: Zsh's theme pick (Enter keeps the default, K-3), Fish's Starship yes / no
+NEXT = {"zsh": "", "fish": "n"}
+
+
 @pytest.mark.parametrize(("module", "profile"), [(Z.ZshModule(), ZSH_PROFILE), (FishModule(), FISH_PROFILE)],
                          ids=["zsh", "fish"])
 def test_login_shell_already_chosen_asks_nothing_and_keeps_the_profile(make_ctx, tmp_path, console, module, profile):
     shell = module.command
     ctx = shell_ctx(make_ctx, tmp_path, shell, f"/usr/bin/{shell}", profile)
     assert "set_default" not in [q.key for q in module.questions(ctx)]
-    staged(ctx, [module], "1\nn\n")  # pick the shell, then "no" to its next question
+    staged(ctx, [module], f"1\n{NEXT[shell]}\n")  # pick the shell, then its next question
     text = output(console)
     assert f"Use {shell} as your shell?" not in text
     assert not any(a.kind == "chsh" for a in module.plan(ctx, module.default_answers(ctx)).actions)
@@ -226,7 +230,7 @@ def test_login_shell_already_chosen_asks_nothing_and_keeps_the_profile(make_ctx,
 def test_login_shell_bash_asks_and_plans_chsh(make_ctx, tmp_path, console, module, profile):
     shell = module.command
     ctx = shell_ctx(make_ctx, tmp_path, shell, "/bin/bash", profile)
-    staged(ctx, [module], "1\ny\nn\n")  # pick the shell, yes to the login shell, no to the next question
+    staged(ctx, [module], f"1\ny\n{NEXT[shell]}\n")  # pick the shell, yes to the login shell, the next question
     text = output(console)
     assert f"   new terminals open with {shell}\n>> Use {shell} as your shell? [y/n] (n): " in text
     assert ctx.profile.setting("shell", "set_default") is True
@@ -235,14 +239,14 @@ def test_login_shell_bash_asks_and_plans_chsh(make_ctx, tmp_path, console, modul
 
 
 # ------------------------------------------------------------------ 407: questions whose answer cannot matter
-def test_no_zsh_theme_question_after_no_to_oh_my_zsh(make_ctx, tmp_path, console):
+def test_one_zsh_theme_question_and_an_older_no_reads_as_none(make_ctx, tmp_path, console):
+    """K-3: no "Install Oh-My-Zsh?"; an older profile's ohmyzsh = false is the theme none, the file keeps its keys."""
     ctx = shell_ctx(make_ctx, tmp_path, "zsh", "/usr/bin/zsh", ZSH_PROFILE)
-    staged(ctx, [Z.ZshModule()], "1\nn\n")
+    staged(ctx, [Z.ZshModule()], "1\n\n")
     text = output(console)
-    assert ">> Install Oh-My-Zsh?" in text and "Which Zsh theme?" not in text
-    assert ctx.profile.setting("shell", "zsh_theme") == "agnoster"  # the saved theme stays
-    theme = next(q for q in Z.ZshModule().questions(ctx) if q.key == "zsh_theme")
-    assert theme.wanted({"ohmyzsh": True}) and not theme.wanted({"ohmyzsh": False})
+    assert "Install Oh-My-Zsh?" not in text and ">> Which Zsh theme?" in text
+    assert ctx.profile.setting("shell", "zsh_theme") == "none" and ctx.profile.get("shell", "ohmyzsh") is False
+    assert 'zsh_theme = "agnoster"' in ctx.profile.dumps() and "ohmyzsh = false" in ctx.profile.dumps()
 
 
 def test_third_party_question_only_when_the_selection_needs_one(make_ctx, tmp_path):

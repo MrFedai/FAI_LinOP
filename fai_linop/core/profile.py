@@ -36,6 +36,12 @@ class Profile:
             raise ProfileError(f"{path}: invalid TOML: {exc}") from None
         self._doc: TOMLDocument = tomlkit.parse(text)
         self.dirty = False
+        # K-3: the theme decides Oh-My-Zsh. An older profile's ohmyzsh = false reads as theme none, a hand-written
+        # theme none as ohmyzsh = false; read view only, the file keeps both keys as they are.
+        if self.get("shell", "ohmyzsh") is False:
+            self.data["shell"]["zsh_theme"] = ZSH_NO_OMZ
+        elif self.get("shell", "zsh_theme") == ZSH_NO_OMZ:
+            self.data["shell"]["ohmyzsh"] = False
 
     # --------------------------------------------------------------- load
     @classmethod
@@ -75,6 +81,11 @@ class Profile:
         table[key] = value
         self.data.setdefault(section, {})[key] = value
         self.dirty = True
+        if section == "shell" and key == "zsh_theme":
+            # Oh-My-Zsh follows the theme (K-3); both keys are written so an older reader still sees ohmyzsh
+            self.set("shell", "ohmyzsh", value != ZSH_NO_OMZ)
+        elif section == "shell" and key == "ohmyzsh" and value is False:
+            self.data["shell"]["zsh_theme"] = ZSH_NO_OMZ  # read view only, as at load
 
     def update(self, section: str, values: dict[str, Any]) -> None:
         for key, value in values.items():
@@ -175,7 +186,9 @@ PLANNED_MODULES = (
 # M5 choices (terminal/*.py ask with these same tuples)
 KITTY_THEMES = ("none", "dracula", "nord", "gruvbox_dark", "tokyo_night", "cyberpunk")
 ALACRITTY_THEMES = ("none", "dracula", "nord", "gruvbox_dark", "tokyo_night", "omni")
-ZSH_THEMES = ("agnoster", "robbyrussell", "bira", "powerlevel10k")
+# One question (K-3, v4.4.0): every theme but none comes with Oh-My-Zsh; none = plain Zsh, no Oh-My-Zsh.
+ZSH_NO_OMZ = "none"
+ZSH_THEMES = ("agnoster", "robbyrussell", "bira", "powerlevel10k", ZSH_NO_OMZ)
 ZSH_PLUGINS = ("git", "zsh-autosuggestions", "zsh-syntax-highlighting")  # v2.5 set (TRM-013)
 STARSHIP_PRESETS = ("none", "pastel", "tokyo-night", "pure-preset", "gruvbox-rainbow")
 
@@ -185,6 +198,7 @@ ZSH_THEME_HINTS = {
     "robbyrussell": "simple:  ➜  dir git:(main)",
     "bira": "two lines:  ╭─user@host ~/dir ‹main›  ╰─$",
     "powerlevel10k": "most features, setup wizard on first start",
+    ZSH_NO_OMZ: "plain Zsh, no Oh-My-Zsh",
 }
 _TERMINAL_THEME_HINTS = {
     "none": "the terminal's own default colours",
@@ -286,8 +300,8 @@ SCHEMA: dict[str, dict[str, Field]] = {
     "shell": {
         "name": _choice(("zsh", "fish", "bash"), "bash"),
         "set_default": Field("bool", True, doc="make it the login shell (chsh)"),
-        "ohmyzsh": Field("bool", False, doc="Oh-My-Zsh by pinned git clone, never curl | sh (D24)"),
-        "zsh_theme": _choice(ZSH_THEMES, "agnoster"),
+        "ohmyzsh": Field("bool", True, doc="follows zsh_theme (none = false); pinned git clone, never curl | sh"),
+        "zsh_theme": _choice(ZSH_THEMES, "agnoster", "none = plain Zsh without Oh-My-Zsh (K-3)"),
         "zsh_plugins": Field("list", list(ZSH_PLUGINS), doc="Oh-My-Zsh plugins; one whose command is missing is skipped"),
         "starship": Field("bool", False, doc="start Starship from ~/.bashrc / config.fish"),
         "starship_preset": _choice(STARSHIP_PRESETS, "none"),

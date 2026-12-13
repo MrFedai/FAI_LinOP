@@ -42,14 +42,14 @@ def text(cl):
 
 
 # ------------------------------------------------------------------ ↑/↓ (D37)
-def test_recommended_ticks_the_nine_apps_then_none(make_ctx, tmp_path, catalog):
+def test_recommended_ticks_the_eight_apps_then_none(make_ctx, tmp_path, catalog):
     cl, sel = checklist(make_ctx, tmp_path, catalog)
     cl.run_keys(script(DOWN, SPACE, ESC))  # from Done down to the one preset row
-    assert sel.preset_state(catalog) == "all" and len(catalog.preset(RECOMMENDED)) == 9
-    assert "timeshift" in catalog.preset(RECOMMENDED)
+    assert sel.preset_state(catalog) == "all" and len(catalog.preset(RECOMMENDED)) == 8
+    assert "timeshift" not in catalog.preset(RECOMMENDED)  # unstarred again (v4.4.0 K-1)
     assert sel.apps == set(catalog.preset(BASE)) | set(catalog.preset(RECOMMENDED))
     screen = text(cl)
-    assert "[x] ★ recommended (9 apps)" in screen
+    assert "[x] ★ recommended (8 apps)" in screen
     assert "preset" not in screen and not [g for g in PACKAGE_GROUPS if f" {g} (" in screen]
     cl.run_keys(script(DOWN, SPACE, ESC))
     assert sel.preset_state(catalog) == "none"
@@ -104,7 +104,7 @@ def test_numbered_r_and_t_category(make_ctx, tmp_path, catalog):
     cl, sel = checklist(make_ctx, tmp_path, catalog, stream=io.StringIO("r\n\n"))
     cl.run()
     assert sel.preset_state(catalog) == "all" and "recommended: selected" in text(cl)
-    assert "[ ] ★ recommended (9 apps)" in text(cl) and "r = recommended" in text(cl)
+    assert "[ ] ★ recommended (8 apps)" in text(cl) and "r = recommended" in text(cl)
     assert not [g for g in PACKAGE_GROUPS if f" {g} (" in text(cl)] and "p all" not in text(cl)
     cl, sel = checklist(make_ctx, tmp_path, catalog, stream=io.StringIO("t 1\n\n"))
     cl.run()

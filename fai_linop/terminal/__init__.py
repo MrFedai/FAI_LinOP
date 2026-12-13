@@ -2,7 +2,8 @@
 
 Shared rules (D8, D10, D12, D15, D16, D24):
   * third-party code comes from ONE pinned commit (``SOURCES`` below) by ``git fetch`` of that commit — never a
-    moving branch, never ``curl | sh``; Oh-My-Zsh and its plugins are labelled ONE-WAY (D16);
+    moving branch, never ``curl | sh``; the Zsh plugins and powerlevel10k are labelled ONE-WAY (D16), Oh-My-Zsh
+    itself is not (K-6: rollback removes the ``~/.oh-my-zsh`` that run created);
   * a user's rc file (``~/.zshrc``, ``~/.bashrc``, fish ``config.fish``, ``kitty.conf``) is only changed inside one
     marked block (``# >>> linop >>>`` … ``# <<< linop <<<``); every byte outside it is kept; diff + backup + journal;
   * ``chsh`` runs only when the login shell differs, one ``sudo`` command (D15), the previous shell is journaled;
@@ -394,6 +395,10 @@ class TerminalModule(Module):
                                     login_shell(ctx)))
         return checks
 
+    def removable_clone(self, path: Path) -> bool:
+        """Rollback may remove this journaled, reversible checkout (a module narrows it to its fixed paths)."""
+        return True
+
     def rollback(self, ctx: Context, entries: list[dict[str, Any]]) -> ModuleResult:
         result = rollback_files(ctx, self.id, entries)
         shell = self.id.split(".")[-1]
@@ -401,12 +406,20 @@ class TerminalModule(Module):
             rollback_login_shell(ctx, entries, result, shell)
         clones = [e for e in entries if e.get("kind") == "git" and e.get("status") == COMPLETED and
                   e.get("module") == self.id and e.get("path") and not e.get("dry_run")]
-        for entry in clones:
+        removed: list[Path] = []
+        # a journaled checkout was created by that run (plan_clone never fetches into an existing folder);
+        # reversible ones first, so a ONE-WAY checkout inside a removed one is not reported as left in place
+        for entry in sorted(clones, key=lambda e: bool(e.get("one_way"))):
+            path = Path(str(entry["path"]))
             if entry.get("one_way"):
-                result.messages.append(f"{entry.get('path')}: third-party checkout is ONE-WAY (D16) — left in place")
-            elif entry.get("path") and not ctx.dry_run and Path(str(entry["path"])).is_dir():
-                shutil.rmtree(str(entry["path"]))
-                result.done.append(f"remove:{Path(str(entry['path'])).name}")
+                if not any(path.is_relative_to(r) for r in removed):
+                    result.messages.append(f"{path}: third-party checkout is ONE-WAY (D16) — left in place")
+            elif path.is_symlink() or not self.removable_clone(path):
+                result.messages.append(f"{path}: not removed (not a folder FAI_LinOP may remove)")
+            elif path.is_dir() and not ctx.dry_run:
+                shutil.rmtree(path)
+                removed.append(path)
+                result.done.append(f"remove:{path.name}")
         result.messages.append("package installs are not rolled back (D6)")
         if result.done and result.status == SKIPPED:
             result.status = COMPLETED

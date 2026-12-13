@@ -164,7 +164,8 @@ def requested_fonts(profile: Profile, data: FontData, table: RequirementTable | 
 def zsh_font_dotfiles(answers: Mapping[str, Any], data: FontData | None = None) -> list[str]:
     """Oh-My-Zsh with a theme that draws Powerline / Nerd glyphs (agnoster, powerlevel10k) needs their fonts."""
     data = data or FontData.load()
-    wanted = answers.get("ohmyzsh") and answers.get("zsh_theme") in data.nerd_zsh_themes
+    # the theme decides Oh-My-Zsh (K-3); an explicit ohmyzsh = False from older answers still means none
+    wanted = answers.get("ohmyzsh") is not False and answers.get("zsh_theme") in data.nerd_zsh_themes
     return [ZSH_THEME_DOTFILE] if wanted else []
 
 

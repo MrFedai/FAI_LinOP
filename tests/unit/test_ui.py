@@ -85,7 +85,8 @@ def test_choice_is_numbered_one_per_line_with_example(console):
     assert ui.ask(q, "agnoster") == "robbyrussell"  # 9 is out of range -> asked again, 2 = robbyrussell
     text = output(console)
     assert " 1) agnoster  (Powerline:" in text and " 4) powerlevel10k  (" in text
-    assert "Select [1-4] (1)" in text and "number from 1 to 4" in text
+    assert " 5) none  (plain Zsh, no Oh-My-Zsh)" in text  # K-3: none = no Oh-My-Zsh
+    assert "Select [1-5] (1)" in text and "number from 1 to 5" in text
     assert ui.ask(q, "bira") == "bira"  # Enter keeps the default
     assert ui.ask(q, "agnoster") == "bira"  # the name still works
 

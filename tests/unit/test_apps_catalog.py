@@ -11,9 +11,8 @@ from fai_linop.apps.catalog import APP_KEYS, APPS_TOML, BASE, PACKAGE_GROUPS, PR
 from fai_linop.package.mapping import DISTROS, Catalog
 
 D28_SIZES = {"base": 9, "essentials": 9, "media": 2, "cyber": 6, "remote": 1, "privacy": 1, "power": 3}  # D37
-# owner 2026-12-11 (+ Timeshift 2026-12-12, K-1): the one preset, exactly these 9 apps
-RECOMMENDED_APPS = {"google-chrome", "telegram-desktop", "libreoffice", "code", "vim", "btop", "fastfetch", "protonvpn",
-                    "timeshift"}
+# owner 2026-12-11 (Timeshift starred 2026-12-12, unstarred again 2026-12-13 v4.4.0 K-1): exactly these 8 apps
+RECOMMENDED_APPS = {"google-chrome", "telegram-desktop", "libreoffice", "code", "vim", "btop", "fastfetch", "protonvpn"}
 CATEGORIES = ["Essential", "Internet & Communication", "Office & Notes", "Development", "Media", "System Tools",
               "Remote Access", "VPN & Privacy", "Virtualization", "Cybersecurity", "Gaming"]
 
@@ -155,7 +154,7 @@ def test_presets_toggle_and_report_their_state(catalog):
     assert sel.to_profile(catalog) == (["base", "recommended"], [])
     base = {pid for a in catalog.preset(BASE) for pid in catalog.apps[a].packages}
     queued = {pid for a in RECOMMENDED_APPS for pid in catalog.apps[a].packages}
-    assert set(sel.queue(catalog)) == base | queued  # recommended = exactly the 9 apps (+ base)
+    assert set(sel.queue(catalog)) == base | queued  # recommended = exactly the 8 apps (+ base)
     sel.set_preset(catalog, False)
     assert sel.preset_state(catalog) == "none"
 
