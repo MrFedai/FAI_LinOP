@@ -6,6 +6,10 @@ Rules:
 - ``mutating=True`` commands do not execute in dry run: they are recorded and return ``Result(dry_run=True)``.
   Read-only probes (``mutating=False``) still run in dry run so the plan is accurate.
 - Every call is logged (argv, rc, duration) with secrets masked; every call has a timeout.
+- ``on_line`` (v4.3.2 K-4): the command's output is read as it comes and every line (stdout and stderr; ``\\r``
+  ends a line too, progress meters use it) is handed to the callback — for progress bars. The ``Result`` still holds
+  the full stdout / stderr, the log file gets the full output, the timeout still kills the process. Not called in
+  dry run (a mutating command does not run).
 
 ``subprocess`` is imported in this module only (a unit test scans the package for it).
 """
@@ -13,14 +17,17 @@ Rules:
 from __future__ import annotations
 
 import os
+import queue
 import re
 import shutil
 import subprocess
+import threading
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from fai_linop.core.errors import CommandFailed
 from fai_linop.core.log import RunLog
@@ -29,6 +36,15 @@ DEFAULT_TIMEOUT = 300.0  # seconds; long steps pass their own timeout
 TIMEOUT_RC = 124  # same code as coreutils `timeout`
 NOT_FOUND_RC = 127
 CANNOT_RUN_RC = 126  # found but not runnable (permission, bad cwd, argument list too long)
+PIPE_GRACE = 5.0  # after a kill: how long to wait for the output pipes (a child of sudo may still hold them)
+
+LineHandler = Callable[[str], None]
+_LINE_END = re.compile(r"\r\n|\r|\n")
+
+
+def output_lines(text: str) -> list[str]:
+    """``text`` cut into lines the way a progress meter writes them (``\\n`` and ``\\r``); empty lines left out."""
+    return [line for line in _LINE_END.split(text) if line.strip()]
 
 
 @dataclass(frozen=True)
@@ -116,7 +132,9 @@ class CommandRunner(ABC):
         env: Mapping[str, str] | None = None,
         cwd: str | Path | None = None,
         mutating: bool = True,
+        on_line: LineHandler | None = None,
     ) -> Result:
+        """``on_line``: read the output as it comes and hand every line to it (progress, v4.3.2 K-4)."""
         args = validate_argv(argv)
         final = ("sudo", "--", *args) if sudo else args
         shown = self.log.masker.mask(" ".join(final))
@@ -125,7 +143,12 @@ class CommandRunner(ABC):
             self.log.debug(f"[dry-run] would run: {shown}", argv=list(final), dry_run=True)
             return Result(final, 0, dry_run=True)
         self.calls.append(Call(final, sudo, mutating, executed=True, input=input))
-        result = self._execute(final, timeout=timeout or self.default_timeout, input=input, env=env, cwd=cwd)
+        handler = self._safe(on_line) if on_line is not None else None
+        result = self._execute(final, timeout=timeout or self.default_timeout, input=input, env=env, cwd=cwd,
+                               on_line=handler)
+        # a streamed command is a long one (an upgrade, an install): its whole output goes to the log file
+        output = {"stdout": result.stdout, "stderr": result.stderr} if on_line is not None else {
+            "stderr": result.stderr[-2000:]}
         self.log.record(
             "debug",
             f"ran: {shown}",
@@ -133,7 +156,7 @@ class CommandRunner(ABC):
             rc=result.returncode,
             duration=round(result.duration, 3),
             timed_out=result.timed_out,
-            stderr=result.stderr[-2000:],
+            **output,
         )
         if check and not result.ok:
             reason = failure_reason(result, timeout=timeout or self.default_timeout)
@@ -149,6 +172,22 @@ class CommandRunner(ABC):
         """Mutating calls that really executed (empty in dry run)."""
         return [c for c in self.calls if c.mutating and c.executed]
 
+    def _safe(self, on_line: LineHandler) -> LineHandler:
+        """A progress display that breaks never stops the command: the first error is logged, later lines dropped."""
+        broken = False
+
+        def handle(line: str) -> None:
+            nonlocal broken
+            if broken:
+                return
+            try:
+                on_line(line)
+            except Exception as exc:  # noqa: BLE001 - only the display is lost, the command goes on
+                broken = True
+                self.log.record("warning", f"progress display stopped: {exc}")
+
+        return handle
+
     # ---------------------------------------------------------- back-ends
     @abstractmethod
     def _execute(
@@ -159,19 +198,25 @@ class CommandRunner(ABC):
         input: str | None,  # noqa: A002
         env: Mapping[str, str] | None,
         cwd: str | Path | None,
+        on_line: LineHandler | None = None,
     ) -> Result:
         """Execute argv for real (RealRunner) or answer from a script (FakeRunner)."""
 
 
 class RealRunner(CommandRunner):
-    """Executes commands with ``subprocess.run`` (list argv, no shell)."""
+    """Executes commands with ``subprocess.run`` (list argv, no shell); ``on_line`` reads the pipes as they come."""
 
     def which(self, name: str) -> str | None:
         return shutil.which(name)
 
-    def _execute(self, argv, *, timeout, input, env, cwd):  # noqa: A002
+    def _execute(self, argv, *, timeout, input, env, cwd, on_line=None):  # noqa: A002
         full_env = {**os.environ, **env} if env else None
         start = time.monotonic()
+        if on_line is not None:
+            try:
+                return _stream(argv, timeout=timeout, input=input, env=full_env, cwd=cwd, on_line=on_line)
+            except OSError as exc:
+                return _start_failure(argv, exc, cwd, start)
         try:
             proc = subprocess.run(  # noqa: S603 - argv list, shell=False
                 list(argv),
@@ -193,13 +238,103 @@ class RealRunner(CommandRunner):
                 time.monotonic() - start,
                 timed_out=True,
             )
-        except FileNotFoundError as exc:
-            if cwd is not None and not os.path.isdir(cwd):  # the folder is missing, not the program (v4.1.2 104)
-                return Result(argv, CANNOT_RUN_RC, "", f"{cwd}: no such directory", time.monotonic() - start)
-            return Result(argv, NOT_FOUND_RC, "", str(exc), time.monotonic() - start)
-        except OSError as exc:  # PermissionError, E2BIG, bad cwd…: a failed step, not a traceback (v4.1.2 104)
-            return Result(argv, CANNOT_RUN_RC, "", os_reason(exc), time.monotonic() - start)
+        except OSError as exc:
+            return _start_failure(argv, exc, cwd, start)
         return Result(argv, proc.returncode, proc.stdout, proc.stderr, time.monotonic() - start)
+
+
+def _start_failure(argv: tuple[str, ...], exc: OSError, cwd: str | Path | None, start: float) -> Result:
+    """The command could not start: a failed step with its reason, not a traceback (v4.1.2 104)."""
+    if isinstance(exc, FileNotFoundError):
+        if cwd is not None and not os.path.isdir(cwd):  # the folder is missing, not the program
+            return Result(argv, CANNOT_RUN_RC, "", f"{cwd}: no such directory", time.monotonic() - start)
+        return Result(argv, NOT_FOUND_RC, "", str(exc), time.monotonic() - start)
+    return Result(argv, CANNOT_RUN_RC, "", os_reason(exc), time.monotonic() - start)  # PermissionError, E2BIG…
+
+
+def _pump(stream: Any, name: str, chunks: list[bytes], lines: queue.Queue[tuple[str, str | None]]) -> None:
+    """Read one pipe to its end: keep every byte (the Result's text) and queue each finished line."""
+    pending = b""
+    while True:
+        data = os.read(stream.fileno(), 65536)
+        if not data:
+            break
+        chunks.append(data)
+        pending += data
+        *done, pending = re.split(rb"\r\n|\r|\n", pending)
+        for raw in done:
+            if raw.strip():
+                lines.put((name, raw.decode(errors="replace")))
+    if pending.strip():
+        lines.put((name, pending.decode(errors="replace")))
+    lines.put((name, None))
+
+
+def _stream(argv: tuple[str, ...], *, timeout: float, input: str | None,  # noqa: A002
+            env: Mapping[str, str] | None, cwd: str | Path | None, on_line: LineHandler) -> Result:
+    """``subprocess.Popen`` with both pipes read by threads; lines reach ``on_line`` in the order they arrive.
+
+    stdin stays the terminal's unless ``input`` is given (as ``subprocess.run`` does: sudo still asks on /dev/tty).
+    At the timeout the process is killed and the Result is marked timed out, as ``subprocess.run`` does.
+    """
+    start = time.monotonic()
+    proc = subprocess.Popen(  # noqa: S603 - argv list, shell=False
+        list(argv),
+        stdin=subprocess.PIPE if input is not None else None,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+        cwd=cwd,
+        shell=False,
+    )
+    out: list[bytes] = []
+    err: list[bytes] = []
+    lines: queue.Queue[tuple[str, str | None]] = queue.Queue()
+    threads = [threading.Thread(target=_pump, args=(proc.stdout, "out", out, lines), daemon=True),
+               threading.Thread(target=_pump, args=(proc.stderr, "err", err, lines), daemon=True)]
+    if input is not None:
+        threads.append(threading.Thread(target=_feed, args=(proc.stdin, input), daemon=True))
+    for thread in threads:
+        thread.start()
+    deadline = start + timeout
+    open_pipes = 2
+    timed_out = False
+    while open_pipes:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            break
+        try:
+            _, line = lines.get(timeout=min(remaining, 0.5))
+        except queue.Empty:
+            continue
+        if line is None:
+            open_pipes -= 1
+        else:
+            on_line(line)
+    if timed_out:
+        proc.kill()
+    try:
+        proc.wait(timeout=max(deadline - time.monotonic(), 0.1) if not timed_out else PIPE_GRACE)
+    except subprocess.TimeoutExpired:  # the pipes closed but the process lives on: the limit still holds
+        proc.kill()
+        proc.wait(timeout=PIPE_GRACE)
+        timed_out = True
+    for thread in threads:
+        thread.join(timeout=PIPE_GRACE)
+    stdout, stderr = b"".join(out).decode(errors="replace"), b"".join(err).decode(errors="replace")
+    duration = time.monotonic() - start
+    if timed_out:
+        return Result(argv, TIMEOUT_RC, stdout, stderr, duration, timed_out=True)
+    return Result(argv, proc.returncode, stdout, stderr, duration)
+
+
+def _feed(stdin: Any, text: str) -> None:
+    try:
+        stdin.write(text.encode())
+        stdin.close()
+    except OSError:  # the command exited without reading all of it
+        pass
 
 
 def _text(value: str | bytes | None) -> str:
@@ -263,7 +398,16 @@ class FakeRunner(CommandRunner):
     def which(self, name: str) -> str | None:
         return self.programs.get(name)
 
-    def _execute(self, argv, *, timeout, input, env, cwd):  # noqa: A002
+    def _execute(self, argv, *, timeout, input, env, cwd, on_line=None):  # noqa: A002
+        """The scripted answer; with ``on_line`` its stdout lines, then its stderr lines, go to the callback in order
+        (as a streamed real command would hand them over)."""
+        result = self._answer(argv, timeout)
+        if on_line is not None:
+            for line in output_lines(result.stdout) + output_lines(result.stderr):
+                on_line(line)
+        return result
+
+    def _answer(self, argv: tuple[str, ...], timeout: float) -> Result:
         self.timeouts.append(timeout)
         bare = argv[2:] if argv[:2] == ("sudo", "--") else argv
         for rule, prefix in reversed(self._rules):  # later rules override earlier ones

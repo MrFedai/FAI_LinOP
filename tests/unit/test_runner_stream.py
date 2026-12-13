@@ -1,0 +1,106 @@
+"""Streamed command output (v4.3.2 K-4): ``run(..., on_line=…)`` hands every output line to a callback as it comes."""
+
+from __future__ import annotations
+
+import io
+import sys
+import time
+
+from rich.console import Console
+
+from fai_linop.core.log import RunLog, read_log
+from fai_linop.core.runner import TIMEOUT_RC, FakeRunner, RealRunner, output_lines
+
+LINES = "import sys, time\nfor i in range(3):\n    print(f'line {i}', flush=True)\n    time.sleep(0.05)\n"
+
+
+def test_real_runner_streams_lines_in_order_and_keeps_the_full_output():
+    seen: list[str] = []
+    res = RealRunner().run([sys.executable, "-c", LINES + "sys.exit(3)"], on_line=seen.append)
+    assert seen == ["line 0", "line 1", "line 2"]
+    assert res.returncode == 3 and not res.timed_out
+    assert res.stdout == "line 0\nline 1\nline 2\n"
+
+
+def test_lines_arrive_while_the_command_runs():
+    stamps: list[float] = []
+    script = "import time\nprint('first', flush=True)\ntime.sleep(0.6)\nprint('last', flush=True)\n"
+    start = time.monotonic()
+    res = RealRunner().run([sys.executable, "-c", script], on_line=lambda _line: stamps.append(time.monotonic()))
+    assert res.ok and len(stamps) == 2
+    assert stamps[0] - start < stamps[1] - start - 0.4  # the first line came before the command ended
+
+
+def test_stderr_lines_and_carriage_returns_reach_the_callback():
+    seen: list[str] = []
+    script = ("import sys\nsys.stderr.write('Receiving objects:  10%\\rReceiving objects: 100%\\n')\n"
+              "sys.stderr.flush()\nprint('done')\n")
+    res = RealRunner().run([sys.executable, "-c", script], on_line=seen.append)
+    assert "Receiving objects:  10%" in seen and "Receiving objects: 100%" in seen and "done" in seen
+    assert res.stderr == "Receiving objects:  10%\rReceiving objects: 100%\n"  # the Result keeps the raw text
+
+
+def test_streamed_timeout_kills_the_process():
+    seen: list[str] = []
+    script = "import time\nprint('started', flush=True)\ntime.sleep(30)\n"
+    start = time.monotonic()
+    res = RealRunner().run([sys.executable, "-c", script], timeout=0.5, mutating=False, on_line=seen.append)
+    assert res.timed_out and res.returncode == TIMEOUT_RC
+    assert time.monotonic() - start < 10 and seen == ["started"]
+    assert "started" in res.stdout
+
+
+def test_streamed_input_and_missing_program():
+    seen: list[str] = []
+    res = RealRunner().run([sys.executable, "-c", "import sys; print(sys.stdin.read().upper())"], input="abc",
+                           on_line=seen.append)
+    assert res.ok and seen == ["ABC"]
+    assert RealRunner().run(["linop-no-such-program-xyz"], on_line=seen.append).returncode == 127
+
+
+def test_a_broken_display_never_stops_the_command():
+    def boom(_line: str) -> None:
+        raise RuntimeError("display gone")
+
+    res = RealRunner().run([sys.executable, "-c", LINES], on_line=boom)
+    assert res.ok and res.stdout.count("line") == 3
+
+
+def test_streamed_output_goes_whole_to_the_log_file_masked(tmp_path):
+    log = RunLog(Console(file=io.StringIO()), tmp_path / "log.jsonl", run_id="r1")
+    log.masker.add("s3cr3t-value")
+    runner = RealRunner(log=log)
+    runner.run([sys.executable, "-c", "print('a'); print('token s3cr3t-value'); print('z')"], on_line=lambda _l: None)
+    log.close()
+    event = read_log(tmp_path / "log.jsonl")[-1]
+    assert event["stdout"].splitlines() == ["a", "token ****", "z"]
+    assert "s3cr3t-value" not in (tmp_path / "log.jsonl").read_text()
+
+
+def test_dry_run_runs_nothing_and_calls_no_callback(tmp_path):
+    seen: list[str] = []
+    target = tmp_path / "created"
+    for runner in (RealRunner(dry_run=True), FakeRunner(dry_run=True).on(["apt-get"], prefix=True, stdout="x\ny")):
+        res = runner.run([sys.executable, "-c", f"open({str(target)!r}, 'w')"] if isinstance(runner, RealRunner)
+                         else ["apt-get", "upgrade"], sudo=True, on_line=seen.append)
+        assert res.dry_run and runner.executed_mutating == []
+    assert seen == [] and not target.exists()
+
+
+def test_executed_mutating_is_the_same_with_and_without_streaming():
+    plain, streamed = FakeRunner(), FakeRunner()
+    plain.run(["pacman", "-Syu"], sudo=True)
+    streamed.run(["pacman", "-Syu"], sudo=True, on_line=lambda _l: None)
+    assert plain.executed_mutating == streamed.executed_mutating
+
+
+def test_fake_runner_hands_its_recorded_lines_to_the_callback_in_order():
+    seen: list[str] = []
+    runner = FakeRunner().on(["apt-get", "upgrade"], stdout="one\r\ntwo\n\nthree", stderr="warn\n", returncode=2)
+    res = runner.run(["apt-get", "upgrade"], sudo=True, on_line=seen.append)
+    assert seen == ["one", "two", "three", "warn"] and res.returncode == 2
+    assert res.stdout == "one\r\ntwo\n\nthree"
+
+
+def test_output_lines_splits_on_carriage_returns():
+    assert output_lines("a\rb\r\nc\n\n  \nd") == ["a", "b", "c", "d"]
