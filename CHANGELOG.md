@@ -3,6 +3,21 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## 4.4.0 — 2026-12-13
+
+Recommended set on every start, one Zsh question, instant-only start snapshot (K-1 … K-8), owner 2026-12-13. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2295 passed. NOT TESTED: a real Timeshift / Btrfs snapshot, a real terminal.
+
+### Changed
+- **Start snapshot (K-1):** only an instant (copy-on-write) snapshot is taken at the start (Snapper, plain Btrfs, Timeshift in Btrfs mode); a Timeshift in rsync mode is skipped (mode from `timeshift.json` `btrfs_mode`, unreadable = rsync); one screen line. `optimize.snapshot` is off in the recommended set.
+- **Overview (K-2, K-8):** opens with the recommended set on every run — ticks and the modules' own answers come from the set / catalog defaults, not the saved profile; the ★ row is `[x]` at open. `linop apply` / `plan` still read the saved profile.
+- **"Checking this system…" (K-5):** no counter or module name (only with `-v`).
+- **Recommended apps (K-3):** ★ = 8 apps; Timeshift leaves the star (stays in the catalog).
+- **Oh-My-Zsh (K-6):** not ONE-WAY; rollback removes the `~/.oh-my-zsh` the run created, and the default plugins fetched into it; plugins into an existing folder and powerlevel10k stay ONE-WAY.
+
+### Added
+- **One Zsh theme question (K-3):** agnoster (default) · robbyrussell · bira · powerlevel10k · none = plain Zsh, no Oh-My-Zsh; the recommended set is Zsh + Oh-My-Zsh + agnoster.
+- **Debloat recommended ticks (K-4, K-7):** 10 catalog entries carry `recommended = true`; the list opens with them ticked and a cyan `recommended` tag; the module stays off in the recommended set.
+
 ## 4.3.2 — 2026-12-13
 
 Short output (K-1 … K-4), owner 2026-12-13. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2254 passed. NOT TESTED: live list on a real terminal, a real sudo prompt, the progress parsers against real tool output (apt / pacman / dnf / flatpak / Timeshift; formats are CANDIDATES), a 65-column NATIVE run. Report: `docs/PROGRESS.md`.

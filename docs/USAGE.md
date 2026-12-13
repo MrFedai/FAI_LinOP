@@ -9,7 +9,7 @@ From the cloned directory, `./setup.sh <arguments>` is the same as `linop <argum
 ## How a run works
 
 `linop` opens ONE overview screen (D39): a `Start` row, a `★ recommended settings` row and one row per module in flow
-order. Ticks come from the saved profile, else from the recommended set. Space ticks a module, Enter opens a `›` row
+order. The screen opens with the recommended set on every run (module ticks and the modules' own answers; Start saves the selection; `linop apply` / `plan` read the saved profile). Space ticks a module, Enter opens a `›` row
 (the module's own questions) or starts, `i` shows what a row does, Esc goes back one screen, `q` or Ctrl+C quits without
 saving. A module that cannot apply here (other desktop, BlackArch off Arch) is dim with its reason.
 
@@ -72,11 +72,11 @@ A package removal defaults to **no**. A dry run takes no snapshot and skips veri
 | 21 | `cleanup` | `optimize.cleanup` | package cache, FAI_LinOP leftovers |
 | 22 | `snapshot` | `optimize.snapshot` | one snapshot of the finished system |
 
-Recommended set (★): System update · Applications (base + ★) · Terminator · Zsh without Oh-My-Zsh · settings of the
-running desktop · Optimize · Clean up · Snapshot. Off: Remove apps, Missing drivers, BlackArch, Starship.
+Recommended set (★): System update · Applications (base + ★) · Terminator · Zsh with Oh-My-Zsh (agnoster; one question "Which Zsh theme?", `none` = plain Zsh) · settings of the
+running desktop · Optimize · Clean up. Off: Snapshot, Remove apps (the list opens with the recommended entries ticked), Missing drivers, BlackArch, Starship.
 
-Applications: one preset, ★ `recommended` = 9 apps — Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop,
-Fastfetch, Proton VPN, Timeshift. Every other app is listed, unticked; an installed app is never removed by deselecting it.
+Applications: one preset, ★ `recommended` = 8 apps — Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop,
+Fastfetch, Proton VPN (Timeshift stays in the catalog, unstarred). Every other app is listed, unticked; an installed app is never removed by deselecting it.
 
 ## Commands
 

@@ -32,6 +32,14 @@ Per-feature details: [`MIGRATION_MATRIX.md`](MIGRATION_MATRIX.md); registry: `fa
 | `linop reset --uninstall --gnome --shell` | `linop reset` only: the plan lists every path and package; those flags are gone. `--confirm CLEAN` without a terminal |
 | `--keep-going` | no equivalent flag in 4.0 |
 
+## From 4.3 to 4.4
+
+- The overview screen no longer reads the saved ticks and answers: it opens with the recommended set every time (Start
+  still saves the selection; `linop apply` / `plan` use the saved profile, `linop -m` / `menu` use it as defaults).
+- A profile with `ohmyzsh = false` reads as Zsh theme `none` (plain Zsh, no Oh-My-Zsh).
+- Timeshift is no longer ★ (it stays in the catalog); the end-of-run snapshot is off in the recommended set; an rsync
+  Timeshift is not run at the start of a run.
+
 ## Profile keys
 
 | v3.1.0 | 4.0 |

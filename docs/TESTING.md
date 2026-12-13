@@ -233,6 +233,10 @@ already use?" no, unless a step says otherwise.
 | 38 | Ctrl+D after "yes": keep a Thunar window open | `./setup.sh -m desktop.xfce -v`, "Replace shortcuts you already use?" **yes**; then open Thunar, select a test file, press Ctrl+D | the summary names what is replaced (also other held chords); Thunar is quit first; Ctrl+D moves the file to the trash (not a permanent delete) |
 | 39 | Rollback | `./setup.sh runs`, then `./setup.sh rollback <run id>` for step 38, then for step 24; log out and in; repeat the reads of steps 25–36 | the old values of step 22 (a property that did not exist is gone again), the old wallpaper and Ctrl+D = "Add Bookmark"; installed packages stay (D6) |
 | 40 | Own wallpaper (D18) | after step 39: pick your own picture in Settings → Desktop, then `./setup.sh -m desktop.xfce --dry-run -v` | a picture inside your home directory: the summary says `wallpaper: kept (yours)` and lists no wallpaper step. A picture that ships with the system (`/usr/share/…`) counts as the distribution default: the change to solid black is listed (owner 2026-12-13; rollback brings the picture back). A solid colour you chose (Style "None" + your colour) is kept the same way |
+| 41 | rsync Timeshift skipped at start (v4.4.0 K-1) | with Timeshift in rsync mode: `./setup.sh --dry-run -v` | one snapshot line says it is skipped; no Timeshift run at the start; Snapper / Btrfs / Timeshift in Btrfs mode: an instant snapshot is taken |
+| 42 | Overview opens with the recommended set (K-2) | change a tick, Start, quit; run `./setup.sh` again | the ★ row is `[x]` and the ticks are the recommended set again; the "Checking this system…" line has no counter |
+| 43 | Zsh theme question (K-3) | `./setup.sh -m shell` and pick Zsh | ONE question "Which Zsh theme?"; `none` = plain Zsh, no Oh-My-Zsh |
+| 44 | Debloat pre-ticks (K-4, K-7) | `./setup.sh -m debloat.gnome --dry-run` | the 10 recommended entries are ticked with a cyan `recommended` tag; nothing is removed without a yes |
 
 ### Open points (look once)
 

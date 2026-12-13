@@ -31,8 +31,8 @@ Undo the last run:
 
 ## What it does
 
-- **★ recommended** is ticked on the first start: system update, 9 common apps, Terminator, Zsh, the settings of the
-  running desktop (GNOME / KDE / Xfce), optimize, clean up, snapshot.
+- **★ recommended** is ticked on every start: system update, 8 common apps, Terminator, Zsh (Oh-My-Zsh, agnoster), the
+  settings of the running desktop (GNOME / KDE / Xfce), optimize, clean up. The end-of-run snapshot is off by default.
 - One screen → one summary → one confirmation → apply. Keys, flow and modules: [docs/USAGE.md](docs/USAGE.md).
 - Targets: Arch, Debian 13, Ubuntu 24.04 / 26.04 LTS, current Fedora; derivatives run as "experimental"; an unknown Linux
   gets a compatibility report, not a crash.
@@ -46,7 +46,7 @@ Undo the last run:
 
 - Dotfiles in `configs/` keep their native formats and are deployed byte-identical except a short list of substitutions.
 - No file is overwritten without a shown diff and a backup; the summary names every overwrite, package removal and ONE-WAY step.
-- A filesystem snapshot is taken when Snapper / Timeshift / Btrfs exists; `rollback` restores files, **not** package installs.
+- An instant filesystem snapshot is taken at the start when Snapper / Btrfs / Timeshift in Btrfs mode exists (rsync Timeshift is not run at the start); `rollback` restores files, **not** package installs.
 - No driver is installed, changed or removed; only missing firmware from the distribution's own repository, after a yes.
 - AUR, Flathub and other third-party sources are used only after a yes; an AUR PKGBUILD is shown before the confirmation.
 - Desktop, monitor and GPU behaviour is NOT TESTED outside the owner's machine:
