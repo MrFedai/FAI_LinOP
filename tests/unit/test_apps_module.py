@@ -277,22 +277,21 @@ FLATS = ("org.example.a", "org.example.b", "org.example.c")
 def bar_steps(monkeypatch):
     """Records the bar's total and, at every install command, (completed, where)."""
     seen = SimpleNamespace(total=None, steps=[], bar=None)
-    real = install_module.track
+    real = install_module.follow
 
     @contextmanager
-    def spy(console, description, total, **kwargs):
-        with real(console, description, total, **kwargs) as bar:
+    def spy(console, description, total=0, **kwargs):
+        with real(console, description, total=total, **kwargs) as bar:
             seen.total, seen.bar = total, bar
             yield bar
 
-    monkeypatch.setattr(install_module, "track", spy)
+    monkeypatch.setattr(install_module, "follow", spy)
     return seen
 
 
 def watch(runner, seen, prefix, fail=()):
     def respond(argv):
-        task = seen.bar.progress.tasks[0]
-        seen.steps.append((task.completed, task.fields["where"]))
+        seen.steps.append((seen.bar.completed, seen.bar.item))
         return Result(argv, 1 if argv[-1] in fail else 0)
 
     runner.on(prefix, prefix=True, respond=respond)

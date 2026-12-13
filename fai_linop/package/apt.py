@@ -13,10 +13,43 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
-from fai_linop.package.base import Impact, PackageInfo, PackageProvider, SearchHit, parse_key_values, parse_size, split_blocks
+from fai_linop.package.base import (
+    Impact,
+    PackageInfo,
+    PackageProvider,
+    SearchHit,
+    Step,
+    parse_key_values,
+    parse_size,
+    register_progress,
+    split_blocks,
+)
 
 NONINTERACTIVE = ("env", "DEBIAN_FRONTEND=noninteractive")
+STATUS_FD = ("-o", "APT::Status-Fd=1")  # machine-readable progress lines on stdout (v4.3.2 K-4)
 DPKG_FORMAT = "${Package}\\t${Status}\\t${Version}\\n"
+
+# apt's status-fd lines (apt doc README.progress-reporting): ``dlstatus:<item>:<percent>:<text>`` while downloading,
+# ``pmstatus:<package>:<percent>:<text>`` while dpkg works; the package may carry ``:arch`` -> the first numeric field
+# after it is the percent. No bytes: no speed (the "Fetched … (N kB/s)" summary line gives apt's own average).
+_STATUS_RE = re.compile(r"^(dlstatus|pmstatus):(.*?):(\d+(?:\.\d+)?):(.*)$")
+_FETCHED_RE = re.compile(r"^Fetched (\S+ \S+) in \S+ \(([^)]+/s)\)")
+APT_PHASES = {"dlstatus": "Downloading", "pmstatus": "Installing"}
+
+
+def parse_status(line: str) -> Step | None:
+    """One apt output line -> a progress Step, or None. ``pmstatus:dpkg-exec:…`` (dpkg starts) names no package."""
+    found = _STATUS_RE.match(line.strip())
+    if found is not None:
+        kind, item, percent, text = found.groups()
+        return Step(APT_PHASES[kind], float(percent), text.strip())
+    fetched = _FETCHED_RE.match(line.strip())
+    if fetched is not None:
+        return Step("Downloading", 100.0, f"fetched {fetched.group(1)}", fetched.group(2))
+    return None
+
+
+register_progress("apt-get", parse_status)
 
 
 def parse_policy(text: str) -> dict[str, tuple[str, str]]:
@@ -111,16 +144,18 @@ class AptProvider(PackageProvider):
 
     # --------------------------------------------------- command builders
     def refresh_argv(self) -> tuple[str, ...]:
-        return ("apt-get", "update")
+        return ("apt-get", *STATUS_FD, "update")
 
     def install_argv(self, names: Sequence[str]) -> tuple[str, ...]:
-        return (*NONINTERACTIVE, "apt-get", "install", "-y", "--no-remove", *names)  # conflict = apt error, never a silent removal
+        # conflict = apt error, never a silent removal
+        return (*NONINTERACTIVE, "apt-get", *STATUS_FD, "install", "-y", "--no-remove", *names)
 
     def remove_argv(self, names: Sequence[str]) -> tuple[str, ...]:
         return (*NONINTERACTIVE, "apt-get", "remove", "-y", *names)  # never --autoremove: only the shown names
 
     def upgrade_argv(self) -> tuple[str, ...]:
-        return (*NONINTERACTIVE, "apt-get", "upgrade", "--with-new-pkgs", "-y")  # new dependencies, no removal
+        # new dependencies, no removal
+        return (*NONINTERACTIVE, "apt-get", *STATUS_FD, "upgrade", "--with-new-pkgs", "-y")
 
     def clean_cache_argv(self, keep: int = 2) -> tuple[str, ...]:
         return ("apt-get", "autoclean")

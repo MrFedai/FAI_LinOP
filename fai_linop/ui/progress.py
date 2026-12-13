@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Any
 
 from rich.console import Console, Group, RenderableType
 from rich.live import Live
@@ -24,6 +25,7 @@ from rich.progress import (
     TransferSpeedColumn,
 )
 from rich.spinner import Spinner
+from rich.table import Column
 from rich.text import Text
 
 from fai_linop.core.flow import MARKS, known_note, result_note, row_text
@@ -61,6 +63,167 @@ class Tracker:
     @property
     def completed(self) -> float:
         return self.progress.tasks[0].completed if self.progress is not None else self.done
+
+
+# ------------------------------------------------------------------ one long command (v4.3.2 K-4)
+class PercentColumn(ProgressColumn):
+    """The tool's own percent; nothing when the tool gives none (never a made-up number)."""
+
+    def render(self, task: Task) -> Text:
+        return Text("" if task.total is None else f"{task.percentage:>3.0f}%", style="progress.percentage")
+
+
+class TimeColumn(ProgressColumn):
+    """ETA once the tool's percent has moved (estimated from it); elapsed time while the tool gives no percent."""
+
+    def render(self, task: Task) -> Text:
+        if task.total is None:
+            elapsed = int(task.elapsed or 0)
+            return Text(f"{elapsed // 60}:{elapsed % 60:02d}", style="progress.elapsed")
+        remaining = task.time_remaining
+        if remaining is None or task.finished:
+            return Text("")
+        seconds = int(remaining)
+        return Text(f"ETA {seconds // 60}:{seconds % 60:02d}", style="progress.remaining")
+
+
+STEP_BAR = 20
+
+
+def build_step_progress(console: Console, get_time: Callable[[], float] | None = None) -> Progress:
+    """phase · bar (pulses without a percent) · percent · ETA (elapsed without a percent) · where + the tool's speed.
+    No speed column of its own: a speed is shown only when the tool prints one (part of ``where``)."""
+    return Progress(
+        TextColumn("{task.description}", table_column=Column(no_wrap=True)),
+        BarColumn(bar_width=STEP_BAR if console.width >= 90 else STEP_BAR // 2),  # narrow: room for "where"
+        PercentColumn(),
+        TimeColumn(),
+        TextColumn("{task.fields[where]}", style="dim", table_column=Column(no_wrap=True, overflow="ellipsis",
+                                                                             ratio=1)),
+        console=console,
+        get_time=get_time,
+        expand=True,
+    )
+
+
+class Feed:
+    """The progress of one long step, fed with the tool's output lines through a parser (``handler``).
+
+    A new phase, or a percent lower than the last one (the next pass of a counter), restarts the bar so the ETA
+    is estimated afresh. ``advance`` / ``begin``: a step made of several commands (apps install) counts its items,
+    shown as ``3/9`` before ``where``. ``progress`` None: nothing is drawn (dry run, no terminal), the state is kept."""
+
+    def __init__(self, progress: Progress | None, label: str, total: int = 0) -> None:
+        self.progress = progress
+        self.label = label
+        self.total = total
+        self.done = 0
+        self.phase = ""
+        self.percent: float | None = None
+        self.item = ""
+        self.where = ""
+        self.speed = ""
+        self.task: TaskID | None = None
+        if progress is not None:
+            self.task = progress.add_task(label, total=None, where="")
+        self._draw()
+
+    # ---------------------------------------------------------------- a parser's lines
+    def handler(self, parser: Callable[[str], Any] | None) -> Callable[[str], None]:
+        def handle(line: str) -> None:
+            step = parser(line) if parser is not None else None
+            if step is not None:
+                self.step(step)
+
+        return handle
+
+    def step(self, step: Any) -> None:
+        """``step``: a ``package.base.Step`` (phase, percent, where, speed — only what the tool printed)."""
+        percent = step.percent
+        restart = (step.phase and step.phase != self.phase) or (
+            percent is not None and self.percent is not None and percent < self.percent)
+        if restart:
+            self._restart(step.phase or self.phase)
+        if percent is not None:
+            self.percent = max(0.0, min(float(percent), 100.0))
+        if step.where:
+            self.where = step.where
+        self.speed = step.speed or (self.speed if not restart else "")
+        self._draw()
+
+    # ---------------------------------------------------------------- a step of several commands
+    def begin(self, item: str) -> None:
+        """A new command of the step starts (``item``: the package / group it installs)."""
+        self.item = item
+        self.where = ""
+        self._restart("")
+        self._draw()
+
+    def advance(self, amount: float = 1, *, where: str | None = None) -> None:
+        """Tracker-compatible: ``where`` = the next command starts; ``amount`` = items finished."""
+        self.done += int(amount)
+        if where is not None:
+            self.begin(where)
+        else:
+            self._draw()
+
+    @property
+    def completed(self) -> float:
+        return self.done
+
+    # ---------------------------------------------------------------- drawing
+    def text(self) -> str:
+        """The ``where`` column: ``3/9 zsh · Unpacking zsh · 2.3 MiB/s`` (count only for a step of several items)."""
+        count = f"{min(self.done + 1, self.total)}/{self.total}" if self.total else ""
+        parts = [p for p in (" ".join(x for x in (count, self.item) if x), self.where, self.speed) if p]
+        return " · ".join(dict.fromkeys(parts))
+
+    def _restart(self, phase: str) -> None:
+        """A fresh task: no percent (pulsing bar, elapsed time) and no speed samples left for the ETA."""
+        self.phase = phase
+        self.percent = None
+        self.speed = ""
+        if self.progress is not None and self.task is not None:
+            self.progress.remove_task(self.task)
+            self.task = self.progress.add_task(phase or self.label, total=None, where="")
+
+    def _draw(self) -> None:
+        if self.progress is None or self.task is None:
+            return
+        if self.percent is None:
+            self.progress.update(self.task, description=self.phase or self.label, where=self.text())
+        else:
+            self.progress.update(self.task, description=self.phase or self.label, total=100.0,
+                                 completed=self.percent, where=self.text())
+
+
+@contextmanager
+def follow(console: Console, label: str, *, total: int = 0, show: bool = True,
+           get_time: Callable[[], float] | None = None) -> Iterator[Feed]:
+    """``with follow(console, "Upgrading") as feed: runner.run(argv, on_line=feed.handler(parser))``.
+
+    The bar sits under the running row of the open apply list (live on a terminal); with no list open it is its own
+    live display, on a terminal only. ``show=False`` (dry run) or no terminal: nothing is drawn — the log file has it.
+    """
+    global _standalone
+    if not show or (_active is None and (not console.is_terminal or _standalone)):
+        yield Feed(None, label, total)  # nothing drawn; a second live display is never opened
+        return
+    if _active is not None:
+        if _active._live is None:
+            yield Feed(None, label, total)
+            return
+        progress = build_step_progress(console, get_time)
+        with _active.hosting(progress):  # a nested step (a repository step inside the apps install) takes the
+            yield Feed(progress, label, total)  # place of the outer bar until it ends
+        return
+    progress = build_step_progress(console, get_time)
+    _standalone = True
+    try:
+        with progress:
+            yield Feed(progress, label, total)
+    finally:
+        _standalone = False
 
 
 def build_progress(console: Console, *, transfer: bool = False) -> Progress:
@@ -114,6 +277,7 @@ NOTE_STYLES = {FAILED: "red", "partial": "red"}  # done / skipped notes are dim
 BAR_INDENT = 4  # the progress bar sits under the running row's title
 
 _active: ApplyList | None = None  # the open list: ``track`` draws its bar there
+_standalone = False  # a ``follow`` bar is open without a list (its own live display)
 
 
 def row_line(mark: str, title: str, note: str, status: str) -> Text:
@@ -203,11 +367,18 @@ class ApplyList:
             return
         progress = build_progress(self.console, transfer=transfer)
         task = progress.add_task(description, total=total, where="")
-        self._progress = progress
-        try:
+        with self.hosting(progress):
             yield Tracker(progress, task)
+
+    @contextmanager
+    def hosting(self, progress: Progress) -> Iterator[None]:
+        """``progress`` is drawn under the running row while the block runs (``track``, ``follow``); a nested one
+        hands the place back to the outer one when it ends."""
+        previous, self._progress = self._progress, progress
+        try:
+            yield
         finally:
-            self._progress = None
+            self._progress = previous
             self._refresh()
 
     # ------------------------------------------------------------ drawing

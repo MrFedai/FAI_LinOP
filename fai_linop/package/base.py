@@ -17,9 +17,10 @@ install Actions are ``reversible=False``.
 from __future__ import annotations
 
 import difflib
+import os
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -118,6 +119,75 @@ def human_size(n: int | None) -> str:
             return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
         value /= 1024
     return f"{value:.1f} GiB"  # pragma: no cover - loop always returns
+
+
+# ------------------------------------------------------------- progress (v4.3.2 K-4)
+
+
+@dataclass(frozen=True)
+class Step:
+    """One progress line of a long command, only what the tool itself printed (nothing is made up):
+    ``phase`` (Downloading / Installing …), ``percent`` of that phase (None = the tool gives none: no percent, no ETA),
+    ``where`` (package / file), ``speed`` as the tool prints it ("2.3 MiB/s"; "" = not reported: no speed shown)."""
+
+    phase: str = ""
+    percent: float | None = None
+    where: str = ""
+    speed: str = ""
+
+
+ProgressParser = Callable[[str], "Step | None"]
+_PARSERS: dict[str, ProgressParser] = {}
+SPEED_RE = re.compile(r"(\d[\d.,]*\s*[kKMGT]?i?B/s)")
+
+
+def register_progress(program: str, parser: ProgressParser) -> None:
+    """``program`` (the argv's program name, e.g. ``apt-get``) prints progress that ``parser`` understands."""
+    _PARSERS[program] = parser
+
+
+def program_of(argv: Sequence[str]) -> str:
+    """The program an argv runs, past ``sudo --`` and ``env [-C dir] [VAR=value]…``."""
+    items = list(argv)
+    if items[:2] == ["sudo", "--"]:
+        items = items[2:]
+    if items and os.path.basename(items[0]) == "env":
+        items = items[1:]
+        while items and (items[0].startswith("-") or "=" in items[0]):
+            items = items[2:] if items[0] in ("-C", "--chdir", "-u", "--unset") else items[1:]
+    return os.path.basename(items[0]) if items else ""
+
+
+def progress_parser(argv: Sequence[str]) -> ProgressParser | None:
+    return _PARSERS.get(program_of(argv))
+
+
+def counter_percent(number: int, total: int, *, finished: bool = False) -> float | None:
+    """``(3/12)`` printed when item 3 starts -> 2 of 12 done; ``finished``: printed when it ended -> 3 of 12."""
+    if total <= 0:
+        return None
+    return round(100.0 * min(max(number - (0 if finished else 1), 0), total) / total, 1)
+
+
+def tool_speed(line: str) -> str:
+    """A transfer speed the tool printed on this line ("1.2 MiB/s"), else ""."""
+    found = SPEED_RE.search(line)
+    return found.group(1) if found else ""
+
+
+_GIT_RE = re.compile(r"^(?:remote:\s*)?(Counting|Compressing|Receiving|Resolving) (objects|deltas):\s+(\d+)%")
+
+
+def parse_git(line: str) -> Step | None:
+    """``git clone / fetch --progress`` (stderr): ``Receiving objects:  45% (450/1000), 1.20 MiB | 2.30 MiB/s``."""
+    found = _GIT_RE.match(line.strip())
+    if found is None:
+        return None
+    phase = "Downloading" if found.group(1) == "Receiving" else f"{found.group(1)} {found.group(2)}"
+    return Step(phase, float(found.group(3)), speed=tool_speed(line) if found.group(1) == "Receiving" else "")
+
+
+register_progress("git", parse_git)
 
 
 def parse_key_values(block: str, sep: str = ":", *, indented_keys: bool = False) -> dict[str, str]:
@@ -395,6 +465,25 @@ def stdin_install_argv(path: Path, mode: str, *, parents: bool = False) -> list[
     return ["install", *(["-D"] if parents else []), "-m", mode, "/dev/stdin", str(path)]
 
 
+def run_with_progress(ctx: Context, argv: Sequence[str], *, label: str, sudo: bool = False, mutating: bool = True,
+                      timeout: float | None = None, parser: ProgressParser | None = None) -> Result:
+    """Run one long command with a progress bar under the running module's row (v4.3.2 K-4): phase, percent and ETA
+    when the tool prints them (``parser``, else the one registered for the argv's program), the tool's own speed
+    when it prints one, otherwise the label + elapsed time. Dry run: no command, no bar. No terminal: no bar."""
+    from fai_linop.ui.progress import follow  # ui sits above package: imported where it is used
+
+    parse = parser or progress_parser(argv)
+    with follow(ctx.log.console, label, show=not ctx.dry_run) as feed:
+        return ctx.runner.run(list(argv), sudo=sudo, mutating=mutating, timeout=timeout,
+                              on_line=feed.handler(parse))
+
+
+def long_running(action: Action) -> bool:
+    """Steps that get a progress bar: package steps, network steps, programs with a progress parser."""
+    return bool(action.argv) and (action.kind == "package" or action.needs_network
+                                  or progress_parser(action.argv) is not None)
+
+
 def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> ModuleResult:
     """Execute package / repo / file Actions in order, journaling each step (used by package-installing modules).
 
@@ -426,7 +515,11 @@ def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> Modu
         elif action.argv:
             # network command steps (pacman -Sy, reflector, git clone) are as slow as installs: not the 300 s default
             timeout = INSTALL_TIMEOUT if action.kind == "package" or action.needs_network else None
-            res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating, timeout=timeout)
+            if long_running(action):
+                res = run_with_progress(ctx, action.argv, label=action.description, sudo=action.sudo,
+                                        mutating=action.mutating, timeout=timeout)
+            else:
+                res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating, timeout=timeout)
             ok, rc = res.ok, res.returncode
             if not ok:
                 reason = failure_reason(res, timeout=timeout or ctx.runner.default_timeout)

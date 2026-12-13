@@ -188,8 +188,8 @@ def test_apt_commands_noninteractive_with_sudo():
     runner.on(["dpkg-query", "-W", "-f", "${Package}\\t${Status}\\t${Version}\\n", "zsh", "btop"],
               stdout=fx("dpkg_query.txt"), returncode=1)
     AptProvider(runner).install(["zsh", "btop"])
-    assert mutating(runner) == [("sudo", "--", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y",
-                                 "--no-remove", "btop")]
+    assert mutating(runner) == [("sudo", "--", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o",
+                                 "APT::Status-Fd=1", "install", "-y", "--no-remove", "btop")]
 
 
 def test_apt_install_never_removes_other_packages():
@@ -202,7 +202,8 @@ def test_apt_install_never_removes_other_packages():
 @pytest.mark.parametrize("cls", [AptProvider, UbuntuAptProvider])
 def test_apt_upgrade_installs_new_dependencies_and_never_removes(cls):
     assert cls(FakeRunner()).upgrade_argv() == (
-        "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "upgrade", "--with-new-pkgs", "-y")
+        "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "APT::Status-Fd=1", "upgrade", "--with-new-pkgs",
+        "-y")
 
 
 def test_dnf_and_pacman_install_cannot_erase():
