@@ -6,6 +6,9 @@ All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachange
 ## Unreleased
 
 ### Changed
+- **List rows (`fai_linop/ui/keys.py`):** every checklist row is one terminal line — `[x]` / `[ ]`, name, one coloured level tag (safe, recommended, advanced), a short note; after the list one line `N of M selected` (names with `-v`).
+- **Esc goes back:** in a list or a sub-screen Esc returns one screen and keeps the selection; on the overview screen it does nothing. Quit with `q` or Ctrl+C.
+- The overview row "Remove apps" counts the candidates listed on this machine, not the catalog size.
 - README shortened to the WinOP layout (194 → 66 lines); flow, command table, examples and deferred modules moved to `docs/USAGE.md`.
 
 ## 4.3.1 — 2026-12-12
