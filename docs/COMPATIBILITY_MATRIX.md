@@ -156,7 +156,7 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 | **Deferred (D38 e)** — USBGuard / OpenSnitch | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Window buttons, title-bar right click, Alt + drag (D40) | NOT TESTED | N/A (Deferred, D38 e; not part of D40) | NOT TESTED (unit only, v4.3.2) | NOT TESTED (unit only, v4.3.2; right click = minimise not available in xfwm4, reported) | NOT TESTED |
 | Night light 3700 K (D40) | NOT TESTED | N/A (Deferred, D38 e; not part of D40) | NOT TESTED (unit only, v4.3.2; KWin Automatic) | N/A (XFCE has no night light; reported, nothing installed) | NOT TESTED |
-| Solid-black wallpaper (D18) | NOT TESTED | N/A (Deferred, D38 e; not part of D40) | NOT TESTED (unit only, v4.3.2; Plasma scripting interface) | NOT TESTED (unit only, M6b) | NOT TESTED |
+| Solid-black wallpaper (D18) | NOT TESTED | N/A (Deferred, D38 e; not part of D40) | NOT TESTED (unit only, v4.3.2; Plasma scripting interface) | NOT TESTED (unit only, M6b; a picture in the home directory is kept, 2026-12-13) | NOT TESTED |
 | File manager preferences + Ctrl+D = trash (D40) | NOT TESTED | N/A (Deferred, D38 e; not part of D40) | NOT TESTED (unit only, v4.3.2; Dolphin preferences, Ctrl+D not written) | NOT TESTED (unit only, v4.3.2; Thunar) | NOT TESTED |
 | Font smoothing, animations off, NumLock (D40) | NOT TESTED | N/A (Deferred, D38 e; not part of D40) | NOT TESTED (unit only, v4.3.2) | NOT TESTED (unit only, v4.3.2) | NOT TESTED |
 

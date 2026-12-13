@@ -208,6 +208,14 @@ def rgba_argv(prop: str, values: Sequence[str]) -> list[str]:
     return ["xfconf-query", "-c", DESKTOP, "-p", prop, "-n", *[a for v in values for a in ("-t", "double", "-s", v)]]
 
 
+def own_picture(image: str | None, home: Path) -> bool:
+    """D18 on XFCE (owner 2026-12-13): a picture inside the user's home directory is the user's own choice and is
+    kept. xfdesktop writes the distribution's default picture into the same property, so "set" cannot mean "chosen"
+    as it does in dconf: a picture that ships with the system (outside the home directory), or none, counts as the
+    distribution default."""
+    return bool(image) and Path(image).is_absolute() and Path(image).is_relative_to(home)
+
+
 def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
     props = xfconf_list(ctx, DESKTOP)
     bases = sorted(p[: -len("/last-image")] for p in props or [] if p.endswith("/last-image"))
@@ -228,7 +236,11 @@ def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
                                            DESKTOP, f"{base}/{key}", value, old, kind=kind))
         return actions, []
     black = ["0.000000", "0.000000", "0.000000", "1.000000"]
+    home = home_of()
+    kept = [base for base in bases if own_picture(xfconf_get(ctx, DESKTOP, f"{base}/last-image"), home)]
     for base in bases:
+        if base in kept:
+            continue
         for key in ("image-style", "color-style"):
             old = xfconf_get(ctx, DESKTOP, f"{base}/{key}")
             if old != "0":
@@ -242,7 +254,11 @@ def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
                                           rgba_argv(prop, black), restore,
                                           previous=" ".join(old_rgba) if old_rgba else None,
                                           target=f"{DESKTOP} {prop}"))
-    return actions, []
+    if not kept:
+        return actions, []
+    if len(kept) == len(bases):
+        return actions, ["wallpaper: kept (yours)"]
+    return actions, [f"wallpaper: kept (yours) on {len(kept)} of {len(bases)} backdrops — your own picture stays (D18)"]
 
 
 

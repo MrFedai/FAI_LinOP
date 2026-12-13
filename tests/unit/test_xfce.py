@@ -229,6 +229,33 @@ def test_wallpaper_solid_black_by_default_and_file_mode(make_ctx, tmp_path):
     assert f"xfce:wallpaper:{BACKDROP}/image-style" not in actions  # already 5 (zoomed)
 
 
+def test_wallpaper_own_picture_in_home_is_kept(make_ctx, tmp_path, monkeypatch):
+    """D18 on XFCE (owner 2026-12-13): a picture inside the home directory is the user's own and stays; a picture
+    that ships with the system is the distribution default and becomes solid black; `mode = "file"` still wins."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    mine = f"{tmp_path}/Pictures/me.jpg"
+    other = "/backdrop/screen0/monitorDP-1/workspace0"
+    answers = {**ANSWERS, "theme": "keep", "shortcuts": False}
+    props = {f"{BACKDROP}/last-image": mine, f"{BACKDROP}/image-style": "5"}
+    ctx, _, _ = setup(make_ctx, tmp_path, desktop_props=props)
+    plan = XfceModule().plan(ctx, answers)
+    assert not [a for a in plan.actions if a.id.startswith("xfce:wallpaper:")]
+    assert "wallpaper: kept (yours)" in [str(n) for n in plan.notes]
+
+    mixed = {**props, f"{other}/last-image": "/usr/share/backgrounds/xfce/xfce-x.svg", f"{other}/image-style": "5"}
+    ctx, _, _ = setup(make_ctx, tmp_path, desktop_props=mixed)
+    plan = XfceModule().plan(ctx, answers)
+    ids = [a.id for a in plan.actions if a.id.startswith("xfce:wallpaper:")]
+    assert ids and all(other in i for i in ids)  # only the monitor that still shows the system picture
+    assert any("kept (yours) on 1 of 2 backdrops" in str(n) for n in plan.notes)
+
+    image = tmp_path / "wall.jpg"
+    image.write_bytes(b"jpg")
+    ctx, _, _ = setup(make_ctx, tmp_path, desktop_props=props, profile=f'[wallpaper]\nmode = "file"\nfile = "{image}"\n')
+    actions = by_id(XfceModule().plan(ctx, answers))
+    assert actions[f"xfce:wallpaper:{BACKDROP}/last-image"].argv[-1] == str(image)  # an explicit profile picture wins
+
+
 def test_no_backdrop_yet_is_reported(make_ctx, tmp_path):
     ctx, _, _ = setup(make_ctx, tmp_path)
     plan = XfceModule().plan(ctx, {**ANSWERS, "theme": "keep", "shortcuts": False})
