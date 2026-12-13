@@ -2517,3 +2517,49 @@ No row dropped, no row added (behaviour fix inside SYS-053 / the D38 g Flathub r
 ### Questions for the owner
 
 - None.
+
+## v4.3.2 — Short output: summary, ticked apply list, progress (2026-12-13)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.3.2 |
+| Milestone | Closing of v4.3.2 (K-1 … K-4, setup quiet, doc fixes, D40 habits) |
+| Features | One-line file diffs, short summary lines, ticked apply list, progress bars under the running module, quiet `setup.sh`, GNOME habits on KDE / Xfce |
+| Files | `fai_linop/core/`, `fai_linop/ui/`, `fai_linop/package/`, `fai_linop/desktop/`, `setup.sh`, `tests/unit/`, `CLAUDE.md`, `docs/`, `CHANGELOG.md` |
+| Tests run | `ci` job on `dev` (before `c113a60`): 2254 passed (UNIT TESTED) |
+| Result | Green |
+| Carried over | Native checklist rows 30–33 (`docs/TESTING.md`) |
+| Known issues | Progress parser formats are candidates, not checked against real tool output |
+| Next | Native checklist (D20), tag and `dev` → `main` are the owner's |
+
+### What was done
+
+- Short summary (K-1, K-2): file diff one line per file, full with `-v` + log; dconf key list omitted above 10 keys; summary lines cut with `…`; read-only reports and system header one line; optimisation reports one short line.
+- Ticked apply list (K-3): live list on a terminal, one line per module without; preflight one line; one count line at the end; sudo password before the list; the "no snapshot" line only with `-v` + log.
+- Progress (K-4): streamed `CommandRunner` (`on_line`); apt `Status-Fd`, pacman, dnf, flatpak, AUR, Timeshift, git parsers; bar under the running row.
+- `setup.sh` quiet first run; doc fixes (`linop install` help, MIGRATION, RELEASE_NOTES).
+- D40 KDE / Xfce GNOME habits (other session; included in the changelog).
+
+### Evidence
+
+- `ci` 2254 passed on `dev` before `c113a60`; closing commit: lint + `test_architecture`, `test_features`, `test_cli` green.
+
+### What is NOT tested
+
+- Live list on a real terminal, a real sudo prompt, the progress parsers against real apt / pacman / dnf / flatpak / Timeshift output, a 65-column NATIVE run — NOT TESTED.
+
+### Risks
+
+- Parser formats are candidates; a wrong format shows no bar but must not break the run (first real use is the owner's native test).
+
+### Deviations from the rules
+
+- None.
+
+### Registry comparison
+
+No row dropped.
+
+### Questions for the owner
+
+- None.

@@ -3,9 +3,21 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
-## Unreleased
+## 4.3.2 — 2026-12-13
+
+Short output (K-1 … K-4), owner 2026-12-13. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2254 passed. NOT TESTED: live list on a real terminal, a real sudo prompt, the progress parsers against real tool output (apt / pacman / dnf / flatpak / Timeshift; formats are CANDIDATES), a 65-column NATIVE run. Report: `docs/PROGRESS.md`.
+
+### Added
+- **Ticked apply list (K-3):** live list on a terminal (`[ ]` pending, running with spinner + elapsed time, `✓` + short note such as `1 installed`, `✗` + one-line reason, `–` + reason); one line per module without a terminal; preflight is one line; the end is one count line + the failed modules, the results table only with `-v` and never in a dry run; the sudo password is taken before the list opens and an expired one pauses the list.
+- **Progress on long steps (K-4):** `CommandRunner` streamed run (`on_line`); parsers for apt (`Status-Fd`), pacman, dnf, flatpak, AUR builds, Timeshift and git; the bar sits under the running module row; speed only when the tool prints one, remaining time from the percentage. Formats are candidates (native NOT TESTED).
+- **KDE / Xfce keep the GNOME habits (D40):** window buttons, title-bar right-click, Alt + drag, night light 3700 K (KDE, sunset → sunrise), solid black wallpaper (KDE, D18 rule), native file manager preferences (Thunar Ctrl+D = trash; Dolphin preferences), font rendering, animations off, hot corner off (KDE), NumLock; values read from `gno.conf`.
 
 ### Changed
+- **Short summary (K-1, K-2):** a file diff is one line per file (`+3 −7 lines`) in the summary and in `linop dotfiles diff | deploy | capture`, the full diff with `-v` and in the log; summary lines are cut with `…`; read-only reports are one line together; the system header is one line; optimisation reports are one short line each, the log path once at the end.
+- dconf key list is not printed when more than 10 keys change (the action line counts them; `-v` and the log are full).
+- The "no snapshot" line leaves the default screen (log + `-v`).
+- `setup.sh` runs `uv run --quiet`; the first run prints one line `FAI_LinOP: preparing (first run) ...`.
+- Docs: `linop install` help = the overview screen (D39); MIGRATION lists `security.tools` as deferred (10 deferred modules); RELEASE_NOTES carry a current 4.0 note.
 - **List rows (`fai_linop/ui/keys.py`):** every checklist row is one terminal line — `[x]` / `[ ]`, name, one coloured level tag (safe, recommended, advanced), a short note; after the list one line `N of M selected` (names with `-v`).
 - **Esc goes back:** in a list or a sub-screen Esc returns one screen and keeps the selection; on the overview screen it does nothing. Quit with `q` or Ctrl+C.
 - The overview row "Remove apps" counts the candidates listed on this machine, not the catalog size.
