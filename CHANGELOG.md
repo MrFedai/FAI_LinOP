@@ -22,6 +22,11 @@ Short output (K-1 … K-4), owner 2026-12-13. Evidence: unit tests (FakeRunner, 
 - **Esc goes back:** in a list or a sub-screen Esc returns one screen and keeps the selection; on the overview screen it does nothing. Quit with `q` or Ctrl+C.
 - The overview row "Remove apps" counts the candidates listed on this machine, not the catalog size.
 - README shortened to the WinOP layout (194 → 66 lines); flow, command table, examples and deferred modules moved to `docs/USAGE.md`.
+- `docs/COMPATIBILITY_MATRIX.md` follows v4.3.2: Deferred modules marked, rows for missing drivers, the overview screen, the end-of-run snapshot and the D40 settings; latest CI run 49096352091 (commit 3b6b6f9). No label was raised.
+- `docs/TESTING.md` §4: VM checklist for the D40 settings in a KDE Plasma / XFCE session (not run yet).
+
+### Fixed
+- **XFCE keeps your own wallpaper (D18):** with no profile picture, a picture inside your home directory and a solid colour you chose are kept (`wallpaper: kept (yours)`); a picture that ships with the system is the distribution default and becomes solid black. Before, every backdrop was turned black. UNIT TESTED; NOT TESTED in an XFCE session.
 
 ## 4.3.1 — 2026-12-12
 

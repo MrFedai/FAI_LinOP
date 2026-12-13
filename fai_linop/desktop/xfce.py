@@ -216,6 +216,12 @@ def own_picture(image: str | None, home: Path) -> bool:
     return bool(image) and Path(image).is_absolute() and Path(image).is_relative_to(home)
 
 
+def own_colour(style: str | None, rgba: Sequence[str] | None) -> bool:
+    """A backdrop without a picture (``image-style`` 0) whose colour the user set to something other than black is
+    the user's own choice too (as on Plasma). No colour set = xfdesktop's default colour, not a choice."""
+    return style == "0" and bool(rgba) and any(float(v) != 0.0 for v in list(rgba)[:3])
+
+
 def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
     props = xfconf_list(ctx, DESKTOP)
     bases = sorted(p[: -len("/last-image")] for p in props or [] if p.endswith("/last-image"))
@@ -237,7 +243,10 @@ def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
         return actions, []
     black = ["0.000000", "0.000000", "0.000000", "1.000000"]
     home = home_of()
-    kept = [base for base in bases if own_picture(xfconf_get(ctx, DESKTOP, f"{base}/last-image"), home)]
+    kept = [base for base in bases
+            if own_picture(xfconf_get(ctx, DESKTOP, f"{base}/last-image"), home)
+            or own_colour(xfconf_get(ctx, DESKTOP, f"{base}/image-style"),
+                          parse_rgba(xfconf_get(ctx, DESKTOP, f"{base}/rgba1")))]
     for base in bases:
         if base in kept:
             continue
@@ -258,7 +267,7 @@ def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
         return actions, []
     if len(kept) == len(bases):
         return actions, ["wallpaper: kept (yours)"]
-    return actions, [f"wallpaper: kept (yours) on {len(kept)} of {len(bases)} backdrops — your own picture stays (D18)"]
+    return actions, [f"wallpaper: kept (yours) on {len(kept)} of {len(bases)} backdrops — your own wallpaper stays (D18)"]
 
 
 

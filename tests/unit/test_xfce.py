@@ -256,6 +256,31 @@ def test_wallpaper_own_picture_in_home_is_kept(make_ctx, tmp_path, monkeypatch):
     assert actions[f"xfce:wallpaper:{BACKDROP}/last-image"].argv[-1] == str(image)  # an explicit profile picture wins
 
 
+def test_wallpaper_own_solid_colour_is_kept(make_ctx, tmp_path):
+    """A backdrop without a picture whose colour the user chose is kept; without a chosen colour, or once it is
+    black, nothing is the user's own: the default colour becomes black and a black backdrop plans no step."""
+    answers = {**ANSWERS, "theme": "keep", "shortcuts": False}
+    system = "/usr/share/backgrounds/xfce/xfce-x.svg"
+
+    def wallpaper_steps(props):
+        ctx, _, _ = setup(make_ctx, tmp_path, desktop_props=props)
+        plan = XfceModule().plan(ctx, answers)
+        return [a.id for a in plan.actions if a.id.startswith("xfce:wallpaper:")], [str(n) for n in plan.notes]
+
+    chosen = {f"{BACKDROP}/last-image": system, f"{BACKDROP}/image-style": "0", f"{BACKDROP}/color-style": "0",
+              f"{BACKDROP}/rgba1": ["0.1", "0.2", "0.3", "1.0"]}
+    steps, notes = wallpaper_steps(chosen)
+    assert not steps and "wallpaper: kept (yours)" in notes
+
+    no_colour = {k: v for k, v in chosen.items() if not k.endswith("/rgba1")}
+    steps, notes = wallpaper_steps(no_colour)
+    assert steps == [f"xfce:wallpaper:{BACKDROP}/rgba1"] and "wallpaper: kept (yours)" not in notes
+
+    black = {**chosen, f"{BACKDROP}/rgba1": ["0.0", "0.0", "0.0", "1.0"]}
+    steps, notes = wallpaper_steps(black)
+    assert not steps and "wallpaper: kept (yours)" not in notes  # FAI_LinOP's own black: idempotent, not "yours"
+
+
 def test_no_backdrop_yet_is_reported(make_ctx, tmp_path):
     ctx, _, _ = setup(make_ctx, tmp_path)
     plan = XfceModule().plan(ctx, {**ANSWERS, "theme": "keep", "shortcuts": False})
