@@ -3,6 +3,18 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## 4.4.2 — 2026-12-13
+
+Readable apply-stage reports and one install / update command, after the owner's first 4.4.1 run in a ~65-column terminal. Evidence: unit tests (FakeRunner, `tmp_path`; `tests/unit/test_report_rows.py` fixes the width at 60 / 65 / 40 columns), `ci` job 2308 passed; the install command was run against a missing, an outdated and a current clone (zsh + bash) and pasted into an interactive Oh-My-Zsh shell. NOT TESTED: the new report rows in a real terminal run (NATIVE).
+
+### Fixed
+- **Apply-stage report lines are one terminal line each:** label + value (`Boot`, `Memory`, `Packages`, `Optional`, `Services`, `Startup`; also Network, Disk and `linop -m review`), GiB and seconds with one decimal, `0 failed` green and a failure red; the log file is named once, last, and is never cut. The full sentences stay with `-v` and in the log file. Before, these lines wrapped onto two lines (D30).
+- **"No start snapshot" line fits:** `! no start snapshot (Timeshift rsync is slow) · file backups` (60 characters, yellow, logged as a warning); it was cut mid-word with `…`.
+- **Install command survives a paste into Zsh:** the README command used `;` right after the repository URL, which Oh-My-Zsh escapes to `\;` on paste — the clone was skipped and `git pull` ran in the home directory ("not a git repository"). The command now uses `&&` only.
+
+### Changed
+- **One command installs and updates (README, `docs/INSTALL.md`):** it clones when the `FAI_LinOP` folder is missing and runs `git pull --ff-only` when it exists (a second `git clone` stopped with "destination path already exists"); the pull never overwrites local edits.
+
 ## 4.4.1 — 2026-12-13
 
 Speed fix after the owner's first 4.4.0 run (the overview took ~21 s to appear; v4.3.2: ~13 s). Measured on the owner's Ubuntu 26.04 laptop with `linop --dry-run` (numbered mode, quit at the screen / Start to the summary): screen ~21 s → ~3 s; cursor moves no longer re-run package queries. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job. NOT TESTED: a real terminal session with the arrow keys (redraw cost measured through the numbered form only), Arch / Fedora timing.
