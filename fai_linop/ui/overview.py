@@ -13,8 +13,14 @@ the existing ones) or starts, ``i`` shows what a row does, ``q`` / Ctrl+C quits 
 ``LINOP_NUMBERED=1``) the numbered form: numbers toggle rows, ``o <n>`` opens, ``i <n>`` details, ``r`` = recommended,
 empty Enter = Start, ``q`` = quit.
 
-Ticks: from the saved profile; on a first run (no profile file, or its ``[modules]`` table is empty) from the
-recommended set (core/recommended.py, the one definition).
+Every opening starts from the recommended set (K-2, K-8, owner, v4.4.0): the ticks AND each shown module's own
+answers (the apps, the optimize steps, the Zsh theme, the terminal / shell pick, the debloat list, …) come from the
+set (core/recommended.py, the one definition) or the catalogue's defaults, never from the saved profile. The saved
+profile is not deleted: its other settings (wallpaper, theme, approved repositories, a section's keys that are not
+questions) stay in the copy, and Start saves the copy (ticks + answers) as before; q / Ctrl+C saves nothing.
+``linop apply`` / ``linop plan`` read the saved profile, ``linop -m`` / ``linop menu`` take their defaults from it.
+While the screen checks the system it shows one line, ``Checking this system…``; the counter and the module name
+only with ``-v``.
 
 How the caller (V430 item 4) uses it::
 
@@ -47,7 +53,13 @@ from fai_linop.core.errors import LinopError
 from fai_linop.core.log import brief
 from fai_linop.core.module import Context, Module, Question
 from fai_linop.core.profile import MODULES, Profile
-from fai_linop.core.recommended import NOT_ASKED, apply_recommended, recommended_state
+from fai_linop.core.recommended import (
+    NOT_ASKED,
+    apply_recommended,
+    fresh_profile,
+    recommended_selection,
+    recommended_state,
+)
 from fai_linop.core.registry import DEFERRED
 from fai_linop.core.runner import os_reason
 from fai_linop.debloat.gnome import candidates, current_selection
@@ -222,7 +234,7 @@ class Overview:
         with status as spinner:
             self._set_choice_facts()
             for i, module in enumerate(shown, start=1):
-                if spinner is not None:
+                if spinner is not None and self.ctx.verbose:  # K-5: the counter + name only with -v
                     spinner.update(f"Checking this system… {i}/{len(shown)} {self._name(module)}")
                 reason = self._raw[module.id] = self._reason(module)
                 if not reason or self._liftable(module.id, reason):
@@ -249,29 +261,48 @@ class Overview:
         return _apps_selection(self.profile)[1].is_selected(app_id)
 
     def _apply_recommended(self) -> None:
-        """The recommended set; once more when it made a row applicable (Applications + Timeshift -> Snapshot)."""
+        """The recommended set: ticks + every shown module's own answers (K-8); once more when it made a row
+        applicable (Applications + Timeshift -> Snapshot). A module the set does not name gets its own default."""
         for _ in range(2):
             before = self.applicable()
+            self._fresh_answers(before)
             apply_recommended(self.profile, self.desktop, before)
+            named = recommended_selection(self.desktop, before)
+            for module_id in before:
+                if module_id not in named:
+                    module = self._by_id(module_id)
+                    self.profile.set(MODULES, module_id, False if module.choice_group else module.default_on)
             self._set_choice_facts()
             self._recheck()
             if self.applicable() == before:
                 break
 
+    def _fresh_answers(self, applicable: Sequence[str]) -> None:
+        """K-8: the answers of every module checked here (choice-group members included) are read from a scratch
+        profile without their sections + the set (``fresh_profile``): question defaults, catalogue step defaults,
+        the debloat list's recommended entries. Only those keys are written into the copy; the rest stays."""
+        modules = [m for m in self.modules if m.id in self._openable]
+        sections = {m.profile_section for m in modules}
+        scratch = fresh_profile(self.profile, sections, self.desktop, applicable)
+        ctx = dataclasses.replace(self.ctx, profile=scratch)
+        for module in modules:
+            values = {item.id: self._step_default(ctx, module, item) for item in step_items(module)}
+            try:
+                questions = module.questions(ctx)
+            except (LinopError, OSError):  # the row's open shows the error; nothing to reset here
+                questions = []
+            values.update({q.key: q.default for q in questions if q.default is not None})  # TOML has no None
+            scratch.update(module.profile_section, values)
+        for name in sections:
+            self.profile.update(name, scratch.section(name))
+
+    @staticmethod
+    def _step_default(ctx: Context, module: Module, item: Item) -> bool:
+        item_default = getattr(module, "item_default", None)
+        return bool(item_default(ctx, item) if item_default else item.default)
+
     def _ticks(self) -> None:
-        profile = self.profile
-        if not profile.exists or not profile.section(MODULES):  # first run: the recommended set (K-2)
-            self._apply_recommended()
-            return
-        # a module the profile does not list yet shows its own default, saved like the staged flow does
-        self._set_choice_facts()
-        self._recheck()
-        for module_id in self.applicable():
-            module = self._by_id(module_id)
-            if profile.get(MODULES, module_id) is None:
-                profile.set(MODULES, module_id, False if module.choice_group else module.default_on)
-        self._set_choice_facts()
-        self._recheck()
+        self._apply_recommended()  # every opening, saved profile or not (K-2, K-8)
 
     def _by_id(self, module_id: str) -> Module:
         return next(m for m in self.modules if m.id == module_id)
@@ -346,9 +377,7 @@ class Overview:
     def steps_on(self, module: Module, items: list[Item]) -> list[str]:
         """The step ids that run: the saved answer, else the module's default (as ``OptimizeModule.selected``)."""
         saved = self.profile.section(module.profile_section)
-        item_default = getattr(module, "item_default", None)
-        return [item.id for item in items
-                if saved.get(item.id, item_default(self.ctx, item) if item_default else item.default)]
+        return [item.id for item in items if saved.get(item.id, self._step_default(self.ctx, module, item))]
 
     def text(self, row: Row) -> str:
         """The row as rich markup (``[x]`` escaped: never swallowed as a markup tag, v4.2.0 #8)."""

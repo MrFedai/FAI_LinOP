@@ -144,12 +144,13 @@ def test_debloat_row_counts_the_listed_apps_not_the_catalogue(make_ctx, tmp_path
     from fai_linop.ui.menu import ConsoleUI
     from fai_linop.ui.overview import Overview
 
-    ctx, _ = m9_ctx(make_ctx, tmp_path, installed={"gnome-tour", "gnome-weather", "gnome-maps"},
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed={"gnome-tour", "seahorse", "gnome-maps"},
                     profile='[modules]\n"debloat.gnome" = true\n\n'
-                            '["debloat.gnome"]\nremove = ["gnome-maps", "epiphany"]\n')  # not a first run
+                            '["debloat.gnome"]\nremove = ["gnome-maps", "epiphany"]\n')  # saved: not read (K-8)
     listed = candidates(ctx)
     assert len(listed) == 3 and len(catalogue()) == 13
     ov = Overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO()), [*modules(), GnomeDebloatModule()])
     ov.prepare()
-    assert ov.status(row(ov, "Remove apps")) == "1/3"  # epiphany is not installed here: neither counted nor shown
+    # the recommended entries listed here (seahorse is not one); epiphany is not installed: neither counted nor shown
+    assert ov.status(row(ov, "Remove apps")) == "2/3"
     assert "/13" not in ov.text(row(ov, "Remove apps"))

@@ -2,16 +2,24 @@
 
 ``recommended_selection`` gives the module ticks, ``recommended_state`` compares a profile with the set and
 ``apply_recommended`` writes the set into a profile object (module ticks and the listed answers only; saving is
-the caller's job). Deferred modules (D38 e) and modules not asked in the flow never take part.
+the caller's job). ``fresh_profile`` is the scratch profile the overview screen reads every module's own answers
+from (K-8, v4.4.0): the saved profile without those modules' sections, plus the set. Deferred modules (D38 e) and
+modules not asked in the flow never take part.
+
+The overview screen opens with this set on EVERY run (K-2, K-8, v4.4.0): its ticks and the modules' own answers
+never come from the saved profile, which is still read by ``linop apply`` / ``linop plan`` and as the defaults of
+``linop -m`` / ``linop menu``, and is written only when the screen starts.
 """
 
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
+
+import tomlkit
 
 from fai_linop.core.profile import MODULES, Profile
 from fai_linop.core.registry import DEFERRED
@@ -21,7 +29,9 @@ RECOMMENDED_TOML = Path(__file__).resolve().parent.parent / "data" / "recommende
 STEPS_MODULE = "optimize.steps"
 # Modules the flow does not ask (K-2, K-8): kept out of the comparison, never written.
 NOT_ASKED = frozenset({"fonts.manager", "debloat.review"})
-_ANSWER_SECTIONS = ("terminal", "shell", "packages", "debloat.gnome")
+# Answer sections of the set. debloat.gnome is not one (K-8, v4.4.0): the module is off in the set, its list opens
+# with the catalogue's recommended entries (debloat/gnome.py default_selection) and never changes the ★ state.
+_ANSWER_SECTIONS = ("terminal", "shell", "packages")
 _UNSET = object()
 
 
@@ -56,6 +66,8 @@ def _answers() -> dict[str, dict[str, Any]]:
 
 def recommended_state(profile: Profile, desktop: str | None,
                       applicable: Collection[str] | None = None) -> Literal["match", "differs"]:
+    """``match`` when the module ticks and the set's answers equal the set; another answer (a module's own
+    question, the debloat list) does not count."""
     for module_id, on in recommended_selection(desktop, applicable).items():
         if profile.module_enabled(module_id) != on:
             return "differs"
@@ -75,3 +87,17 @@ def apply_recommended(profile: Profile, desktop: str | None, applicable: Collect
         profile.set(MODULES, module_id, on)
     for section, values in _answers().items():
         profile.update(section, values)
+
+
+def fresh_profile(profile: Profile, sections: Iterable[str], desktop: str | None,
+                  applicable: Collection[str] | None = None) -> Profile:
+    """A scratch copy of ``profile`` without the tables ``sections`` (the modules' own answer sections), with the
+    set applied: a module's question defaults read from it are the set's / the catalogue's, never a saved answer
+    (K-8). Every other table (wallpaper, theme, approved repos, …) stays, so defaults that follow those settings
+    still do. Never saved; ``profile`` is not changed."""
+    doc = tomlkit.parse(profile.dumps())
+    for name in sections:
+        doc.pop(name, None)
+    scratch = Profile(profile.path, tomlkit.dumps(doc))
+    apply_recommended(scratch, desktop, applicable)
+    return scratch

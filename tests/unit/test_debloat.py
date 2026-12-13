@@ -142,7 +142,7 @@ def test_overview_counts_what_the_list_opens_with(make_ctx, tmp_path, profile, e
 def test_module_stays_off_in_the_recommended_set():
     from fai_linop.core.recommended import load, recommended_selection
     assert recommended_selection("desktop.gnome")["debloat.gnome"] is False
-    assert load()["debloat.gnome"]["remove"] == []
+    assert "debloat.gnome" not in load()  # K-8: no answers in the set; the list opens with default_selection
 
 
 def test_candidate_whose_own_impact_hits_a_protected_package_is_not_listed(make_ctx, tmp_path):

@@ -41,11 +41,24 @@ def test_a_empty_profile_gets_the_full_set(tmp_path):
     assert p.get("shell", "ohmyzsh") is True and p.get("shell", "zsh_theme") == "agnoster"  # K-3
     assert p.get("shell", "starship") is False
     assert p.get("packages", "groups") == ["base", "recommended"] and p.get("packages", "extra") == []
-    assert p.get("debloat.gnome", "remove") == []
+    assert p.section("debloat.gnome") == {}  # K-8: the list opens with its recommended entries (default_selection)
     for item in items_for("optimize.steps"):
         assert p.get("optimize.steps", item.id) is item.default
     assert recommended_state(p, "desktop.gnome") == "match"
     assert recommended_state(p, "desktop.kde") == "differs"
+
+
+def test_fresh_profile_drops_the_module_sections_and_keeps_the_rest(tmp_path):
+    from fai_linop.core.recommended import fresh_profile
+
+    text = ('[terminal]\nemulator = "kitty"\nkitty_theme = "dracula"\n\n'
+            '["desktop.gnome"]\nclipboard_indicator = false\n\n[wallpaper]\nmode = "file"\n')
+    saved = Profile(tmp_path / "p.toml", text)
+    scratch = fresh_profile(saved, {"terminal", "desktop.gnome"}, "desktop.gnome")
+    assert scratch.get("terminal", "emulator") == "terminator" and scratch.get("terminal", "kitty_theme") is None
+    assert scratch.section("desktop.gnome") == {} and scratch.get("wallpaper", "mode") == "file"
+    assert recommended_state(scratch, "desktop.gnome") == "match"
+    assert saved.dumps() == text  # the saved profile object is not changed
 
 
 def test_b_no_one_way_step(tmp_path):

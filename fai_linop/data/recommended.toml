@@ -35,5 +35,5 @@ starship = false
 groups = ["base", "recommended"]
 extra = []
 
-["debloat.gnome"]
-remove = []   # no app ticked
+# debloat.gnome has no answers here (K-8, v4.4.0): the module is off above; when it is ticked its list opens with the
+# catalogue's recommended entries (the debloat group of data/packages.toml, debloat/gnome.py default_selection).

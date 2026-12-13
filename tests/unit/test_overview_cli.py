@@ -67,3 +67,44 @@ def test_f_interrupted_run_warning_comes_before_the_screen(console, paths, monke
     assert run(console, ["--dry-run"], "q\n") == 0
     text = output(console)
     assert "run X was interrupted" in text and text.index("run X was interrupted") < text.index(SCREEN)
+
+
+# ------------------------------------------------------------------ K-2 / K-8 (v4.4.0): the saved profile
+SAVED_DEMO = '[modules]\n"demo.echo" = true\n\n["demo.echo"]\nword = "saved"\n\n[theme]\nmode = "light"\n'
+
+
+def test_g_screen_ignores_the_saved_ticks_and_answers(console, paths):
+    paths.default_profile.parent.mkdir(parents=True, exist_ok=True)
+    paths.default_profile.write_text(SAVED_DEMO, encoding="utf-8")
+    assert run(console, ["--dry-run"]) == 0
+    text = output(console)
+    assert "[ ] Demo" in text and "Start — 0 selected" in text  # not in the set: its own default (off)
+    assert "say saved" not in text
+    assert paths.default_profile.read_text(encoding="utf-8") == SAVED_DEMO  # dry run: never written
+
+
+def test_h_start_saves_the_selection_and_keeps_other_settings(console, paths):
+    paths.default_profile.parent.mkdir(parents=True, exist_ok=True)
+    paths.default_profile.write_text(SAVED_DEMO, encoding="utf-8")
+    assert run(console, [], "\n") == 0
+    saved = paths.default_profile.read_text(encoding="utf-8")
+    assert '"demo.echo" = false' in saved and 'word = "hello"' in saved  # the screen's selection
+    assert 'mode = "light"' in saved  # not a module answer: kept
+
+
+def test_i_quit_keeps_the_saved_profile(console, paths):
+    paths.default_profile.parent.mkdir(parents=True, exist_ok=True)
+    paths.default_profile.write_text(SAVED_DEMO, encoding="utf-8")
+    assert run(console, [], "q\n") == 0
+    assert paths.default_profile.read_text(encoding="utf-8") == SAVED_DEMO
+
+
+def test_j_apply_and_dash_m_still_read_the_saved_profile(console, paths):
+    paths.default_profile.parent.mkdir(parents=True, exist_ok=True)
+    paths.default_profile.write_text(SAVED_DEMO, encoding="utf-8")
+    assert run(console, ["--dry-run", "apply", "--yes"]) == 0
+    assert "say saved" in output(console)
+    console.file.seek(0)
+    console.file.truncate()
+    assert run(console, ["-m", "demo.echo", "--dry-run"], "y\n\ny\n") == 0  # Enter keeps the saved word
+    assert "say saved" in output(console)

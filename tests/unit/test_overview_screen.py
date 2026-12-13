@@ -199,13 +199,13 @@ def rendered(ov: Overview, cursor: int = 0) -> str:
 
 
 def test_a_enter_starts_with_the_opening_ticks(make_ctx):
-    ctx = context(make_ctx, SAVED)
+    ctx = context(make_ctx, SAVED)  # a saved profile: the screen still opens with the recommended set (K-2)
     ov = screen(ctx)
     opening = ov.selected()
     result = overview(ctx, ov.ui, modules(), key_source=script(ENTER))
     assert result.started
-    assert result.selected == opening == ["system.base", "terminal.kitty", "terminal.zsh", "desktop.gnome"]
-    assert result.answers["terminal.kitty"] == {"emulator": "kitty", "kitty_theme": "none"}
+    assert result.selected == opening == RECOMMENDED
+    assert result.answers["terminal.terminator"] == {"emulator": "terminator"}
     assert result.answers["terminal.zsh"] == {"name": "zsh"}
 
 
@@ -321,13 +321,13 @@ def test_g_boxes_are_not_swallowed_as_markup(make_ctx):
 def test_h_numbered_mode_gives_the_same_selection(make_ctx):
     ctx = context(make_ctx, SAVED)
     keyed = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO()), modules(),
-                     key_source=script(DOWN, DOWN, DOWN, SPACE, UP, UP, UP, ENTER))  # Applications on, Start
+                     key_source=script(DOWN, DOWN, DOWN, SPACE, UP, UP, UP, ENTER))  # Applications off, Start
     numbered = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("2\n\n")), modules())  # row 2 = Applications
     assert numbered.started and numbered.selected == keyed.selected
     assert numbered.answers == keyed.answers
-    assert "apps.install" in numbered.selected
+    assert "apps.install" not in numbered.selected
     plain = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("\n")), modules())  # empty Enter = Start
-    assert plain.selected == ["system.base", "terminal.kitty", "terminal.zsh", "desktop.gnome"]
+    assert plain.selected == RECOMMENDED  # the saved Kitty / Applications off are not read (K-2)
     recommended = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("r\n\n")), modules())
     assert recommended.selected == RECOMMENDED
     quit_ = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("q\n")), modules())
@@ -448,3 +448,136 @@ def test_optimize_step_list_with_arrow_keys(make_ctx):
     assert ov.profile.get("optimize.steps", steps[0].id) is (not first_on)
     on = sum(1 for i in steps if i.default) + (-1 if first_on else 1)
     assert f"{on}/{len(steps)}  ›" in ov.text(row(ov, "Optimize"))
+
+
+# ------------------------------------------------------------------ K-2 / K-8 / K-5 (v4.4.0): every opening
+def other_profile() -> str:
+    """A saved profile far from the set: Kitty + Fish, debloat on, other apps, other steps, other answers."""
+    flipped = "\n".join(f'"{i.id}" = {str(not i.default).lower()}' for i in items_for("optimize.steps"))
+    return f"""[modules]
+"system.base" = false
+"apps.install" = true
+"terminal.terminator" = false
+"terminal.kitty" = true
+"terminal.zsh" = false
+"terminal.fish" = true
+"debloat.gnome" = true
+"optimize.steps" = true
+"optimize.cleanup" = false
+
+[terminal]
+emulator = "kitty"
+kitty_theme = "dracula"
+
+[shell]
+name = "fish"
+zsh_theme = "robbyrussell"
+zsh_plugins = ["git"]
+
+[packages]
+groups = ["base"]
+extra = ["vlc"]
+aur_helper = "paru"
+
+["apps.install"]
+approved_repos = ["flathub"]
+
+["desktop.gnome"]
+clipboard_indicator = false
+
+["optimize.steps"]
+{flipped}
+
+[wallpaper]
+mode = "file"
+file = "/home/u/p.png"
+"""
+
+
+def test_k2_saved_profile_opens_with_the_recommended_set(make_ctx):
+    ctx = context(make_ctx, other_profile())
+    ov = screen(ctx)
+    p = ov.profile
+    assert ov.selected() == RECOMMENDED and ov.star() == "match"
+    assert "[x] ★ recommended settings" in rendered(ov)
+    assert ov.status(row(ov, "Terminal")) == "Terminator" and ov.status(row(ov, "Shell")) == "Zsh"
+    assert not p.module_enabled("debloat.gnome") and not p.module_enabled("terminal.kitty")
+    # K-8: the modules' own answers come from the set / the catalogue, never from the saved profile
+    assert p.get("terminal", "emulator") == "terminator" and p.get("terminal", "kitty_theme") == "none"
+    assert p.get("shell", "name") == "zsh" and p.get("shell", "zsh_theme") == "agnoster"
+    assert p.get("packages", "groups") == ["base", "recommended"] and p.get("packages", "extra") == []
+    assert p.get("desktop.gnome", "clipboard_indicator") is True
+    steps = items_for("optimize.steps")
+    assert all(p.get("optimize.steps", i.id) is i.default for i in steps)
+    assert ov.status(row(ov, "Optimize")) == f"{sum(1 for i in steps if i.default)}/{len(steps)}"
+    # not a module answer: kept as saved (Start saves it back unchanged)
+    assert p.get("shell", "zsh_plugins") == ["git"] and p.get("packages", "aur_helper") == "paru"
+    assert p.get("apps.install", "approved_repos") == ["flathub"]
+    assert p.get("wallpaper", "mode") == "file" and p.get("wallpaper", "file") == "/home/u/p.png"
+    assert ctx.profile.get("terminal", "emulator") == "kitty"  # the caller's profile is untouched
+    # a change -> [~]; the ★ row puts the set back
+    ov.toggle(row(ov, "Shell"))
+    assert ov.star() == "differs" and "[~] ★ recommended settings" in rendered(ov)
+    ov.recommended()
+    assert ov.star() == "match" and ov.selected() == RECOMMENDED
+
+
+def test_k2_numbered_mode_same_rule(make_ctx):
+    ctx = context(make_ctx, other_profile())
+    plain = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("\n")), modules())
+    assert plain.started and plain.selected == RECOMMENDED
+    assert plain.answers["terminal.terminator"] == {"emulator": "terminator"}
+    assert plain.profile is not None and plain.profile.get("shell", "zsh_theme") == "agnoster"
+    changed = overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("4\nr\n\n")), modules())  # Shell off, r, Start
+    assert changed.selected == RECOMMENDED
+
+
+def test_k8_debloat_list_opens_with_its_recommended_entries(make_ctx, tmp_path):
+    from m9kit import m9_ctx
+
+    from fai_linop.debloat.gnome import GnomeDebloatModule, candidates, default_selection
+
+    ctx, _ = m9_ctx(make_ctx, tmp_path, installed={"gnome-tour", "seahorse", "gnome-maps"},
+                    profile='[modules]\n"debloat.gnome" = true\n\n["debloat.gnome"]\nremove = []\n')
+    listed = [pid for pid, _ in candidates(ctx)]
+    ov = Overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO()), modules(GnomeDebloatModule))
+    ov.prepare()
+    assert not ov.profile.module_enabled("debloat.gnome")  # off in the set: nothing is removed
+    assert ov.profile.get("debloat.gnome", "remove") == default_selection(listed)
+    assert ov.status(row(ov, "Remove apps")) == f"{len(default_selection(listed))}/{len(listed)}" == "2/3"
+    assert ov.star() == "match"  # the list of a module that is off does not change the ★ row
+
+
+class Spinner:
+    def __init__(self) -> None:
+        self.texts: list[str] = []
+
+    def __call__(self, text: str) -> Spinner:
+        self.texts.append(text)
+        return self
+
+    def __enter__(self) -> Spinner:
+        return self
+
+    def __exit__(self, *exc: object) -> bool:
+        return False
+
+    def update(self, text: str) -> None:
+        self.texts.append(text)
+
+
+@pytest.mark.parametrize("verbose", [False, True])
+def test_k5_checking_line_has_no_counter_without_verbose(make_ctx, verbose):
+    import dataclasses
+
+    ctx = context(make_ctx)
+    ov = Overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO()), modules())
+    spinner = Spinner()
+    ov.console = SimpleNamespace(is_terminal=True, status=spinner)  # type: ignore[assignment]
+    ov.ctx = dataclasses.replace(ov.ctx, verbose=verbose)
+    ov.prepare()
+    assert spinner.texts[0] == "Checking this system…"
+    if verbose:
+        assert spinner.texts[1].startswith("Checking this system… 1/") and "System update" in spinner.texts[1]
+    else:
+        assert spinner.texts == ["Checking this system…"]
