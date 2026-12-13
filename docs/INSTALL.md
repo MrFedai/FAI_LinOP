@@ -73,4 +73,4 @@ which asks you itself. Running `sudo linop` is refused because it would break `$
 - `linop resume`: continue an interrupted run.
 - `linop reset`: Smart Factory Reset, typed confirmation `CLEAN`; always preceded by a verified backup (incl. `dconf dump /`).
 
-See [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) for messages and [`TESTING.md`](TESTING.md) for the owner's native checklist.
+See [`USAGE.md`](USAGE.md) for every command and the flow, [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) for messages and [`TESTING.md`](TESTING.md) for the owner's native checklist.

@@ -1,0 +1,197 @@
+# Usage — FAI_LinOP 4.3
+
+How a run works, every command and flag, examples with real output, and the modules that are out of the flow.
+Install and first run: [`INSTALL.md`](INSTALL.md) · messages: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) ·
+internals: [`ARCHITECTURE.md`](ARCHITECTURE.md) §4.
+
+From the cloned directory, `./setup.sh <arguments>` is the same as `linop <arguments>`.
+
+## How a run works
+
+`linop` opens ONE overview screen (D39): a `Start` row, a `★ recommended settings` row and one row per module in flow
+order. Ticks come from the saved profile, else from the recommended set. Space ticks a module, Enter opens a `›` row
+(the module's own questions) or starts, `i` shows what a row does, Esc goes back one screen, `q` or Ctrl+C quits without
+saving. A module that cannot apply here (other desktop, BlackArch off Arch) is dim with its reason.
+
+```mermaid
+flowchart TD
+    screen["overview screen<br/>tick modules, ★ = recommended set"] --> start["Start: selection saved to the profile"]
+    start --> plan["every ticked module: detect → validate → plan"]
+    plan --> summary["ONE summary<br/>file diffs + attention block:<br/>overwrites, package removals, ONE-WAY steps"]
+    summary --> review["AUR PKGBUILD reviews · Flathub yes"]
+    review --> confirm{"ONE confirmation<br/>default no when the attention block is not empty"}
+    confirm -- no --> stop["nothing changes, the selection stays saved"]
+    confirm -- yes --> pre["preflight + snapshot (once)"]
+    pre --> apply["apply every ticked module in order<br/>only the sudo password is asked"]
+    apply -. records .-> journal[("journal")]
+    journal -. drives .-> undo["linop rollback / linop resume"]
+```
+
+`--dry-run` stops after the summary. A failing module does not stop the next ones. Each module is re-planned right
+before it applies: a new overwrite, removal or ONE-WAY step that the summary did not show is not applied and is reported.
+Package installs are not promised to be rolled back (D6).
+
+`linop -m NAME` and `linop menu` keep the staged flow (D30, D37), one module at a time:
+
+```mermaid
+flowchart TD
+    ask{"yes / no<br/>(or the numbered pick)"} -- no --> next["next module"]
+    ask -- yes --> questions["module questions"]
+    questions --> summary["short summary of what changes"]
+    summary --> confirm{"second confirmation, only for<br/>package removal, file overwrite<br/>or a ONE-WAY step"}
+    confirm -- declined --> save
+    confirm -- "confirmed or not needed" --> first{"first module of the run<br/>that really changes something?"}
+    first -- yes --> pre["preflight + snapshot<br/>(once per run)"]
+    first -- no --> apply
+    pre --> apply["apply"]
+    apply --> verify["verify"]
+    verify --> save["save answers to the profile"]
+    save --> next
+```
+
+A package removal defaults to **no**. A dry run takes no snapshot and skips verification.
+
+## Modules, in execution order
+
+`linop -m list` prints this table for your machine (22 modules, plus the choice groups `terminal` and `shell`).
+
+| # | Name | Module | Notes |
+|---|---|---|---|
+| 1 | `base` | `system.base` | full upgrade, git and build tools |
+| 2 | `missing-drivers` | `hardware.drivers` | firmware from the distribution's own repository after a yes; no driver is changed |
+| 3 | `blackarch` | `security.blackarch` | Arch only; off by default; ONE-WAY |
+| 4 | `apps` | `apps.install` | application list by category |
+| 5 | `fonts` | `fonts.manager` | not asked in the flow: each module installs the fonts of its own dotfiles |
+| 6–9 | `terminator` · `kitty` · `alacritty` · `gnome-terminal` | `terminal.*` | choice group `terminal`: one pick |
+| 10, 12, 14 | `zsh` · `fish` · `bash` | `terminal.*` | choice group `shell`: one pick |
+| 15 | `starship` | `terminal.starship` | prompt, after Fish / Bash only |
+| 11, 13, 16, 17 | `kde` · `xfce` · `generic` · `gnome` | `desktop.*` | only the one matching the running desktop |
+| 18 | `review` | `debloat.review` | read-only; not asked in the flow: its reports are part of `optimize` |
+| 19 | `debloat` | `debloat.gnome` | GNOME apps to remove; none ticked by default |
+| 20 | `optimize` | `optimize.steps` | Safe + Recommended steps |
+| 21 | `cleanup` | `optimize.cleanup` | package cache, FAI_LinOP leftovers |
+| 22 | `snapshot` | `optimize.snapshot` | one snapshot of the finished system |
+
+Recommended set (★): System update · Applications (base + ★) · Terminator · Zsh without Oh-My-Zsh · settings of the
+running desktop · Optimize · Clean up · Snapshot. Off: Remove apps, Missing drivers, BlackArch, Starship.
+
+Applications: one preset, ★ `recommended` = 9 apps — Google Chrome, Telegram, LibreOffice, Visual Studio Code, Vim, btop,
+Fastfetch, Proton VPN, Timeshift. Every other app is listed, unticked; an installed app is never removed by deselecting it.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `linop` (or `linop install`) | overview screen (D39): tick modules, Start → one summary with an attention block → one confirmation → apply |
+| `linop --dry-run` | same screen and summary, then "Dry run: nothing was changed" |
+| `linop -m NAME` | one module only, e.g. `linop -m gnome --dry-run`; `linop -m list` shows names and numbers |
+| `linop menu` | numbered main menu (11 = full staged run), one module at a time: yes/no → its questions → short summary → apply; when a section finishes, Enter continues with the next one |
+| `linop plan` | dry run of the saved profile, no questions; nothing is written |
+| `linop apply [-y]` | apply the saved profile, one confirmation (`-y` / `--yes` skips it) |
+| `linop check` (or `linop --check`) | read-only compatibility report |
+| `linop dotfiles deploy\|diff\|capture [NAME ...]` | dotfile manager: repo → home with diff + backup; read-only diff; live → repo (never automatic); `deploy` and `capture` take `-y` |
+| `linop runs` | list journaled runs |
+| `linop rollback [RUN] [-y]` | undo a run (default: the newest that changed something) |
+| `linop resume [RUN] [-y]` | continue an interrupted run |
+| `linop clean [-y]` | delete old run folders: the last 20 runs stay, a run that rollback / resume still needs is never deleted; prints the list, one `[y/N]` |
+| `linop reset [--confirm CLEAN]` | Smart Factory Reset (D19): explicit plan, verified backup first, typed confirmation |
+
+Global flags: `-v` / `--verbose` (package names, full tables), `--profile PATH` (default `~/.config/linop/profile.toml`),
+`--version`. Without the bootstrap: `python3 main.py --dry-run` and `python3 main.py --check` reach the same CLI.
+
+Output is short by default (one line per action); everything is also written to the log file. The GNOME settings diff is
+short too: one line per changed dconf key (a list shows only the items it gains / loses); the full diff comes with `-v`
+and is always in the log file. File diffs are always shown.
+
+Without a terminal (pipes, tests, `LINOP_NUMBERED=1`) every list is numbered: a row number toggles, `r` = recommended,
+empty Enter = Start.
+
+## Examples
+
+| Stage | Command | What happens |
+|---|---|---|
+| See the modules | `linop -m list` | lists the 22 modules by number and name, plus the choice groups `terminal` and `shell` |
+| Try it safely | `linop --dry-run` | opens the overview screen, prints the one summary, changes nothing |
+| Preview the saved profile | `linop plan` | shows what `linop apply` would do; nothing is written |
+| Run it | `linop` | overview screen → one summary → one confirmation → apply |
+| Run one module | `linop -m debloat` | GNOME debloat only: installed candidates in one list (↑/↓, Space, Enter); add `--dry-run` to preview |
+| Pick from a menu | `linop menu` | numbered main menu |
+| Run unattended | `linop apply --yes` | applies the saved profile without asking; **this changes the system** |
+
+Real output on the owner's machine (Ubuntu 26.04, GNOME, Wayland; v4.3.1, no saved profile, numbered form, dry runs,
+abridged with `…`):
+
+```text
+$ linop --dry-run
+FAI_LinOP 4.3.1
+Operating System: Ubuntu
+Version: 26.04
+Desktop: GNOME
+…
+FAI_LinOP 4.3.1 — choose what to apply
+  ✔ Start — 8 selected  (Enter)
+  [x] ★ recommended settings  (r)
+  1. [x] System update
+  2. [x] Applications     9/84  ›
+  3. [x] Terminal         Terminator  ›
+  4. [x] Shell            Zsh  ›
+  5. [x] GNOME settings
+  6. [ ] Remove apps      0/7  ›
+  7. [x] Optimize         8/10  ›
+  8. [x] Clean up         2/2  ›
+  9. [x] Snapshot
+    Missing drivers — nothing to install
+    BlackArch — Arch only
+    Starship — for Fish / Bash only
+Numbers to tick / untick (1 3 5-7), o <n> = open, i <n> = details, r = recommended, Enter = start, q = quit:
+[*] Base system: 2 change(s)
+  • Refresh the apt package database (sudo)
+  • Upgrade all packages with apt (sudo)
+[*] Applications: 1 change(s)
+  • Install 1 package(s) with apt (sudo)
+[*] Terminator: 3 change(s)
+  • Deploy terminator/config to ~/.config/terminator/config byte-identical
+      --- live:~/.config/terminator/config
+      +++ repo:configs/terminator/config (rendered)
+…
+[*] System snapshot: 1 change(s)
+  • Take a system snapshot (Timeshift will be installed by Applications)
+! Attention:
+!   overwrites 4 files: ~/.config/terminator/config, ~/.config/fontconfig/conf.d/50-linop-fallback.conf,
+~/.zshrc, your GNOME settings (a backup is kept; linop rollback restores it)
+Dry run: nothing was changed.
+
+$ linop -m debloat --dry-run
+…
+   pick from the installed GNOME extras; removals are not rolled back
+>> Remove GNOME apps you do not use? [y/n] (n):
+
+$ linop plan
+…
+No changes planned.
+Dry run: nothing was changed.
+
+$ linop -m gaming
+! Gaming: applications and GameMode (gaming.setup): deferred: gaming is deferred for now; the code is kept
+```
+
+## Deferred modules
+
+These modules are out of the flow (D38). Their code is kept and saved profile answers are ignored, not deleted.
+`linop -m <name>` prints the reason and changes nothing.
+
+| Module | Why |
+|---|---|
+| `desktop.hyprland` | out of the flow; `configs/hypr` stays byte-identical in the repository |
+| `display.monitors` | monitors are set in GNOME Settings; detection and the report stay (`linop check`) |
+| `security.firewall` | the firewall could break the system; configure it manually |
+| `security.hardening` | sysctl / Firejail hardening could break the system; configure it manually |
+| `security.ssh` | SSH hardening could break the system; configure it manually |
+| `security.hardened` | Hardened Mode (OpenSnitch, USBGuard) could break the system; configure it manually |
+| `security.scan` | the security scans could break the system; configure them manually |
+| `gaming.drivers` | FAI_LinOP does not install, change or remove drivers (NVIDIA modeset included) |
+| `gaming.setup` | gaming is deferred for now |
+| `security.tools` | security tools are picked in the application list (Cybersecurity category, v4.1.1) |
+
+Missing drivers are handled by `hardware.drivers`: it installs firmware from the distribution's own repository after a
+yes, and no driver is changed. Profile keys of the deferred modules: [`MIGRATION.md`](MIGRATION.md).
