@@ -115,7 +115,9 @@ def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolate
     assert "gno.conf · font Adwaita Sans" in msgs and "note: " in msgs
     # D39: a dry run applies nothing, so no module `result` event (which carried the "(D6)" rollback notes);
     # the attention block's rollback hint is in the log instead
-    assert "linop rollback restores it" in msgs
+    assert "linop rollback restores" in msgs
+    # v4.3.2 K-1: a file diff is one line per file on the screen ("+3 −7 lines"), the log file keeps it whole
+    assert not re.search(r"^\s+[-+]\[org/gnome", text, re.M)
 
 
 @pytest.mark.parametrize("machine", sorted(MACHINES))
@@ -221,7 +223,7 @@ def test_helper_step_shows_only_with_verbose(make_ctx, console, paths):
 
 def test_dconf_diff_is_one_line_per_key_full_diff_with_verbose_and_in_the_log(make_ctx, console, paths):
     """Owner 2026-12-11: the dconf action prints one line per changed key; -v prints the full diff; the log file
-    always holds the full diff. A file overwrite keeps its full diff (D10)."""
+    always holds the full diff. A file overwrite is ONE line (v4.3.2 K-1)."""
     full = "-[s] apps=['a', 'b']\n+[s] apps=['a', 'c']\n-[s] n=1\n+[s] n=2\n"
     short = [("s apps: + c · − b", "s apps: + 1 · − 1"), ("s n: 1 → 2", "s n: 1 → 2")]
     plan = Plan("demo.short", [Action("dconf:gno.conf", "Load gno.conf", kind="dconf", diff=full, diff_short=short),
@@ -231,8 +233,9 @@ def test_dconf_diff_is_one_line_per_key_full_diff_with_verbose_and_in_the_log(ma
     text = output(console)
     assert "s apps: + c · − b" in text and "s n: 1 → 2" in text
     assert "+[s] apps" not in text and "-[s] n=1" not in text
-    assert "-old" in text and "+new" in text  # D10: the file diff is unchanged
-    assert "+[s] apps=['a', 'c']" in paths.log_file("test-run").read_text(encoding="utf-8")
+    assert "1 line changed" in text and "-old" not in text and "+new" not in text  # K-1: one line per file
+    log_text = paths.log_file("test-run").read_text(encoding="utf-8")
+    assert "+[s] apps=['a', 'c']" in log_text and "-old\\n+new" in log_text  # the log file: every diff in full
     narrow = Console(file=io.StringIO(), width=30)
     Reporter(RunLog(narrow)).show_plan(Demo(), Plan("demo.short", [Action(
         "d", "Load", kind="dconf", diff=full, diff_short=[("folders/devtools apps: + aaaa, bbbb, cccc", "folders/d…: + 3")])]),
@@ -241,6 +244,58 @@ def test_dconf_diff_is_one_line_per_key_full_diff_with_verbose_and_in_the_log(ma
     verbose = Console(file=io.StringIO(), width=200)
     Reporter(RunLog(verbose, verbose=True)).show_plan(Demo(), plan, True)
     assert "+[s] apps=['a', 'c']" in output(verbose) and "-[s] n=1" in output(verbose)
+    assert "-old" in output(verbose) and "+new" in output(verbose)  # -v: the full file diff (D10)
+
+
+# ------------------------------------------------------------------ v4.3.2 O1: summary lines never wrap
+LONG = "Install the very long list of applications " + "and their fonts " * 8 + "(sudo)"
+DIFF = "--- /x/.zshrc\n+++ /x/.zshrc\n" + "-old\n" * 7 + "+new\n" * 3
+
+
+def demo_plan() -> Plan:
+    reports = [Action(f"report.{n}", f"{n.title()} report (read-only)", kind="report", argv=("true",))
+               for n in ("boot", "network", "disk", "memory", "services", "autostart")]
+    return Plan("demo.short", [Action("long", LONG, argv=("true",)),
+                               Action("zshrc", "Write ~/.zshrc", kind="file", diff=DIFF), *reports],
+                notes=["storage health: smartctl not installed — check skipped " + "because the package " * 5])
+
+
+@pytest.mark.parametrize("width", [60, 80])
+def test_summary_lines_never_wrap(width, tmp_path):
+    """60 and 80 columns: every summary line is one terminal line (rows = logical lines), cut with "…"."""
+    narrow = Console(file=io.StringIO(), width=width, force_terminal=False, highlight=False)
+    log = RunLog(narrow, tmp_path / "log.jsonl")
+    Reporter(log).show_plans([(Demo(), demo_plan())], False)
+    lines = output(narrow).splitlines()
+    # [*] head · 6 read-only reports · long action · file action · its diff line · note · the -v hint
+    assert len(lines) == 7, lines
+    assert all(len(line) <= width for line in lines)
+    assert lines[1] == "  • 6 read-only reports" and "Boot report" not in output(narrow)
+    assert lines[2].endswith("…") and lines[3] == "  • Write ~/.zshrc"
+    assert lines[4].strip() == "/x/.zshrc: +3 −7 lines"
+    assert lines[-1].strip() == "-v shows the full diff"
+    log.close()
+    events = "\n".join(str(e) for e in read_log(tmp_path / "log.jsonl"))
+    assert LONG in events and "+new" in events and "Boot report (read-only)" in events  # the file is never cut
+
+
+def test_verbose_summary_gives_the_full_text(tmp_path):
+    wide = Console(file=io.StringIO(), width=60, force_terminal=False, highlight=False)
+    Reporter(RunLog(wide, verbose=True)).show_plans([(Demo(), demo_plan())], True)
+    text = output(wide).replace("\n", " ")
+    assert "(sudo)" in text and "Boot report (read-only)" in text and "+new" in text
+    assert "-v shows the full diff" not in text
+
+
+@pytest.mark.parametrize("diff, text", [
+    ("--- a\n+++ b\n-x\n+y\n", "1 line changed"),
+    ("--- a\n+++ b\n-x\n-y\n+z\n", "+1 −2 lines"),
+    ("--- a\n+++ b\n+x\n+y\n", "+2 lines"),
+    ("--- a\n+++ b\n-x\n-y\n+u\n+v\n", "2 lines changed"),
+])
+def test_stat_text_counts_added_and_removed_lines(diff, text):
+    from fai_linop.dotfiles.diff import stat_text
+    assert stat_text(diff) == text
 
 
 def test_rollback_sentence_is_one_footnote_without_code(make_ctx, console):

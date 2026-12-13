@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from fai_linop.core.errors import ExitCode, LinopError, UserAbort
-from fai_linop.core.log import brief
+from fai_linop.core.log import FULL_DIFF_HINT, brief
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Question, Review
 from fai_linop.core.preflight import Preflight
 from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, MODULES, approved_repos
@@ -331,6 +331,8 @@ class StagedFlow(_Base):
             ctx.log.info(f"{module.title}: would overwrite {names}")
         elif overwrites:
             self.ui.detail("a backup is kept; linop rollback restores it")
+            if not ctx.verbose:  # the summary showed one line per file (v4.3.2 K-1)
+                self.ui.detail(FULL_DIFF_HINT)
             if not self.ui.confirm(overwrite_prompt(overwrites), True):
                 ctx.journal.record(module.id, MODULE, SKIPPED, phase="confirm", message="overwrite not confirmed")
                 return ModuleResult(module.id, status=SKIPPED, messages=["not confirmed"])
@@ -541,13 +543,15 @@ def attention(plan: Plan) -> list[tuple[str, str]]:
 
 
 def attention_lines(keys: Sequence[tuple[str, str]]) -> list[str]:
-    """``overwrites 2 files: ~/.zshrc, ~/.p10k.zsh`` · ``removes 3 packages: a, b, c`` · ``one-way: <step>``."""
+    """``overwrites 2 files (…):`` + one line per file (v4.3.2) · ``removes 3 packages: a, b, c`` ·
+    ``one-way: <step>``."""
     lines: list[str] = []
     overwrites = list(dict.fromkeys(t for k, t in keys if k == "overwrite"))
     if overwrites:
         plural = "s" if len(overwrites) != 1 else ""
-        lines.append(f"overwrites {len(overwrites)} file{plural}: {', '.join(overwrites)} "
-                     "(a backup is kept; linop rollback restores it)")
+        lines.append(f"overwrites {len(overwrites)} file{plural} "
+                     f"(linop rollback restores {'them' if plural else 'it'}):")
+        lines += [f"  {target}" for target in overwrites]
     removes = list(dict.fromkeys(t for k, t in keys if k == "remove"))
     if removes:
         plural = "s" if len(removes) != 1 else ""

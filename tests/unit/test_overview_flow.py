@@ -121,9 +121,9 @@ def test_overwrite_shows_the_diff_names_the_file_and_defaults_to_no(make_ctx, co
     ctx, events = make_ctx(), []
     outcome, ui = run(ctx, [Step("shell", events, overwrite())], "y\n", events)
     text = output(console)
-    assert "+new" in text and "-old" in text  # D10: the diff is in the summary
-    assert "Attention:" in text and "overwrites 1 file: ~/.zshrc" in text
-    assert text.index("+new") < text.index("Attention:") < text.index("Apply 1 module?")
+    assert "+new" not in text and "1 line changed" in text  # K-1: one line per file, the full diff with -v
+    assert "Attention:" in text and "overwrites 1 file (linop rollback restores it):\n!     ~/.zshrc" in text
+    assert text.index("1 line changed") < text.index("Attention:") < text.index("Apply 1 module?")
     assert ui.defaults == [False]
     assert ("write", "zshrc") in [c.argv for c in ctx.runner.executed_mutating]
 
@@ -229,7 +229,7 @@ def test_dry_run_shows_the_summary_and_changes_nothing(make_ctx, console):
     before = ctx.profile.path.read_bytes() if ctx.profile.path.exists() else None
     outcome, ui = run(ctx, [Step("alpha", events), Step("shell", events, overwrite(), order=20)], "", events)
     text = output(console)
-    assert "run alpha" in text and "+new" in text and "overwrites 1 file: ~/.zshrc" in text
+    assert "run alpha" in text and "1 line changed" in text and "!     ~/.zshrc" in text
     assert "Dry run: nothing was changed" in text
     assert ctx.runner.executed_mutating == [] and not [e for e in events if e.startswith(("confirm:", "apply:"))]
     assert (ctx.profile.path.read_bytes() if ctx.profile.path.exists() else None) == before

@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 
 import pytest
+from rich.console import Console
 
 from fai_linop.core.flow import BatchFlow
 from fai_linop.core.log import RunLog
@@ -56,9 +57,11 @@ def three(*extra: Action) -> list[Mod]:
 
 def test_same_target_and_diff_shows_once(console, log):  # a
     text = show(console, log, three())
-    assert text.count("<alias>JetBrains Mono</alias>") == 1
     assert text.count("write the font fallback file") == 1
-    assert text.count(FONT) == 2  # the two header lines of the one diff, not one per module
+    assert text.count(f"{FONT}: +1 line") == 1  # the one diff line (v4.3.2 K-1), not one per module
+    wide = Console(file=io.StringIO(), width=200)
+    full = show(wide, RunLog(wide, verbose=True), three(), verbose=True)
+    assert full.count("<alias>JetBrains Mono</alias>") == 1  # -v: the full diff, once
 
 
 def test_same_command_shows_once(console, log):  # b
@@ -68,7 +71,10 @@ def test_same_command_shows_once(console, log):  # b
 def test_same_target_other_content_shows_both(console, log):  # c
     other = DIFF.replace("JetBrains Mono", "Fira Code")
     text = show(console, log, [Mod("a", font_write()), Mod("b", font_write(other))])
-    assert "JetBrains Mono" in text and "Fira Code" in text
+    assert text.count(f"{FONT}: +1 line") == 2  # one line per write (v4.3.2 K-1)
+    wide = Console(file=io.StringIO(), width=200)
+    full = show(wide, RunLog(wide, verbose=True), [Mod("a", font_write()), Mod("b", font_write(other))], True)
+    assert "JetBrains Mono" in full and "Fira Code" in full
 
 
 def test_fully_dropped_module_keeps_a_truthful_header(console, log):  # d

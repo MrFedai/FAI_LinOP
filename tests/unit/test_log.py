@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import io
+
+from rich.console import Console
+
 from fai_linop.core.log import Masker, RunLog, read_log
 from helpers import output
 
@@ -20,6 +24,21 @@ def test_log_file_gets_everything_console_stays_short(tmp_path, console):
     shown = output(console)
     assert "installing zsh" in shown and "package list" not in shown  # details only with -v (D30)
     assert "! slow network" in shown and "✗ failed" in shown and "✓ done" in shown
+
+
+def test_one_line_cuts_the_screen_not_the_file(tmp_path):
+    """v4.3.2: a summary row is one terminal line ("…"); the log file and -v keep the whole text."""
+    text = "Install " + "package " * 20 + "end"
+    narrow = Console(file=io.StringIO(), width=40, force_terminal=False)
+    with RunLog(narrow, tmp_path / "l.jsonl") as log:
+        log.info(text, one_line=True)
+    shown = output(narrow).splitlines()
+    assert len(shown) == 1 and shown[0].endswith("…") and len(shown[0]) <= 40
+    assert read_log(tmp_path / "l.jsonl")[0]["msg"] == text
+    wide = Console(file=io.StringIO(), width=40, force_terminal=False)
+    with RunLog(wide, verbose=True) as log:
+        log.info(text, one_line=True)
+    assert output(wide).replace("\n", " ").split() == text.split()  # -v: the full text, wrapped
 
 
 def test_verbose_shows_details(tmp_path, console):

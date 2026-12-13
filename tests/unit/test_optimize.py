@@ -238,6 +238,25 @@ def test_reports_are_read_only_and_summarise(make_ctx, tmp_path):
     assert found["report.network"] == "1 interface(s) up, default route: yes, DNS: ok"
     assert found["report.disk"].startswith("nvme0n1: PASSED")
     assert found["report.memory"].startswith("RAM 16000 MiB, available 8000 MiB")
+    # v4.3.2 K-2: one short line per report, the log file named once at the end; -v keeps the long summary
+    text = output(ctx.log.console)
+    for line in ("Boot 12.3s · 0 failed", "Network 1 up · route ok · DNS ok", "Disk nvme0n1 PASSED",
+                 "Memory 8000/16000 MiB free · swap 0/0 MiB"):
+        assert line in text, line
+    assert "(full output in the log)" not in text and "slowest" not in text
+    assert text.count("Full report output: ") == 1
+    assert text.index("Full report output: ") > text.index("Memory 8000/16000")
+
+
+def test_reports_verbose_keep_the_long_summary(make_ctx, tmp_path):
+    ctx, runner = m9_ctx(make_ctx, tmp_path)
+    ctx.log.verbose = ctx.verbose = True
+    runner.on(["systemd-analyze", "time", "--no-pager"],
+              stdout="Startup finished in 3.1s (kernel) + 9.2s (userspace) = 12.3s\n")
+    runner.on(["systemd-analyze", "blame", "--no-pager"], stdout="5.0s slow.service\n")
+    run(steps(), ctx, only("boot"))
+    text = output(ctx.log.console)
+    assert "boot 12.3s; 0 failed unit(s); slowest: slow.service 5.0s" in text and "5.0s slow.service" in text
 
 
 def test_disk_report_without_smartctl_is_reported(make_ctx, tmp_path):

@@ -12,6 +12,7 @@ import pytest
 from fai_linop.cli import main
 from fai_linop.core.errors import BackupError, PlanError
 from fai_linop.core.journal import read_journal
+from fai_linop.core.log import read_log
 from fai_linop.core.runner import FakeRunner
 from fai_linop.dotfiles import capture as cap
 from fai_linop.dotfiles import deploy as dep
@@ -99,7 +100,9 @@ def test_overwrite_shows_diff_and_journals_backup_before_writing(make_ctx, isola
     plan, result = deploy(ctx, isolated_home)
     assert result.written == ["terminator"] and target.read_bytes() == TERMINATOR
     text = output(console)
-    assert '-    background_color = "#000000"' in text and '+    background_color = "#241f31"' in text
+    assert "terminator: update ~/.config/terminator/config, 1 line changed (backup first)" in text  # K-1
+    log_text = ctx.log.path.read_text(encoding="utf-8")  # the full diff: always in the log file (D10)
+    assert '-    background_color = \\"#000000\\"' in log_text and '+    background_color = \\"#241f31\\"' in log_text
     assert seen and seen[0]["backup"] and seen[0]["before"] != seen[0]["after"]
     record = ctx.backup.get(target)
     assert record is not None and b"#000000" in Path(record.copy).read_bytes()
@@ -250,7 +253,21 @@ def test_cli_deploy_asks_and_no_means_nothing(console, isolated_home):
     assert run(console, "dotfiles", "deploy", "terminator", stdin="n\n") == 0
     assert target.read_bytes() == b"mine\n"
     text = output(console)
-    assert "-mine" in text and "Nothing written." in text
+    assert "Nothing written." in text
+    # v4.3.2 K-1: one line per file, the full diff with -v and always in the log file
+    assert "-mine" not in text and "terminator: update ~/.config/terminator/config, +" in text
+    assert "-v shows the full diff" in text
+
+
+def test_cli_full_diff_with_verbose_and_always_in_the_log(console, isolated_home, paths):
+    target = isolated_home / ".config/terminator/config"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"mine\n")
+    assert run(console, "dotfiles", "diff") == 0
+    assert "-mine" not in output(console)
+    assert "-mine" in "\n".join(str(e) for e in read_log(sorted(paths.logs_dir.glob("*.jsonl"))[-1]))
+    assert run(console, "-v", "dotfiles", "diff") == 0
+    assert "-mine" in output(console) and "+[global_config]" in output(console)
 
 
 def test_cli_diff_is_read_only(console, isolated_home, paths):
@@ -259,7 +276,7 @@ def test_cli_diff_is_read_only(console, isolated_home, paths):
     target.write_bytes(b"mine\n")
     assert run(console, "dotfiles", "diff") == 0
     assert target.read_bytes() == b"mine\n" and not paths.runs_dir.exists()
-    assert "+[global_config]" in output(console)
+    assert "terminator: update ~/.config/terminator/config" in output(console)  # one line per file (K-1)
 
 
 def test_cli_capture_needs_explicit_consent(console, isolated_home, repo_copy, monkeypatch):

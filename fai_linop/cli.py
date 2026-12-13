@@ -33,7 +33,7 @@ from fai_linop.core.backup import BackupStore
 from fai_linop.core.errors import ExitCode, LinopError
 from fai_linop.core.flow import BatchFlow, OverviewFlow, StagedFlow
 from fai_linop.core.journal import Journal
-from fai_linop.core.log import RunLog
+from fai_linop.core.log import FULL_DIFF_HINT, RunLog
 from fai_linop.core.module import Context, Module
 from fai_linop.core.preflight import Preflight, ensure_linux, refuse_root
 from fai_linop.core.profile import Profile
@@ -427,8 +427,11 @@ def run_dotfiles(ctx: Context, args: argparse.Namespace, ui: ConsoleUI) -> int:
     if not names:
         log.info("No dotfiles selected (your profile selects none and no name was given).")
         return int(ExitCode.OK)
+    # one line per file (v4.3.2 K-1); the full diff with -v and always in the log file (D10)
     dot_deploy.show(plan, log, verbose=ctx.verbose or action == "diff")
     pending = plan.pending
+    if pending and not ctx.verbose:
+        ui.detail(FULL_DIFF_HINT)
     if action == "diff" or not pending:
         if not pending:
             log.success("Dotfiles are up to date: nothing to write.")

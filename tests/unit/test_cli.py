@@ -109,7 +109,7 @@ def test_menu_entries_without_modules_say_not_available(console, paths):
     assert "1. Personal Configuration" in text and "10. Compatibility Check" in text and "0. Exit" in text
     assert "Terminal & Shell: not available yet" in text
     assert "Full staged run: not available yet" in text
-    assert "Operating System: unknown Linux" in text  # system header above the menu (SYS-014)
+    assert "unknown Linux · " in text  # system header above the menu (SYS-014), one line (v4.3.2)
     assert "Compatibility" in text  # the check entry ran
     assert "✓" not in text  # no fake success
 

@@ -132,19 +132,19 @@ def plan_deploy(names: Iterable[str], inputs: Inputs, *, home: Path, repo_root: 
 
 
 def show(plan: DeployPlan, log: RunLog, *, verbose: bool = False) -> None:
-    """One line per file; the diff of every file that would be OVERWRITTEN is always shown (D10)."""
-    detail = log.info if verbose else log.debug
+    """ONE line per file (``+3 −7 lines``, v4.3.2 K-1); the full diff with -v and always in the log file (D10).
+    ``verbose``: also list the files that are up to date (``linop dotfiles diff``)."""
     for note in plan.notes:
         log.info(note)
     for change in plan.changes:
         if change.status == SAME:
-            detail(change.summary)
+            if verbose:
+                log.info(change.summary, one_line=True)
+            else:
+                log.debug(change.summary)
             continue
-        log.info(change.summary)
-        if change.status == UPDATE:
-            log.info(change.diff.rstrip("\n"))
-        else:  # a new file overwrites nothing: its full content only with -v
-            detail(change.diff.rstrip("\n"))
+        log.info(change.summary, one_line=True)
+        log.debug(change.diff.rstrip("\n"))  # the log file always, the console with -v
     plan.shown = True
 
 

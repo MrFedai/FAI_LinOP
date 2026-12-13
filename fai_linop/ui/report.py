@@ -1,7 +1,9 @@
 """Coloured output (SYS-029): plan summaries and the final run summary (SYS-030).
 
-Short by default (one line per action, D30); ``-v`` adds details (package names) and tables. File diffs are
-always shown (D10). Everything printed also goes to the log file through ``RunLog``.
+Short by default (one line per action, D30), and every summary line is ONE terminal line, cut with "…" (v4.3.2);
+``-v`` adds details (package names), tables and the full text. A file diff is one line per file
+(``~/.zshrc: +3 −7 lines``, K-1), the full diff with ``-v`` and always in the log file (D10). Everything printed also
+goes to the log file through ``RunLog``.
 """
 
 from __future__ import annotations
@@ -14,9 +16,11 @@ from rich.table import Table
 
 from fai_linop import DISPLAY_NAME, __version__
 from fai_linop.core.flow import overwrite_target
-from fai_linop.core.log import NOTE_PREFIX, RunLog, needs_attention, plain, short_note
+from fai_linop.core.log import FULL_DIFF_HINT, NOTE_PREFIX, RunLog, needs_attention, plain, print_line, short_note
 from fai_linop.core.module import Action, Module, ModuleResult, Plan
 from fai_linop.detect.system import SystemInfo
+from fai_linop.dotfiles.diff import stat_text
+from fai_linop.ui.keys import detail_text
 
 STATUS_STYLE = {"completed": "green", "skipped": "yellow", "failed": "bold red", "partial": "yellow"}
 ROLLBACK_NOTE = re.compile(r"\bnot rolled back automatically\b")  # "package installs are not rolled back …"
@@ -53,6 +57,24 @@ def system_facts(info: SystemInfo) -> list[tuple[str, str, str]]:
         ("GPU", gpu_value, gpu_status),
         ("Monitors", mon_value, mon_status),
     ]
+
+
+def system_line(info: SystemInfo) -> str:
+    """The one-line header (v4.3.2): ``Ubuntu 26.04 · GNOME (Wayland) · apt``. A missing package manager stays on
+    the line (``apt missing``); GPU and monitors only with -v and in `linop check`."""
+    d, pm, s = info.distribution, info.package_manager, info.session
+    system = f"{d.display_name} {d.version}" if d.version and d.version not in d.display_name else d.display_name
+    session = {"x11": "X11", "tty": "TTY", "ssh": "SSH"}.get(s.session_type, s.session_type.capitalize())
+    if s.remote and s.session_type != "ssh":
+        session += " over SSH"
+    desktop = f"{s.desktop_name if s.desktop else 'no desktop'} ({session})"
+    if pm.consistent:
+        manager = pm.name
+    elif pm.expected:
+        manager = f"{pm.expected} missing"
+    else:
+        manager = "no package manager"
+    return " · ".join((system, desktop, manager))
 
 
 def system_details(info: SystemInfo) -> list[tuple[str, str]]:
@@ -129,17 +151,22 @@ class Reporter:
     def __init__(self, log: RunLog) -> None:
         self.log = log
         self.console = log.console
+        self._short_diffs = False  # a file diff was shown as one line (show_plans prints the -v hint once)
 
     def header(self) -> None:
         self.log.record("info", f"{DISPLAY_NAME} {__version__}")
         self.console.print(f"[bold cyan]{DISPLAY_NAME}[/] [dim]{__version__}[/]")
 
     def system_header(self, info: SystemInfo) -> None:
-        """Brief §8 header above the menu (SYS-014): one line per fact, short (D30)."""
+        """Brief §8 header above the menu (SYS-014): ONE line by default (v4.3.2); -v one line per fact (GPU,
+        monitors too). The log file always gets every fact."""
         self.log.record("info", "system", **{label: value for label, value, _ in system_facts(info)},
                         support=info.support)
-        for label, value, _ in system_facts(info):
-            self.console.print(f"{label}: {escape(value)}", highlight=False)
+        if self.verbose:
+            for label, value, _ in system_facts(info):
+                self.console.print(f"{label}: {escape(value)}", highlight=False)
+        else:
+            print_line(self.console, self.log.masker.mask(system_line(info)))
         if info.support != "supported":
             self.log.warning(f"Support level: {info.support} — {info.distribution.reason}")
         if info.virtualisation.live:
@@ -186,8 +213,17 @@ class Reporter:
         else:
             count = plan_count(Plan(plan.module_id, shown))
         self.log.record("info", f"{module.title}: {count}")
-        self.console.print(f"[*] {self.log.masker.mask(module.title)}: {count}",
-                           style="bold green", markup=False, highlight=False)
+        head = f"[*] {self.log.masker.mask(module.title)}: {count}"
+        if self.verbose:
+            self.console.print(head, style="bold green", markup=False, highlight=False)
+        else:
+            print_line(self.console, head, "bold green")
+        reports = [a for a in shown if a.kind == "report" and not a.one_way]
+        if len(reports) > 1 and not self.verbose:  # read-only steps: ONE line, their names with -v (v4.3.2)
+            self.log.record("info", f"  • {len(reports)} read-only reports",
+                            actions=[a.id for a in reports], names=[a.description for a in reports])
+            print_line(self.console, f"  • {len(reports)} read-only reports")
+            shown = [a for a in shown if a not in reports]
         for action in shown:
             marks = []
             if action.one_way:
@@ -198,22 +234,35 @@ class Reporter:
                 marks.append("sudo")
             suffix = f" ({', '.join(marks)})" if marks else ""
             line = f"  • {action.description}{suffix}"
-            # one line per action the user sees (D30): a helper step (restart, reload, chmod) only with -v
-            show = self.log.debug if action.helper and not action.one_way else self.log.info
-            show(line, action=action.id, kind=action.kind)
+            # one line per action the user sees (D30), never wrapped (v4.3.2): a helper step (restart, reload,
+            # chmod) only with -v
+            if action.helper and not action.one_way:
+                self.log.debug(line, action=action.id, kind=action.kind)
+            else:
+                self.log.info(line, one_line=True, action=action.id, kind=action.kind)
             for detail in action.details:
                 self.log.debug(f"      {detail}")
-            if action.diff:  # always shown (D10); the log file always gets the full diff
+            if action.diff:  # the log file always gets the full diff (D10)
                 self.log.record("info", f"diff for {action.id}", diff=action.diff)
-                if action.diff_short and not self.verbose:  # dconf: one line per key, full diff with -v
-                    self.short_diff(action.diff_short)
-                    continue
-                for line in action.diff.splitlines():
-                    style = "green" if line.startswith("+") else "red" if line.startswith("-") else "dim"
-                    self.console.print(f"      {self.log.masker.mask(line)}", style=style, markup=False,
-                                       highlight=False)
+                self.diff(action)
         for note in plan.notes:
             self.note(note)
+
+    def diff(self, action: Action) -> None:
+        """A file diff (D10, v4.3.2 K-1): ONE line per file by default (``~/.zshrc: +3 −7 lines``); dconf keys one
+        line per key (owner 2026-12-11); the full diff with -v."""
+        if not self.verbose:
+            if action.diff_short:
+                self.short_diff(action.diff_short)
+            else:
+                target = overwrite_target(action) or action.id
+                print_line(self.console, f"      {self.log.masker.mask(target)}: {stat_text(action.diff or '')}",
+                           "yellow")
+                self._short_diffs = True
+            return
+        for line in (action.diff or "").splitlines():
+            style = "green" if line.startswith("+") else "red" if line.startswith("-") else "dim"
+            self.console.print(f"      {self.log.masker.mask(line)}", style=style, markup=False, highlight=False)
 
     def short_diff(self, pairs: Sequence[tuple[str, str]]) -> None:
         """One line per changed key: the full line when it fits the terminal, else the compact one, cut with "…"."""
@@ -236,8 +285,8 @@ class Reporter:
             self.console.print(self.log.masker.mask(f"{NOTE_PREFIX}{plain(note)}"), markup=False, highlight=False)
             return
         short = short_note(note)
-        if needs_attention(short) and self.log.once(short):
-            self.console.print(self.log.masker.mask(f"{NOTE_PREFIX}{short}"), markup=False, highlight=False)
+        if needs_attention(short) and self.log.once(short):  # one terminal line (v4.3.2): "…" when too wide
+            print_line(self.console, self.log.masker.mask(f"{NOTE_PREFIX}{short}"))
 
     @property
     def verbose(self) -> bool:
@@ -248,8 +297,11 @@ class Reporter:
             self.log.info("No changes planned.")
             return
         seen: set[tuple[str, ...]] = set()
+        self._short_diffs = False
         for module, plan in items:  # the same write / command shows once, under the first module (v4.3.0 #6)
             self.show_plan(module, plan, verbose, unseen_actions(plan, seen))
+        if self._short_diffs:  # file diffs were one line each: say once where the full diff is
+            self.console.print(detail_text(FULL_DIFF_HINT))
         if verbose:
             table = Table(title="Plan")
             table.add_column("Module")

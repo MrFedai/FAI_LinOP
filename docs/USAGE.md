@@ -17,7 +17,7 @@ saving. A module that cannot apply here (other desktop, BlackArch off Arch) is d
 flowchart TD
     screen["overview screen<br/>tick modules, ★ = recommended set"] --> start["Start: selection saved to the profile"]
     start --> plan["every ticked module: detect → validate → plan"]
-    plan --> summary["ONE summary<br/>file diffs + attention block:<br/>overwrites, package removals, ONE-WAY steps"]
+    plan --> summary["ONE summary<br/>one line per file diff + attention block:<br/>overwrites, package removals, ONE-WAY steps"]
     summary --> review["AUR PKGBUILD reviews · Flathub yes"]
     review --> confirm{"ONE confirmation<br/>default no when the attention block is not empty"}
     confirm -- no --> stop["nothing changes, the selection stays saved"]
@@ -99,9 +99,15 @@ Fastfetch, Proton VPN, Timeshift. Every other app is listed, unticked; an instal
 Global flags: `-v` / `--verbose` (package names, full tables), `--profile PATH` (default `~/.config/linop/profile.toml`),
 `--version`. Without the bootstrap: `python3 main.py --dry-run` and `python3 main.py --check` reach the same CLI.
 
-Output is short by default (one line per action); everything is also written to the log file. The GNOME settings diff is
-short too: one line per changed dconf key (a list shows only the items it gains / loses); the full diff comes with `-v`
-and is always in the log file. File diffs are always shown.
+Output is short by default (v4.3.2): every summary line is ONE terminal line, cut with `…` when the terminal is narrow;
+everything is also written to the log file in full. The system header is one line (`Ubuntu 26.04 · GNOME (Wayland) ·
+apt`; GPU and monitors with `-v` and in `linop check`). A file diff is one line per file (`~/.zshrc: +3 −7 lines`,
+`1 line changed`); the GNOME settings diff is one line per changed dconf key (a list shows only the items it gains /
+loses). The attention block still names every overwritten file, one per line. Read-only reports are one line together
+(`6 read-only reports`); each optimisation report prints one short line (`Boot 33.8s · 0 failed`) and the log file is
+named once after the last one. `-v` shows the full diffs, every report name, the long report summaries and the full
+text of every line. The same holds for `linop dotfiles diff | deploy | capture`: one line per file, the full diff with
+`-v` and always in the log file. Before the staged `Overwrite …?` question a dim line says `-v shows the full diff`.
 
 Without a terminal (pipes, tests, `LINOP_NUMBERED=1`) every list is numbered: a row number toggles, `r` = recommended,
 empty Enter = Start.
@@ -118,16 +124,14 @@ empty Enter = Start.
 | Pick from a menu | `linop menu` | numbered main menu |
 | Run unattended | `linop apply --yes` | applies the saved profile without asking; **this changes the system** |
 
-Real output on the owner's machine (Ubuntu 26.04, GNOME, Wayland; v4.3.1, no saved profile, numbered form, dry runs,
-abridged with `…`):
+Output on the owner's machine (Ubuntu 26.04, GNOME, Wayland; a v4.3.1 run with its summary lines rewritten by hand to
+the v4.3.2 short form at 65 columns — the diff counts are examples; no saved profile, numbered form, dry runs, abridged
+with `…`):
 
 ```text
 $ linop --dry-run
 FAI_LinOP 4.3.1
-Operating System: Ubuntu
-Version: 26.04
-Desktop: GNOME
-…
+Ubuntu 26.04 · GNOME (Wayland) · apt
 FAI_LinOP 4.3.1 — choose what to apply
   ✔ Start — 8 selected  (Enter)
   [x] ★ recommended settings  (r)
@@ -150,15 +154,21 @@ Numbers to tick / untick (1 3 5-7), o <n> = open, i <n> = details, r = recommend
 [*] Applications: 1 change(s)
   • Install 1 package(s) with apt (sudo)
 [*] Terminator: 3 change(s)
-  • Deploy terminator/config to ~/.config/terminator/config byte-identical
-      --- live:~/.config/terminator/config
-      +++ repo:configs/terminator/config (rendered)
+  • Deploy terminator/config to ~/.config/terminator/config byt…
+      ~/.config/terminator/config: 4 lines changed
+…
+[*] System optimisation: 4 change(s), 6 report(s)
+  • 6 read-only reports
 …
 [*] System snapshot: 1 change(s)
-  • Take a system snapshot (Timeshift will be installed by Applications)
+  • Take a system snapshot (Timeshift will be installed by Applic…
+   -v shows the full diff
 ! Attention:
-!   overwrites 4 files: ~/.config/terminator/config, ~/.config/fontconfig/conf.d/50-linop-fallback.conf,
-~/.zshrc, your GNOME settings (a backup is kept; linop rollback restores it)
+!   overwrites 4 files (linop rollback restores them):
+!     ~/.config/terminator/config
+!     ~/.config/fontconfig/conf.d/50-linop-fallback.conf
+!     ~/.zshrc
+!     your GNOME settings
 Dry run: nothing was changed.
 
 $ linop -m debloat --dry-run

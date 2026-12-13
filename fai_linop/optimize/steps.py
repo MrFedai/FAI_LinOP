@@ -28,7 +28,14 @@ from fai_linop.core.module import Check, Context, Plan
 from fai_linop.debloat.review import REVIEW_NOTE, review_steps
 from fai_linop.optimize.base import OptimizeModule, describe, hardware, service_steps, sys_path, unit_exists
 from fai_linop.optimize.catalog import Item
-from fai_linop.optimize.reports import boot_report, disk_report, memory_report, network_report, report_step
+from fai_linop.optimize.reports import (
+    ReportGroup,
+    boot_report,
+    disk_report,
+    memory_report,
+    network_report,
+    report_step,
+)
 from fai_linop.package.base import unified_diff
 from fai_linop.security.base import Step, family, install_plan, is_active, is_enabled, read_text, resolvable
 
@@ -118,10 +125,11 @@ class StepsModule(OptimizeModule):
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         plan = Plan(self.id)
+        reports = ReportGroup()  # the last report that runs names the log file once (v4.3.2 K-2)
         for item in self.selected(ctx, answers):
             before = len(plan.actions)
             if item.id in REPORTS:
-                self._report(ctx, plan, item)
+                self._report(ctx, plan, item, reports)
             else:
                 getattr(self, f"_{item.id}")(ctx, plan, item)
             describe(item, plan.actions[before:])
@@ -254,11 +262,11 @@ class StepsModule(OptimizeModule):
         if not steps and not sub.actions:
             plan.notes.append("ananicy-cpp: already installed and running — nothing to do")
 
-    def _report(self, ctx: Context, plan: Plan, item: Item) -> None:
+    def _report(self, ctx: Context, plan: Plan, item: Item, group: ReportGroup | None = None) -> None:
         if item.id == "disk" and ctx.runner.which("smartctl") is None:
             plan.notes.append("storage health: smartctl not installed (package smartmontools) — check skipped")
             return
-        plan.actions.append(report_step(f"report.{item.id}", item, REPORTS[item.id]))
+        plan.actions.append(report_step(f"report.{item.id}", item, REPORTS[item.id], group))
 
     # --------------------------------------------------------------- verify
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:

@@ -27,6 +27,8 @@ from rich.live import Live
 from rich.markup import escape
 from rich.text import Text
 
+from fai_linop.core.log import print_line
+
 UP, DOWN, SPACE, ENTER, ESC = "up", "down", "space", "enter", "esc"
 _SEQUENCES = {"\x1b[A": UP, "\x1bOA": UP, "\x1b[B": DOWN, "\x1bOB": DOWN, " ": SPACE, "\r": ENTER, "\n": ENTER,
               "\x1b": ESC, "k": UP, "j": DOWN}
@@ -196,8 +198,9 @@ def choice_line(choice: Choice, on: bool | None, widths: tuple[int, int], active
 
 
 def print_row(console: Console, row: Text) -> None:
-    """Print one row of the numbered form as ONE line ("…" when too wide); ``console.print`` would wrap it."""
-    console.print(row, no_wrap=True, overflow="ellipsis")
+    """Print one row of the numbered form as ONE line ("…" when too wide); ``console.print`` would wrap it.
+    The cut is shared with the summary rows (``core.log.print_line``, v4.3.2)."""
+    print_line(console, row)
 
 
 def selected_line(title: str, names: Sequence[str], total: int, *, verbose: bool = False) -> Text:

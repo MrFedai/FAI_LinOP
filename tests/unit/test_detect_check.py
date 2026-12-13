@@ -128,11 +128,31 @@ def test_menu_shows_system_header(console, tmp_path):
                 env={"XDG_CURRENT_DESKTOP": "ubuntu:GNOME", "XDG_SESSION_TYPE": "x11", "DISPLAY": ":0"})
     assert code == 0
     text = output(console)
+    assert "Ubuntu 24.04 · GNOME (X11) · apt\n" in text  # v4.3.2: ONE line by default
+    assert "GPU" not in text and "Monitors" not in text and "Operating System" not in text
+    assert text.index("Ubuntu 24.04 ·") < text.index("1. Personal Configuration")
+    assert "Support level" not in text  # supported: no warning line
+
+
+def test_menu_system_header_verbose_has_every_fact(console, tmp_path):
+    sr = SysRoot(tmp_path / "root").os_release("ubuntu-24.04")
+    code = main(["-v", "menu"], console=console, runner=FakeRunner(programs={"apt-get": "/usr/bin/apt-get"}),
+                stdin=io.StringIO("0\n"), system="Linux", euid=1000, root=sr.path,
+                env={"XDG_CURRENT_DESKTOP": "ubuntu:GNOME", "XDG_SESSION_TYPE": "x11", "DISPLAY": ":0"})
+    assert code == 0
+    text = output(console)
     for line in ("Operating System: Ubuntu", "Version: 24.04", "Desktop: GNOME", "Session: x11",
                  "Package Manager: apt", "GPU: none detected", "Monitors: none detected"):
         assert line in text, line
-    assert text.index("Operating System") < text.index("1. Personal Configuration")
-    assert "Support level" not in text  # supported: no warning line
+
+
+def test_menu_system_header_keeps_a_missing_package_manager_on_its_line(console, tmp_path):
+    sr = SysRoot(tmp_path / "root").os_release("ubuntu-24.04")
+    code = main(["menu"], console=console, runner=FakeRunner(), stdin=io.StringIO("0\n"), system="Linux",
+                euid=1000, root=sr.path, env={"XDG_CURRENT_DESKTOP": "ubuntu:GNOME", "XDG_SESSION_TYPE": "x11"})
+    assert code == 0
+    text = output(console)
+    assert "Ubuntu 24.04 · GNOME (X11) · apt missing" in text and "Support level: experimental" in text
 
 
 def test_live_system_warns_before_plan(console, tmp_path):

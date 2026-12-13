@@ -1155,7 +1155,7 @@ migration = "replace (v2.5 cp without backup)"
 reversible = "yes"
 module = "dotfiles/deploy.py"
 tests = "golden byte diff (only D18 substitutions, D8); unit (FakeRunner, tmp_path)"
-notes = "D8, D10, D18. dotfiles/deploy.py + `linop dotfiles deploy`: terminator, hyprland, hypridle, hyprlock, linop-colors; diff always shown, verified backup journaled before any overwrite, dry run writes nothing, idempotent, symlinks never replaced, a rendering that fails the D18 check is refused. gno.conf is rendered here (substitute.render_gno) and loaded with dconf by the GNOME module (M6a, CFG-014…). UNIT TESTED (M4): tests/unit/test_dotfiles.py, tests/golden/test_golden.py"
+notes = "D8, D10, D18. dotfiles/deploy.py + `linop dotfiles deploy`: terminator, hyprland, hypridle, hyprlock, linop-colors; diff shown before any overwrite (one line per file by default, full with -v and always in the log file; v4.3.2 K-1), verified backup journaled before any overwrite, dry run writes nothing, idempotent, symlinks never replaced, a rendering that fails the D18 check is refused. gno.conf is rendered here (substitute.render_gno) and loaded with dconf by the GNOME module (M6a, CFG-014…). UNIT TESTED (M4): tests/unit/test_dotfiles.py, tests/golden/test_golden.py"
 
 [[feature]]
 id = "CFG-002"

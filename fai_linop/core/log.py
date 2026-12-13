@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from rich.console import Console
+from rich.text import Text
 
 from fai_linop.core.state import private_dir, private_open
 
@@ -31,6 +32,7 @@ def utc_now() -> str:
 # ------------------------------------------------------------------ short console text (D30, v4.1.1 406)
 NOTE_MAX = 100  # a default-output note line, indent and "note: " included
 NOTE_PREFIX = "  note: "
+FULL_DIFF_HINT = "-v shows the full diff"  # the dim line under a one-line file diff (v4.3.2 K-1)
 # decision / milestone / registry codes of this repository: D6, D34e, M6a, CFG-032 — never shown by default
 INTERNAL_CODE = re.compile(r"\b(?:D\d{1,2}[a-z]?|M\d{1,2}[ab]?|[A-Z]{3}-\d{3})\b(?: (?:[a-z]|#\d+)\b(?![-'’]))?")
 # repository folders: "configs/gno.conf" -> "gno.conf" (the user's files are named by their own name)
@@ -97,6 +99,12 @@ def brief(text: str, limit: int = NOTE_MAX - len(NOTE_PREFIX)) -> str:
         cut = text.rfind(" ", 0, limit - 1)
         text = text[:cut if cut > limit // 2 else limit - 1].rstrip(" ,;:—-") + "…"
     return text
+
+
+def print_line(console: Console, text: str | Text, style: str | None = None) -> None:
+    """Print ``text`` as ONE terminal line: what does not fit ends in "…" (v4.3.2 K-1; the list row rule, D37).
+    The shared cut of every one-line row (``ui/keys.print_row``); the caller logs the full text."""
+    console.print(text, style=style, no_wrap=True, overflow="ellipsis", markup=False, highlight=False)
 
 
 def needs_attention(text: str) -> bool:
@@ -177,8 +185,13 @@ class RunLog:
         """What the console shows: by default without internal codes / repository folders, -v as written."""
         return text if self.verbose else plain(text)
 
-    def _print(self, text: str, style: str | None) -> None:
-        self.console.print(self.masker.mask(self.text(text)), style=style, markup=False, highlight=False)
+    def _print(self, text: str, style: str | None, one_line: bool = False) -> None:
+        """``one_line``: a summary row — without -v cut to one terminal line ("…"); -v and the file keep it whole."""
+        text = self.masker.mask(self.text(text))
+        if one_line and not self.verbose:
+            print_line(self.console, text, style)
+        else:
+            self.console.print(text, style=style, markup=False, highlight=False)
 
     def debug(self, message: str, **fields: Any) -> None:
         """Details: always in the file, on the console only with -v (D30)."""
@@ -186,10 +199,11 @@ class RunLog:
         if self.verbose:
             self._print(message, "dim")
 
-    def info(self, message: str, *, short: str | None = None, **fields: Any) -> None:
-        """``short``: the console line without -v; the log file and -v keep ``message`` (v4.1.1 406)."""
+    def info(self, message: str, *, short: str | None = None, one_line: bool = False, **fields: Any) -> None:
+        """``short``: the console line without -v; the log file and -v keep ``message`` (v4.1.1 406).
+        ``one_line``: the console line never wraps without -v (v4.3.2); the log file keeps the full text."""
         self.record("info", message, **fields)
-        self._print(short if short is not None and not self.verbose else message, None)
+        self._print(short if short is not None and not self.verbose else message, None, one_line)
 
     def block(self, title: str, text: str) -> None:
         """A text the user must read as it is (a PKGBUILD before the AUR build, K-201): printed and logged verbatim,

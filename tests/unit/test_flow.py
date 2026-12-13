@@ -54,7 +54,9 @@ def test_staged_flow_one_module_at_a_time_and_saves_answers(make_ctx, console):
     assert ctx.profile.path.read_text().startswith("# mine")
     text = output(console)
     assert text.index("Set up Demo?") < text.index("Which word?") < text.index("Set up Empty?")
-    assert "say world" in text and "+vm.demo=1" in text  # summary line + diff always shown (D10)
+    # summary line + the diff as one line (v4.3.2 K-1); the full diff with -v and in the log file (D10)
+    assert "say world" in text and "1 line changed" in text and "+vm.demo=1" not in text
+    assert "+vm.demo=1" in ctx.log.path.read_text(encoding="utf-8")
     assert "vm.demo 0 -> 1" not in text  # details only with -v
     entries = read_journal(ctx.journal.path)
     state = RunState.from_entries(entries)

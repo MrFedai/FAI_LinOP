@@ -150,6 +150,9 @@ def test_overwrite_of_one_file_names_it(make_ctx, console, isolated_home):
     text = output(console)
     assert ">> Overwrite ~/.zshrc? [y/n] (y): " in text
     assert text.index("a backup is kept; linop rollback restores it") < text.index(">> Overwrite ~/.zshrc?")
+    # v4.3.2 K-1: the summary showed one line per file; the dim hint sits right above the question
+    assert "~/.zshrc: 1 line changed" in text and "\n-a\n" not in text
+    assert "   -v shows the full diff\n>> Overwrite ~/.zshrc?" in text
 
 
 def test_overwrite_of_several_files_counts_them(make_ctx, console, isolated_home):
