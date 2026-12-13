@@ -28,7 +28,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from fai_linop.core.module import Action, Context, Plan
+from fai_linop.core.log import Note
+from fai_linop.core.module import Action, Context, ModuleResult, Plan
 from fai_linop.desktop import theme
 from fai_linop.desktop.shortcuts import (
     Binding,
@@ -48,6 +49,11 @@ from fai_linop.require.resolver import home_of
 
 SHORTCUTS_FILE = "kglobalshortcutsrc"
 GLOBALS_FILE = "kdeglobals"
+KWINRC = "kwinrc"
+INPUTRC = "kcminputrc"
+DOLPHINRC = "dolphinrc"
+DOLPHIN_VIEW = Path(".local/share/dolphin/view_properties/global/.directory")  # relative to $HOME
+UNSET = "__linop_unset__"  # kreadconfig6 --default: tells a missing key from an empty one
 APPS_DIR = Path(".local/share/applications")
 
 
@@ -129,10 +135,12 @@ def read_shortcuts(text: str) -> dict[str, KdeEntry]:
     return out
 
 
-def kwrite(path: Sequence[str], key: str, value: str | None, file: str = SHORTCUTS_FILE) -> list[str]:
+def kwrite(path: Sequence[str], key: str, value: str | None, file: str = SHORTCUTS_FILE, *,
+           notify: bool = False) -> list[str]:
+    """``--notify`` tells running Plasma parts (KWin's KConfigWatcher: night light, animation speed) at once."""
     groups = [arg for g in path for arg in ("--group", g)]
     tail = ["--delete"] if value is None else [value]
-    return ["kwriteconfig6", "--file", file, *groups, "--key", key, *tail]
+    return ["kwriteconfig6", "--file", file, *(["--notify"] if notify else []), *groups, "--key", key, *tail]
 
 
 def kread_argv(path: Sequence[str], key: str, file: str = SHORTCUTS_FILE) -> list[str]:
@@ -145,6 +153,15 @@ def kread(ctx: Context, path: Sequence[str], key: str, file: str) -> str | None:
     res = ctx.runner.run(kread_argv(path, key, file), mutating=False)
     value = res.stdout.rstrip("\n") if res.ok else ""
     return value or None
+
+
+def kget(ctx: Context, path: Sequence[str], key: str, file: str) -> str | None:
+    """The stored value ('' = stored empty), None when the key is missing or kreadconfig6 cannot answer."""
+    if ctx.runner.which("kreadconfig6") is None:
+        return None
+    res = ctx.runner.run([*kread_argv(path, key, file), "--default", UNSET], mutating=False)
+    value = res.stdout.rstrip("\n") if res.ok else UNSET
+    return None if value == UNSET else value
 
 
 # ===================================================================== shortcuts
@@ -235,6 +252,180 @@ def _write(entry: KdeEntry, active: Sequence[str], aid: str, description: str) -
                           check=kread_argv(entry.path, entry.key), expect=value)
 
 
+
+# ===================================================================== GNOME habits (D40)
+KDE_BUTTONS = {"close": "X", "minimize": "I", "maximize": "A"}  # kwin src/decorations/settings.cpp letters
+DECORATION = ("org.kde.kdecoration2",)  # kwinrc group, unchanged in Plasma 6 (decorationbridge.cpp)
+TITLEBAR_ACTIONS = {"minimize": "Minimize", "menu": "Operations menu", "lower": "Lower", "none": "Nothing",
+                    "toggle-maximize": "Maximize"}  # GNOME action-right-click-titlebar -> kwin MouseBindings
+NIGHT_COLOR = ("NightColor",)
+OVERVIEW = ("Effect-overview",)
+ELECTRIC_NONE = "9"  # kwin effect/globals.h ElectricBorder: ElectricNone (Overview's default is ElectricTopLeft)
+DOLPHIN_SIZE = {"always": "ContentCount", "local-only": "ContentCount", "never": "None"}
+
+
+@dataclass(frozen=True)
+class Want:
+    """One KConfig value the GNOME habit needs; ``default`` = Plasma's own value when the key is missing."""
+
+    file: str
+    path: tuple[str, ...]
+    key: str
+    value: str
+    label: str
+    default: str | None = None
+    notify: bool = True
+
+
+def kde_buttons(arcon: theme.ArconTheme) -> tuple[str, str]:
+    """gno.conf ``button-layout`` -> (ButtonsOnLeft, ButtonsOnRight): ``appmenu:close`` -> ('', 'X')."""
+    left, right = arcon.buttons
+    return "".join(KDE_BUTTONS.get(b, "") for b in left), "".join(KDE_BUTTONS.get(b, "") for b in right)
+
+
+def kconfig_steps(ctx: Context, wanted: Sequence[Want], group: str) -> list[Action]:
+    """One journaled kwriteconfig6 step per value that differs (idempotent; a missing key counts as Plasma's default).
+    Rollback writes the previous value back, or deletes a key that did not exist."""
+    actions: list[Action] = []
+    for w in wanted:
+        old = kget(ctx, w.path, w.key, w.file)
+        if old == w.value or (old is None and w.default == w.value):
+            continue
+        name = w.file if not w.file.startswith("/") else Path(w.file).name
+        actions.append(setting_action(
+            f"kde:{group}:{name}:{'/'.join(w.path)}:{w.key}", w.label,
+            kwrite(w.path, w.key, w.value, w.file, notify=w.notify),
+            kwrite(w.path, w.key, old, w.file, notify=w.notify), previous=old,
+            target=f"{name} [{']['.join(w.path)}] {w.key}", check=kread_argv(w.path, w.key, w.file), expect=w.value))
+    return actions
+
+
+def plan_habits(ctx: Context) -> tuple[list[Action], list[str]]:
+    """gno.conf's window buttons, title-bar right-click, Alt + drag, night light, hot corner, animations, font
+    rendering and NumLock as Plasma 6 settings (D40). Keys checked in the kwin / plasma-workspace sources."""
+    arcon = theme.arcon_theme()
+    left, right = kde_buttons(arcon)
+    wanted = [Want(KWINRC, DECORATION, "ButtonsOnLeft", left, "Window buttons left: none" if not left
+                   else f"Window buttons left: {left}", "MS"),
+              Want(KWINRC, DECORATION, "ButtonsOnRight", right, "Window buttons right: close" if right == "X"
+                   else f"Window buttons right: {right}", "HIAX")]
+    action = TITLEBAR_ACTIONS.get(arcon.titlebar_right_click)
+    if action:
+        wanted += [Want(KWINRC, ("MouseBindings",), f"Command{state}Titlebar3", action,
+                        f"Title-bar right-click: {action.lower()} ({state.lower()} windows)", "Operations menu")
+                   for state in ("Active", "Inactive")]
+    if arcon.modifier in ("Alt", "Super"):  # kwin reads anything but "Meta" as Alt
+        key = "Meta" if arcon.modifier == "Super" else "Alt"
+        wanted.append(Want(KWINRC, ("MouseBindings",), "CommandAllKey", key, f"{arcon.modifier} + drag moves windows",
+                           "Meta"))
+        wanted.append(Want(KWINRC, ("MouseBindings",), "CommandAll1", "Move", "Modifier + left drag moves", "Move"))
+        if arcon.resize_with_right_button:
+            wanted.append(Want(KWINRC, ("MouseBindings",), "CommandAll3", "Resize", "Modifier + right drag resizes",
+                               "Resize"))
+    if arcon.night_light:
+        wanted += [Want(KWINRC, NIGHT_COLOR, "Active", "true", "Night light on", "false"),
+                   Want(KWINRC, NIGHT_COLOR, "Mode", "Constant", "Night light always on", "Automatic"),
+                   Want(KWINRC, NIGHT_COLOR, "NightTemperature", str(arcon.night_light_temperature),
+                        f"Night light {arcon.night_light_temperature} K", "4500")]
+    if not arcon.hot_corners:
+        wanted.append(Want(KWINRC, OVERVIEW, "BorderActivate", ELECTRIC_NONE, "Hot corner off (Overview)"))
+    if not arcon.animations:
+        wanted.append(Want(GLOBALS_FILE, ("KDE",), "AnimationDurationFactor", "0", "Animations off", "1"))
+    grayscale = arcon.font_antialiasing == "grayscale"
+    wanted += [Want(GLOBALS_FILE, ("General",), "XftAntialias", "false" if arcon.font_antialiasing == "none"
+                    else "true", "Font smoothing on"),
+               Want(GLOBALS_FILE, ("General",), "XftSubPixel", "none" if grayscale else "rgb",
+                    f"Font smoothing {arcon.font_antialiasing}"),
+               Want(GLOBALS_FILE, ("General",), "XftHintStyle", f"hint{arcon.font_hinting}",
+                    f"Font hinting {arcon.font_hinting}")]
+    if arcon.numlock:  # kwin xkb.cpp: 0 = on, 1 = off, 2 = leave (read at login)
+        wanted.append(Want(INPUTRC, ("Keyboard",), "NumLock", "0", "NumLock on at login", "2", notify=False))
+    actions = kconfig_steps(ctx, wanted, "habit")
+    notes = ["font smoothing and NumLock: Plasma applies them at the next login"]
+    if any(a.argv[2] == KWINRC for a in actions):
+        reload = kwin_reconfigure(ctx)
+        if reload is None:
+            notes.append("no D-Bus tool (qdbus6 / qdbus / gdbus): KWin takes the window settings at the next login")
+        else:
+            actions.append(Action("kde:kwin-reconfigure", "Reload KWin's settings", kind="command", argv=tuple(reload),
+                                  reversible=True))
+    return actions, notes
+
+
+# ---------------------------------------------------------------- D-Bus (KWin reload, Plasma scripting)
+DBUS_TOOLS = ("qdbus6", "qdbus", "gdbus")
+
+
+def dbus_tool(ctx: Context) -> str:
+    return next((t for t in DBUS_TOOLS if ctx.runner.which(t) is not None), "")
+
+
+def dbus_call(tool: str, service: str, path: str, method: str, *args: str) -> list[str]:
+    """One D-Bus method call with qdbus6 / qdbus (``service path interface.method``) or gdbus."""
+    if tool == "gdbus":
+        return ["gdbus", "call", "--session", "--dest", service, "--object-path", path, "--method", method, *args]
+    return [tool, service, path, method, *args]
+
+
+def dbus_text(tool: str, stdout: str) -> str:
+    """The returned string: qdbus prints it as it is, gdbus as a GVariant tuple ``('…',)``."""
+    if tool != "gdbus":
+        return stdout
+    m = re.fullmatch(r"\(['\"](.*)['\"],\)", stdout.strip(), re.S)
+    raw = m.group(1) if m else ""
+    return re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t"}.get(e.group(1), e.group(1)), raw)
+
+
+def kwin_reconfigure(ctx: Context) -> list[str] | None:
+    tool = dbus_tool(ctx)
+    return dbus_call(tool, "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure") if tool else None
+
+
+PLASMA = ("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript")
+COLOR_PLUGIN = "org.kde.color"
+IMAGE_PLUGIN = "org.kde.image"
+BLACK = "0,0,0"  # KConfig colour "r,g,b"
+READ_WALLPAPERS = (
+    'var ds = desktops();'
+    'for (var i = 0; i < ds.length; i++) {'
+    ' var d = ds[i];'
+    ' d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];'
+    ' var image = d.readConfig("Image", "");'
+    ' d.currentConfigGroup = ["Wallpaper", "org.kde.color", "General"];'
+    ' print("linop|" + d.id + "|" + d.wallpaperPlugin + "|" + image + "|" + d.readConfig("Color", "") + "\\n");'
+    '}')
+
+
+def wallpaper_script(desktop_id: str, plugin: str, color: str = "") -> str:
+    body = f'd.wallpaperPlugin = "{plugin}";'
+    if color:
+        body += f' d.currentConfigGroup = ["Wallpaper", "{plugin}", "General"]; d.writeConfig("Color", "{color}");'
+    return (f'var ds = desktops(); for (var i = 0; i < ds.length; i++) {{ var d = ds[i]; '
+            f'if (d.id == {desktop_id}) {{ {body} }} }}')
+
+
+def plugin_script(desktop_id: str) -> str:
+    return (f'var ds = desktops(); for (var i = 0; i < ds.length; i++) {{ '
+            f'if (ds[i].id == {desktop_id}) print(ds[i].wallpaperPlugin); }}')
+
+
+def is_black(color: str) -> bool:
+    c = color.strip().casefold()
+    return c in ("0,0,0", "#000000", "#ff000000") or re.fullmatch(r"0,0,0(,255)?", c) is not None
+
+
+def read_wallpapers(ctx: Context, tool: str) -> list[tuple[str, str, str, str]] | None:
+    """[(desktop id, plugin, image, colour)] of every Plasma desktop; None when plasmashell cannot answer."""
+    res = ctx.runner.run(dbus_call(tool, *PLASMA, READ_WALLPAPERS), mutating=False)
+    if not res.ok:
+        return None
+    rows = []
+    for line in dbus_text(tool, res.stdout).splitlines():
+        parts = line.strip().split("|")
+        if len(parts) == 5 and parts[0] == "linop" and parts[1].isdigit():
+            rows.append((parts[1], parts[2], parts[3], parts[4]))
+    return rows or None
+
 # ===================================================================== look
 def plan_look(ctx: Context, mode: str) -> tuple[list[Action], list[str]]:
     if mode == "keep":
@@ -268,18 +459,71 @@ def plan_look(ctx: Context, mode: str) -> tuple[list[Action], list[str]]:
 
 
 def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
+    """D18 on Plasma: ``mode = "file"`` sets that image; otherwise only a desktop that still shows the distribution's
+    default (image plug-in, no Image chosen) becomes solid black — a picture or colour the user chose is kept."""
     mode = ctx.profile.setting("wallpaper", "mode")
-    if mode != "file":
-        return [], ["wallpaper: solid black (D18) has no Plasma command — right-click the desktop → Configure "
-                    "Desktop and Wallpaper → Wallpaper type 'Plain Color' → black"]
-    image = Path(os.path.expanduser(str(ctx.profile.setting("wallpaper", "file"))))
-    if not image.is_file():
-        return [], [f"wallpaper: {image} not found (clone your private wallpaper repo first, D25) — not changed"]
-    if ctx.runner.which("plasma-apply-wallpaperimage") is None:
-        return [], ["plasma-apply-wallpaperimage not found: wallpaper not changed"]
-    return [Action("kde:wallpaper", f"Wallpaper {image}", kind="command", reversible=False,
-                   argv=("plasma-apply-wallpaperimage", str(image)),
-                   details=["the previous Plasma wallpaper is not recorded: not rolled back"])], []
+    if mode == "file":
+        image = Path(os.path.expanduser(str(ctx.profile.setting("wallpaper", "file"))))
+        if not image.is_file():
+            return [], [f"wallpaper: {image} not found (clone your private wallpaper repo first, D25) — not changed"]
+        if ctx.runner.which("plasma-apply-wallpaperimage") is None:
+            return [], ["plasma-apply-wallpaperimage not found: wallpaper not changed"]
+        return [Action("kde:wallpaper", f"Wallpaper {image}", kind="command", reversible=False,
+                       argv=("plasma-apply-wallpaperimage", str(image)),
+                       details=["the previous Plasma wallpaper is not recorded: not rolled back"])], []
+    manual = ("right-click the desktop → Configure Desktop and Wallpaper → Wallpaper type 'Plain Color' → black")
+    tool = dbus_tool(ctx)
+    rows = read_wallpapers(ctx, tool) if tool else None
+    if rows is None:  # without the current wallpaper a user's own picture cannot be told apart: never guess (D18)
+        why = "no D-Bus tool (qdbus6 / qdbus / gdbus)" if not tool else "plasmashell could not be read"
+        return [], [Note(f"wallpaper: {why}, so it is not changed — for solid black: {manual}",
+                         "wallpaper: could not read Plasma's wallpaper — not changed")]
+    actions: list[Action] = []
+    notes: list[str] = []
+    for desktop_id, plugin, image, color in rows:
+        if plugin == COLOR_PLUGIN and is_black(color):
+            continue  # already solid black (idempotent)
+        if plugin != IMAGE_PLUGIN or image:
+            notes.append(f"wallpaper desktop {desktop_id}: your own wallpaper ({plugin}) is kept (D18)")
+            continue
+        actions.append(setting_action(
+            f"kde:wallpaper:{desktop_id}", f"Wallpaper solid black (desktop {desktop_id}, D18)",
+            dbus_call(tool, *PLASMA, wallpaper_script(desktop_id, COLOR_PLUGIN, BLACK)),
+            dbus_call(tool, *PLASMA, wallpaper_script(desktop_id, IMAGE_PLUGIN)), previous=f"{plugin} (default image)",
+            target=f"Plasma desktop {desktop_id} wallpaper",
+            check=dbus_call(tool, *PLASMA, plugin_script(desktop_id)) if tool != "gdbus" else (),
+            expect=COLOR_PLUGIN))
+    return actions, notes
+
+
+# ---------------------------------------------------------------- Dolphin (the Plasma Files, D40)
+def plan_dolphin(ctx: Context, *, shortcuts: bool) -> tuple[list[Action], list[str]]:
+    """gno.conf's Files preferences as Dolphin settings; Nautilus is not installed. Ctrl+D = trash is NOT written:
+    Dolphin keeps its shortcuts in a kxmlgui XML file that FAI_LinOP does not edit — reported instead."""
+    if ctx.runner.which("dolphin") is None:
+        return [], ["Files preferences: Dolphin is absent, nothing to set"]
+    arcon = theme.arcon_theme()
+    view = str(home_of() / DOLPHIN_VIEW)
+    wanted = []
+    if arcon.files_view in ("icon-view", "list-view"):
+        mode = "0" if arcon.files_view == "icon-view" else "1"
+        wanted.append(Want(view, ("Dolphin",), "ViewMode", mode, "Dolphin: icon view" if mode == "0"
+                           else "Dolphin: details view", "0", notify=False))
+    if arcon.files_thumbnails in ("always", "never"):
+        shown = "true" if arcon.files_thumbnails == "always" else "false"
+        wanted.append(Want(view, ("Dolphin",), "PreviewsShown", shown, f"Dolphin: previews {arcon.files_thumbnails}",
+                           "true", notify=False))
+    if arcon.files_item_counts in DOLPHIN_SIZE:
+        wanted.append(Want(DOLPHINRC, ("ContentDisplay",), "DirectorySizeMode", DOLPHIN_SIZE[arcon.files_item_counts],
+                           f"Dolphin: folder item counts {arcon.files_item_counts}", "ContentCount", notify=False))
+    actions = kconfig_steps(ctx, wanted, "files")
+    notes = ["Files preferences recursive-search / show-create-link: Dolphin has no such setting, not mapped",
+             "Dolphin keeps folder view settings per folder: the global view applies where none is saved yet"]
+    if shortcuts:
+        notes.append(Note("Dolphin: Ctrl+D = move to trash is skipped (Dolphin keeps its shortcuts in an XML file "
+                          "FAI_LinOP does not edit) — set it in Dolphin → Settings → Configure Keyboard Shortcuts",
+                          "Dolphin Ctrl+D to trash: skipped — set it in Dolphin's shortcut settings"))
+    return actions, notes
 
 
 # ===================================================================== module
@@ -306,6 +550,12 @@ class KdeModule(GeneratedDesktop):
         wall, notes = plan_wallpaper(ctx)
         plan.actions += wall
         plan.notes += notes
+        dolphin, notes = plan_dolphin(ctx, shortcuts=bool(answers.get("shortcuts", True)))
+        plan.actions += dolphin
+        plan.notes += notes
+        habits, notes = plan_habits(ctx)  # D40: not colours, so the "keep" colour mode does not hold them back
+        plan.actions += habits  # last: the KWin reload follows every kwinrc write
+        plan.notes += notes
         if answers.get("shortcuts", True):
             model, notes = model_for_profile(ctx.profile)
             plan.notes += notes
@@ -315,3 +565,13 @@ class KdeModule(GeneratedDesktop):
         if mode != "keep":  # the look sets the fonts: install them (K-2)
             self.plan_fonts(ctx, plan)
         return plan
+
+    def rollback(self, ctx: Context, entries: list[dict[str, Any]]) -> ModuleResult:
+        """Restore every setting, then let a running KWin re-read kwinrc (window buttons, mouse, hot corner)."""
+        result = super().rollback(ctx, entries)
+        if any(str(e.get("target", "")).startswith(f"{KWINRC} ") and e.get("module") == self.id
+               for e in entries) and not ctx.dry_run:
+            reload = kwin_reconfigure(ctx)
+            if reload is not None:
+                ctx.runner.run(reload)
+        return result

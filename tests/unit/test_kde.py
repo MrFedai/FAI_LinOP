@@ -39,8 +39,9 @@ class FakeKConfig:
         return Result(argv, 0)
 
     def read(self, argv):
-        addr, _ = self._address(argv)
-        return Result(argv, 0, self.values.get(addr, "") + "\n")
+        addr, rest = self._address(argv)
+        default = rest[rest.index("--default") + 1] if "--default" in rest else ""
+        return Result(argv, 0, self.values.get(addr, default) + "\n")
 
     def scheme(self, argv):
         self.values[("kdeglobals", ("General",), "ColorScheme")] = argv[-1]
@@ -70,6 +71,20 @@ def setup(make_ctx, tmp_path, *, desktop="kde", programs=None, store=None, profi
 
 def by_id(plan):
     return {a.id: a for a in plan.actions}
+
+
+# gno.conf's GNOME habits as Plasma already has them after a run (D40); keys missing = Plasma's default
+HABITS = {("kwinrc", ("org.kde.kdecoration2",), "ButtonsOnLeft"): "",
+          ("kwinrc", ("org.kde.kdecoration2",), "ButtonsOnRight"): "X",
+          ("kwinrc", ("MouseBindings",), "CommandActiveTitlebar3"): "Minimize",
+          ("kwinrc", ("MouseBindings",), "CommandInactiveTitlebar3"): "Minimize",
+          ("kwinrc", ("MouseBindings",), "CommandAllKey"): "Alt",
+          ("kwinrc", ("NightColor",), "Active"): "true", ("kwinrc", ("NightColor",), "Mode"): "Constant",
+          ("kwinrc", ("NightColor",), "NightTemperature"): "3700",
+          ("kwinrc", ("Effect-overview",), "BorderActivate"): "9",
+          ("kdeglobals", ("KDE",), "AnimationDurationFactor"): "0",
+          ("kdeglobals", ("General",), "XftAntialias"): "true", ("kdeglobals", ("General",), "XftSubPixel"): "none",
+          ("kdeglobals", ("General",), "XftHintStyle"): "hintslight", ("kcminputrc", ("Keyboard",), "NumLock"): "0"}
 
 
 ANSWERS = {"theme": "dark", "shortcuts": True, "replace_conflicts": False}
@@ -176,7 +191,7 @@ def test_shortcuts_off_and_already_dark_is_an_empty_plan(make_ctx, tmp_path):
     from fai_linop.desktop import theme
 
     arcon = theme.arcon_theme()
-    store = FakeKConfig({("kdeglobals", ("General",), "ColorScheme"): "BreezeDark",
+    store = FakeKConfig({**HABITS, ("kdeglobals", ("General",), "ColorScheme"): "BreezeDark",
                          ("kdeglobals", ("Icons",), "Theme"): "breeze-dark",
                          ("kdeglobals", ("General",), "font"): theme.qt_font(arcon.font),
                          ("kdeglobals", ("General",), "fixed"): theme.qt_font(arcon.monospace_font)})
@@ -260,3 +275,186 @@ def test_look_installs_the_gno_conf_fonts_itself(make_ctx, tmp_path):
     assert "gno.conf · font JetBrains Mono: native" in notes and "gno.conf · font Adwaita Sans: fallback" in notes
     keep = KdeModule().plan(ctx, {**ANSWERS, "theme": "keep", "shortcuts": False})
     assert not any(a.id in ("file:50-linop-fallback.conf", "fc-cache") for a in keep.actions)
+
+
+# ------------------------------------------------------------------ GNOME habits (D40)
+import re  # noqa: E402
+
+NO_LOOK = {**ANSWERS, "theme": "keep", "shortcuts": False}
+QDBUS = {"qdbus6": "/usr/bin/qdbus6"}
+NOTIFY = ("kwriteconfig6", "--file", "kwinrc", "--notify")
+
+
+def test_habits_from_gno_conf_as_kwinrc_kdeglobals_kcminputrc(make_ctx, tmp_path):
+    from fai_linop.core.log import needs_attention
+
+    store = FakeKConfig({("kwinrc", ("org.kde.kdecoration2",), "ButtonsOnRight"): "IAX"})
+    ctx, runner, _ = setup(make_ctx, tmp_path, store=store, programs=QDBUS)
+    plan = KdeModule().plan(ctx, NO_LOOK)  # "keep" holds back colours only, not the habits
+    a = by_id(plan)
+    left = a["kde:habit:kwinrc:org.kde.kdecoration2:ButtonsOnLeft"]
+    assert left.argv == (*NOTIFY, "--group", "org.kde.kdecoration2", "--key", "ButtonsOnLeft", "")
+    assert left.restore[-1] == "--delete"  # Plasma's default "MS" was not stored
+    right = a["kde:habit:kwinrc:org.kde.kdecoration2:ButtonsOnRight"]
+    assert right.argv[-1] == "X" and right.restore[-1] == "IAX" and right.previous == "IAX"
+    for state in ("Active", "Inactive"):
+        assert a[f"kde:habit:kwinrc:MouseBindings:Command{state}Titlebar3"].argv[-1] == "Minimize"
+    assert a["kde:habit:kwinrc:MouseBindings:CommandAllKey"].argv[-1] == "Alt"
+    assert "kde:habit:kwinrc:MouseBindings:CommandAll1" not in a  # Move / Resize are Plasma's defaults
+    assert "kde:habit:kwinrc:MouseBindings:CommandAll3" not in a
+    assert a["kde:habit:kwinrc:NightColor:Active"].argv[-1] == "true"
+    assert a["kde:habit:kwinrc:NightColor:Mode"].argv[-1] == "Constant"
+    assert a["kde:habit:kwinrc:NightColor:NightTemperature"].argv[-1] == "3700"
+    assert a["kde:habit:kwinrc:Effect-overview:BorderActivate"].argv[-1] == "9"
+    assert a["kde:habit:kdeglobals:KDE:AnimationDurationFactor"].argv[-1] == "0"
+    assert a["kde:habit:kdeglobals:General:XftSubPixel"].argv[-1] == "none"
+    assert a["kde:habit:kdeglobals:General:XftHintStyle"].argv[-1] == "hintslight"
+    assert a["kde:habit:kdeglobals:General:XftAntialias"].argv[-1] == "true"
+    numlock = a["kde:habit:kcminputrc:Keyboard:NumLock"]
+    assert numlock.argv == ("kwriteconfig6", "--file", "kcminputrc", "--group", "Keyboard", "--key", "NumLock", "0")
+    ids = [x.id for x in plan.actions]
+    reload = a["kde:kwin-reconfigure"]
+    assert reload.argv == ("qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
+    assert all(ids.index("kde:kwin-reconfigure") > ids.index(x) for x in ids if x.startswith("kde:habit:kwinrc"))
+    assert not any(needs_attention(n) for n in plan.notes if "KWin" in n)
+    assert all(not c.mutating for c in runner.calls)
+
+
+def test_habits_without_a_dbus_tool_say_kwin_takes_them_at_login(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path)
+    plan = KdeModule().plan(ctx, NO_LOOK)
+    assert "kde:kwin-reconfigure" not in by_id(plan)
+    assert any("KWin takes the window settings at the next login" in n for n in plan.notes)
+
+
+def test_habits_apply_idempotent_and_rollback_restores_with_kwin_reload(make_ctx, tmp_path):
+    before = {("kwinrc", ("NightColor",), "NightTemperature"): "4200"}
+    ctx, runner, store = setup(make_ctx, tmp_path, store=FakeKConfig(before), programs=QDBUS)
+    runner.on(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])
+    module = KdeModule()
+    plan, result, checks = run(module, ctx, NO_LOOK)
+    assert result.status == "completed" and all(c.ok for c in checks), [c for c in checks if not c.ok]
+    assert store.values[("kwinrc", ("NightColor",), "NightTemperature")] == "3700"
+    again = module.plan(ctx, NO_LOOK)
+    assert not [x for x in again.actions if x.id.startswith("kde:habit:") or x.id == "kde:kwin-reconfigure"]
+
+    reloads = len([c for c in runner.calls if c.argv[-1] == "org.kde.KWin.reconfigure"])
+    back = module.rollback(ctx, read_journal(ctx.paths.journal_file("test-run")))
+    assert back.status == "completed", back.messages
+    assert store.values == before  # previous value back, new keys deleted
+    assert len([c for c in runner.calls if c.argv[-1] == "org.kde.KWin.reconfigure"]) == reloads + 1
+
+
+class FakePlasma:
+    """plasmashell's evaluateScript against desktops {id: [plugin, image, colour]}."""
+
+    def __init__(self, desktops, ok=True):
+        self.desktops = {k: list(v) for k, v in desktops.items()}
+        self.ok = ok
+
+    def __call__(self, argv):
+        script = argv[-1]
+        if "org.kde.plasmashell" not in argv:
+            return Result(argv, 0)  # the KWin reload
+        if not self.ok:
+            return Result(argv, 1, "", "Service 'org.kde.plasmashell' does not exist.\n")
+        if "linop|" in script:
+            return Result(argv, 0, "".join(f"linop|{i}|{p}|{img}|{col}\n\n" for i, (p, img, col) in
+                                           sorted(self.desktops.items())))
+        m = re.search(r"\.id == (\d+)\) \{ d\.wallpaperPlugin = \"([^\"]+)\";", script)
+        if m:
+            self.desktops[m.group(1)][0] = m.group(2)
+            color = re.search(r'writeConfig\("Color", "([^"]+)"\)', script)
+            if color:
+                self.desktops[m.group(1)][2] = color.group(1)
+            return Result(argv, 0)
+        m = re.search(r"\.id == (\d+)\) print", script)
+        return Result(argv, 0, f"{self.desktops[m.group(1)][0]}\n")
+
+    def attach(self, runner, tool="qdbus6"):
+        runner.on([tool], prefix=True, respond=self)
+
+
+def test_wallpaper_black_only_where_the_distribution_default_shows(make_ctx, tmp_path):
+    plasma = FakePlasma({"1": ["org.kde.image", "", ""], "2": ["org.kde.image", "file:///home/u/cat.png", ""],
+                         "3": ["org.kde.color", "", "0,0,0"], "4": ["org.kde.slideshow", "", ""]})
+    ctx, runner, _ = setup(make_ctx, tmp_path, programs=QDBUS)
+    plasma.attach(runner)
+    plan = KdeModule().plan(ctx, NO_LOOK)
+    walls = [x for x in plan.actions if x.id.startswith("kde:wallpaper")]
+    assert [w.id for w in walls] == ["kde:wallpaper:1"]  # 2 = the user's picture, 3 = black already, 4 = slideshow
+    black = walls[0]
+    assert black.argv[:4] == ("qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript")
+    assert 'd.wallpaperPlugin = "org.kde.color"' in black.argv[-1] and '"Color", "0,0,0"' in black.argv[-1]
+    assert 'd.wallpaperPlugin = "org.kde.image"' in black.restore[-1] and black.reversible
+    assert sum("your own wallpaper" in n and "kept" in n for n in plan.notes) == 2
+
+    module = KdeModule()
+    plan, result, checks = run(module, ctx, NO_LOOK)
+    assert result.status == "completed" and all(c.ok for c in checks)
+    assert plasma.desktops["1"] == ["org.kde.color", "", "0,0,0"]
+    assert not [x for x in module.plan(ctx, NO_LOOK).actions if x.id.startswith("kde:wallpaper")]  # idempotent
+    back = module.rollback(ctx, read_journal(ctx.paths.journal_file("test-run")))
+    assert back.status == "completed" and plasma.desktops["1"][0] == "org.kde.image"
+
+
+def test_wallpaper_unreadable_or_no_dbus_tool_is_never_guessed(make_ctx, tmp_path):
+    ctx, runner, _ = setup(make_ctx, tmp_path, programs=QDBUS)
+    FakePlasma({}, ok=False).attach(runner)
+    plan = KdeModule().plan(ctx, NO_LOOK)
+    assert not [x for x in plan.actions if x.id.startswith("kde:wallpaper")]
+    note = next(n for n in plan.notes if n.startswith("wallpaper:"))
+    assert "plasmashell could not be read" in note and "Plain Color" in note
+    ctx, _, _ = setup(make_ctx, tmp_path)
+    assert any("no D-Bus tool" in n for n in KdeModule().plan(ctx, NO_LOOK).notes)
+
+
+def test_wallpaper_through_gdbus_and_file_mode(make_ctx, tmp_path):
+    ctx, runner, _ = setup(make_ctx, tmp_path, programs={"gdbus": "/usr/bin/gdbus"})
+
+    def gdbus(argv):
+        if "linop|" in argv[-1]:
+            return Result(argv, 0, "('linop|7|org.kde.image||\\n',)\n")
+        return Result(argv, 0, "('',)\n")
+
+    runner.on(["gdbus"], prefix=True, respond=gdbus)
+    black = by_id(KdeModule().plan(ctx, NO_LOOK))["kde:wallpaper:7"]
+    assert black.argv[:9] == ("gdbus", "call", "--session", "--dest", "org.kde.plasmashell", "--object-path",
+                              "/PlasmaShell", "--method", "org.kde.PlasmaShell.evaluateScript")
+    assert black.check == ()  # gdbus wraps the answer: no read-back check
+
+    image = tmp_path / "wall.jpg"
+    image.write_bytes(b"jpg")
+    ctx, _, _ = setup(make_ctx, tmp_path, profile=f'[wallpaper]\nmode = "file"\nfile = "{image}"\n',
+                      programs={"plasma-apply-wallpaperimage": "/usr/bin/plasma-apply-wallpaperimage", **QDBUS})
+    assert by_id(KdeModule().plan(ctx, NO_LOOK))["kde:wallpaper"].argv == ("plasma-apply-wallpaperimage", str(image))
+
+
+def test_dbus_text_parses_gdbus_tuples():
+    assert kde.dbus_text("gdbus", "('a\\nb',)\n") == "a\nb"
+    assert kde.dbus_text("qdbus6", "a\nb\n") == "a\nb\n"
+
+
+def test_dolphin_preferences_and_ctrl_d_report(make_ctx, tmp_path, isolated_home):
+    from fai_linop.core.log import needs_attention, short_note
+
+    view = str(isolated_home / ".local/share/dolphin/view_properties/global/.directory")
+    store = FakeKConfig({(view, ("Dolphin",), "ViewMode"): "1", ("dolphinrc", ("ContentDisplay",),
+                                                                  "DirectorySizeMode"): "None"})
+    ctx, _, _ = setup(make_ctx, tmp_path, store=store, programs={"dolphin": "/usr/bin/dolphin"})
+    plan = KdeModule().plan(ctx, {**NO_LOOK, "shortcuts": True})
+    a = by_id(plan)
+    mode = a["kde:files:.directory:Dolphin:ViewMode"]
+    assert mode.argv == ("kwriteconfig6", "--file", view, "--group", "Dolphin", "--key", "ViewMode", "0")
+    assert mode.restore[-1] == "1"
+    assert "kde:files:.directory:Dolphin:PreviewsShown" not in a  # missing = Dolphin's default true
+    assert a["kde:files:dolphinrc:ContentDisplay:DirectorySizeMode"].argv[-1] == "ContentCount"
+    report = [n for n in plan.notes if "Ctrl+D" in n]
+    assert len(report) == 1 and needs_attention(short_note(report[0])) and "skipped" in short_note(report[0])
+    assert not any("dolphinui.rc" in " ".join(x.argv) for x in plan.actions)  # kxmlgui XML is never edited
+    assert not any("nautilus" in " ".join(x.argv).casefold() for x in plan.actions if x.kind == "package")
+
+    ctx, _, _ = setup(make_ctx, tmp_path)
+    plan = KdeModule().plan(ctx, {**NO_LOOK, "shortcuts": True})
+    assert not [x for x in plan.actions if x.id.startswith("kde:files:")]
+    assert any("Dolphin is absent" in n for n in plan.notes) and not any("Ctrl+D" in n for n in plan.notes)
