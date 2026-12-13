@@ -60,7 +60,7 @@ def test_setup_sh_is_thin_bootstrap():
     """D1: install uv, sync the environment, exec linop. No package installs or system changes."""
     text = (REPO / "setup.sh").read_text(encoding="utf-8")
     assert text.startswith("#!/usr/bin/env bash") and "set -euo pipefail" in text
-    assert 'exec "$uv_bin" run --project "$here" linop "$@"' in text
+    assert 'exec "$uv_bin" run --quiet --project "$here" linop "$@"' in text
     for forbidden in ("pacman ", "apt-get ", "apt ", "dnf ", "sudo ", "curl ", "wget ", "| sh", "gsettings", "dconf"):
         code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(("#", "echo")))
         assert forbidden not in code, forbidden

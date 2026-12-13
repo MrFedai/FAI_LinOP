@@ -47,4 +47,6 @@ if [[ -z "$uv_bin" ]]; then
     uv_bin="$(find_uv)"
 fi
 
-exec "$uv_bin" run --project "$here" linop "$@"
+# First run: uv creates .venv and builds FAI_LinOP; --quiet keeps that to one line (errors still print).
+[[ -d "$here/.venv" ]] || echo "FAI_LinOP: preparing (first run) ..."
+exec "$uv_bin" run --quiet --project "$here" linop "$@"
