@@ -280,7 +280,7 @@ def test_rsync_timeshift_is_not_run_at_the_start_one_line(make_ctx, tmp_path, co
     assert not result and timeshift_calls(runner) == [] and runner.executed_mutating == []
     assert "Timeshift (rsync) is slow" in result.message and "Applications" not in result.message
     lines = output(console).splitlines()
-    assert lines == ["no snapshot at start: Timeshift (rsync) is slow — per-file backups"]
+    assert lines == ["! no start snapshot (Timeshift rsync is slow) · file backups"]  # fits 60 columns
     # the end-of-run snapshot keeps it: detect_tool without at_start still finds Timeshift
     assert snap.detect_tool(runner, tmp_path).name == "timeshift"
 
@@ -290,7 +290,7 @@ def test_rsync_timeshift_line_gives_way_to_the_end_of_run_snapshot(make_ctx, tmp
     ctx = snap_ctx(make_ctx, snap_runner("ext4", ["timeshift"]))
     ctx.facts[RUN_PLANS_FACT] = [("optimize.snapshot", Plan("optimize.snapshot"))]
     snap.take_snapshot(ctx, root=tmp_path)
-    assert output(console).splitlines() == ["no snapshot now: snapshot at the end of this run"]
+    assert output(console).splitlines() == ["! no snapshot now: snapshot at the end of this run"]
 
 
 def test_broken_or_keyless_timeshift_config_counts_as_rsync(make_ctx, tmp_path):

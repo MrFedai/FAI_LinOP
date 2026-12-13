@@ -1,9 +1,10 @@
 """Read-only optimisation reports (OPT-010): boot / service review, network diagnostics, storage health, memory.
 
 Each report is one plan line; at apply it runs its queries (``mutating=False``, also in a dry run), prints ONE
-short line (v4.3.2 K-2: the 2–3 numbers that matter, ``Boot 33.8s · 0 failed``) and writes the full output to the
-log file; after the last report of a plan ONE line names the log file. ``-v`` prints the long summary and the
-output. A failed query is part of the summary, never a module failure, and nothing is changed: no service is
+row (v4.3.2 K-2: the 2–3 numbers that matter; owner 2026-12-13: label + value, ``Boot      33.8s · 0 failed``,
+worded to fit 60 columns — ``RunLog.row``) and writes the full output to the log file; after the last report of
+a plan (the reviews of ``debloat/review.py`` included) ONE row names the log file. ``-v`` prints the long summary
+and the output. A failed query is part of the summary, never a module failure, and nothing is changed: no service is
 disabled, no cache dropped, no "RAM cleaner" (brief phase 9).
 """
 
@@ -19,7 +20,7 @@ from fai_linop.optimize.base import sys_path
 from fai_linop.optimize.catalog import Item
 from fai_linop.security.base import Outcome, Step
 
-# (long summary: journal + -v, output lines: log file + -v, short line: the default screen)
+# (long summary: journal + -v, output lines: log file + -v, short value: the row on the default screen)
 Report = Callable[[Context], tuple[str, list[str], str]]
 DNS_PROBE = "example.org"
 
@@ -35,10 +36,23 @@ class ReportGroup:
     total: int = 0
     done: int = 0
 
+    def finished(self, ctx: Context) -> None:
+        """One report has printed its row; after the last one the log file row — a path to copy, never cut."""
+        self.done += 1
+        if self.done == self.total:
+            path = getattr(ctx.log, "path", None)
+            where = home_path(path) if path else "in the log file"
+            ctx.log.row("log", where, f"Full report output: {where}", cut=False, quiet=True)
 
-def log_hint(ctx: Context) -> str:
-    path = getattr(ctx.log, "path", None)
-    return f"Full report output: {home_path(path)}" if path else "Full report output: in the log file"
+
+def seconds(took: str) -> str:
+    """A systemd time with one decimal: ``33.765s`` -> ``33.8s``, ``1min 2.345s`` -> ``1min 2.3s``."""
+    return re.sub(r"\d+\.\d+(?=s\b)", lambda m: f"{float(m.group()):.1f}".removesuffix(".0"), took)
+
+
+def gib(mib: int) -> str:
+    """MiB as GiB with one decimal: 24814 -> ``24.2``, 16383 -> ``16``."""
+    return f"{mib / 1024:.1f}".removesuffix(".0")
 
 
 def report_step(step_id: str, item: Item, report: Report, group: ReportGroup | None = None) -> Step:
@@ -48,13 +62,11 @@ def report_step(step_id: str, item: Item, report: Report, group: ReportGroup | N
     def run(ctx: Context, step: Step) -> Outcome:
         summary, output, short = report(ctx)
         ctx.log.record("info", f"{step_id} report", output=output[:2000])
-        ctx.log.info(f"{item.title}: {summary}", short=short, one_line=True)
+        ctx.log.row(item.id.capitalize(), short, f"{item.title}: {summary}")  # Boot · Network · Disk · Memory
         if ctx.verbose:
             for line in output:
                 ctx.log.info(f"  {line}")
-        group.done += 1
-        if group.done == group.total:
-            ctx.log.info(log_hint(ctx))
+        group.finished(ctx)
         return Outcome(True, summary, {"findings": summary})
 
     return Step(step_id, f"{item.title} (read-only)", kind="report", reversible=True, mutating=False, run=run,
@@ -67,7 +79,7 @@ def boot_report(ctx: Context) -> tuple[str, list[str], str]:
     time = run(["systemd-analyze", "time", "--no-pager"], mutating=False)
     if not time.ok:
         text = f"systemd-analyze is not available here (exit code {time.returncode})"
-        return text, [], f"Boot: {text}"
+        return text, [], "systemd-analyze not available"
     blame = nonempty(run(["systemd-analyze", "blame", "--no-pager"], mutating=False).stdout)
     failed = nonempty(run(["systemctl", "--failed", "--no-legend", "--plain", "--no-pager"], mutating=False).stdout)
     first = nonempty(time.stdout)[:1]
@@ -76,7 +88,7 @@ def boot_report(ctx: Context) -> tuple[str, list[str], str]:
     slowest = ", ".join(" ".join(line.split()[::-1]) for line in blame[:3])
     summary = f"boot {took}; {len(failed)} failed unit(s)" + (f"; slowest: {slowest}" if slowest else "")
     output = first + ["slowest units:"] + blame[:15] + ["failed units:"] + (failed or ["none"])
-    return summary, output, f"Boot {took} · {len(failed)} failed"
+    return summary, output, f"{seconds(took)} · {len(failed)} failed"
 
 
 # ------------------------------------------------------------------ network
@@ -85,7 +97,7 @@ def network_report(ctx: Context) -> tuple[str, list[str], str]:
     addr = run(["ip", "-brief", "address"], mutating=False)
     if not addr.ok:
         text = f"ip (iproute2) failed (exit code {addr.returncode})"
-        return text, [], f"Network: {text}"
+        return text, [], text
     links = nonempty(addr.stdout)
     up = [line for line in links if len(line.split()) > 1 and line.split()[1] == "UP" and not line.startswith("lo")]
     route = nonempty(run(["ip", "route", "show", "default"], mutating=False).stdout)
@@ -93,7 +105,7 @@ def network_report(ctx: Context) -> tuple[str, list[str], str]:
     dns_ok = dns.ok and dns.stdout.strip()
     summary = (f"{len(up)} interface(s) up, default route: {'yes' if route else 'NO'}, "
                f"DNS: {'ok' if dns_ok else 'FAILED'}")
-    short = f"Network {len(up)} up · route {'ok' if route else 'NO'} · DNS {'ok' if dns_ok else 'FAILED'}"
+    short = f"{len(up)} up · route {'ok' if route else 'NO'} · DNS {'ok' if dns_ok else 'FAILED'}"
     return summary, links + ["default route:"] + (route or ["none"]) + [f"DNS {DNS_PROBE}: {dns.stdout.strip() or 'no answer'}"], short
 
 
@@ -121,7 +133,7 @@ def disk_report(ctx: Context) -> tuple[str, list[str], str]:
         disks_text = f"{passed}/{len(disks)} disks healthy"
     else:
         disks_text = "no disks found"
-    short = f"Disk {disks_text}" + (f" · / {fields[0]} used" if len(fields) > 1 else "")
+    short = disks_text + (f" · / {fields[0]} used" if len(fields) > 1 else "")
     return summary, results + usage, short
 
 
@@ -147,9 +159,8 @@ def memory_report(ctx: Context) -> tuple[str, list[str], str]:
         summary = (f"RAM {info.get('MemTotal', 0)} MiB, available {info.get('MemAvailable', 0)} MiB; swap "
                    f"{used_swap}/{info.get('SwapTotal', 0)} MiB used ({len(swaps)} device(s), "
                    f"ZRAM {'yes' if any('zram' in s for s in swaps) else 'no'})")
-        short = (f"Memory {info.get('MemAvailable', 0)}/{info.get('MemTotal', 0)} MiB free · "
-                 f"swap {used_swap}/{info.get('SwapTotal', 0)} MiB")
+        short = (f"{gib(info.get('MemAvailable', 0))} / {gib(info.get('MemTotal', 0))} GiB free · "
+                 f"swap {gib(used_swap)} / {gib(info.get('SwapTotal', 0))} GiB")
     else:
-        summary = "/proc/meminfo not readable"
-        short = f"Memory: {summary}"
+        summary = short = "/proc/meminfo not readable"
     return summary + (f"; largest: {biggest}" if biggest else ""), swaps + top, short

@@ -107,6 +107,28 @@ def print_line(console: Console, text: str | Text, style: str | None = None) -> 
     console.print(text, style=style, no_wrap=True, overflow="ellipsis", markup=False, highlight=False)
 
 
+# ------------------------------------------------------------------ report rows (owner 2026-12-13, D30)
+ROW_MAX = 60    # a report row is worded to fit 60 columns; a narrower terminal cuts it with "…"
+ROW_LABEL = 10  # the label column: the longest label ("Packages") + 2
+# the colours of a row, in one place: label, value, a count that is fine, a count / state that is not
+ROW_STYLES = {"label": "bold", "value": "dim", "good": "green", "bad": "bold red"}
+_ROW_MARK = re.compile(r"(?P<good>\b0 failed\b)|(?P<bad>\b[1-9]\d* failed\b|\bFAILED\b|\bNO\b)")
+
+
+def row_text(label: str, value: str, *, quiet: bool = False) -> Text:
+    """One report row, ``  Boot      33.8s · 0 failed``: the label in an aligned column (bold), the value dim,
+    ``0 failed`` green, ``2 failed`` / ``FAILED`` / ``NO`` red. ``quiet``: the label is dim too (the log file row)."""
+    row = Text("  ")
+    row.append(label.ljust(ROW_LABEL), style=ROW_STYLES["value" if quiet else "label"])
+    at = 0
+    for mark in _ROW_MARK.finditer(value):
+        row.append(value[at:mark.start()], style=ROW_STYLES["value"])
+        row.append(mark.group(), style=ROW_STYLES[mark.lastgroup or "value"])
+        at = mark.end()
+    row.append(value[at:], style=ROW_STYLES["value"])
+    return row
+
+
 def needs_attention(text: str) -> bool:
     """A note the default output shows: something the user must know, not an "already present" / info line."""
     return bool(_ATTENTION.search(text)) and not _QUIET.search(text)
@@ -204,6 +226,20 @@ class RunLog:
         ``one_line``: the console line never wraps without -v (v4.3.2); the log file keeps the full text."""
         self.record("info", message, **fields)
         self._print(short if short is not None and not self.verbose else message, None, one_line)
+
+    def row(self, label: str, value: str, message: str, *, cut: bool = True, quiet: bool = False,
+            **fields: Any) -> None:
+        """A report row (``row_text``): ``label`` + short ``value`` on ONE terminal line; -v and the log file keep
+        the full ``message``. ``cut=False``: never shortened — a path the user copies (the terminal wraps it)."""
+        self.record("info", message, **fields)
+        if self.verbose:
+            self._print(message, None)
+            return
+        text = row_text(label, self.masker.mask(self.text(value)), quiet=quiet)
+        if cut:
+            print_line(self.console, text)
+        else:
+            self.console.print(text, soft_wrap=True, markup=False, highlight=False)
 
     def block(self, title: str, text: str) -> None:
         """A text the user must read as it is (a PKGBUILD before the AUR build, K-201): printed and logged verbatim,

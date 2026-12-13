@@ -93,8 +93,9 @@ def test_review_summary_counts_entries_not_units(make_ctx, tmp_path):
 
     ctx.facts[HOME], ctx.facts[ROOT] = str(tmp_path / "home"), str(tmp_path / "root")
     ctx.runner.on(["systemctl", "--user"], prefix=True, stdout="foo.service enabled enabled\n")
-    summary, _ = review_startup(ctx)
+    summary, _, short = review_startup(ctx)
     assert summary == "0 personal + 0 system autostart entries, 1 enabled user unit(s)"
+    assert short == "0 personal · 0 system · 1 user unit"
 
 
 # ---------------------------------------------------------------- #102

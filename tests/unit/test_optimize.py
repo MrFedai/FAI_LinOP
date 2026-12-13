@@ -240,12 +240,12 @@ def test_reports_are_read_only_and_summarise(make_ctx, tmp_path):
     assert found["report.memory"].startswith("RAM 16000 MiB, available 8000 MiB")
     # v4.3.2 K-2: one short line per report, the log file named once at the end; -v keeps the long summary
     text = output(ctx.log.console)
-    for line in ("Boot 12.3s · 0 failed", "Network 1 up · route ok · DNS ok", "Disk nvme0n1 PASSED",
-                 "Memory 8000/16000 MiB free · swap 0/0 MiB"):
+    # owner 2026-12-13: label + value rows, GiB with one decimal, the log file in the last row
+    for line in ("  Boot      12.3s · 0 failed", "  Network   1 up · route ok · DNS ok", "  Disk      nvme0n1 PASSED",
+                 "  Memory    7.8 / 15.6 GiB free · swap 0 / 0 GiB"):
         assert line in text, line
-    assert "(full output in the log)" not in text and "slowest" not in text
-    assert text.count("Full report output: ") == 1
-    assert text.index("Full report output: ") > text.index("Memory 8000/16000")
+    assert "(full output in the log)" not in text and "slowest" not in text and "Full report output" not in text
+    assert text.count("  log       ") == 1 and text.splitlines()[-1].startswith("  log       ")
 
 
 def test_reports_verbose_keep_the_long_summary(make_ctx, tmp_path):

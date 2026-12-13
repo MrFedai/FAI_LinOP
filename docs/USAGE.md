@@ -104,8 +104,10 @@ everything is also written to the log file in full. The system header is one lin
 apt`; GPU and monitors with `-v` and in `linop check`). A file diff is one line per file (`~/.zshrc: +3 −7 lines`,
 `1 line changed`); the GNOME settings diff is one line per changed dconf key (a list shows only the items it gains /
 loses; more than 10 changed keys, as on a first run: no key list, the action line counts them). The attention block still names every overwritten file, one per line. Read-only reports are one line together
-(`6 read-only reports`); each optimisation report prints one short line (`Boot 33.8s · 0 failed`) and the log file is
-named once after the last one. `-v` shows the full diffs, every report name, the long report summaries and the full
+(`6 read-only reports`); each optimisation report and each package / service review prints one row, a label and its
+value (`  Boot      33.8s · 0 failed`, `  Services  67 enabled · 16 essential · 0 failed`; worded to fit 60 columns,
+`0 failed` green, any other count red), and the last row names the log file (`  log       ~/.local/state/linop/logs/…`,
+the only line that is never cut). `-v` shows the full diffs, every report name, the long report summaries and the full
 text of every line. The same holds for `linop dotfiles diff | deploy | capture`: one line per file, the full diff with
 `-v` and always in the log file. Before the staged `Overwrite …?` question a dim line says `-v shows the full diff`.
 
@@ -217,7 +219,8 @@ from a FakeRunner with recorded apt status lines):
 ```
 
 When this run installs Timeshift the snapshot line says so; when `Snapshot` (`optimize.snapshot`) is ticked it reads
-`no snapshot now: snapshot at the end of this run`. The sudo password is asked before the list opens; if the cached
+`! no snapshot now: snapshot at the end of this run`; with a Timeshift in rsync mode and no end-of-run snapshot it reads
+`! no start snapshot (Timeshift rsync is slow) · file backups`. The sudo password is asked before the list opens; if the cached
 credentials run out between modules, the list steps aside for the prompt and comes back.
 
 ## Deferred modules

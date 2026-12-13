@@ -49,7 +49,7 @@ _TIMESHIFT_NAME = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}")
 SNAPSHOT_NAMES = {SNAPPER: "Snapper", TIMESHIFT: "Timeshift"}  # else Btrfs
 # why no snapshot is taken at the start of a run with a Timeshift in rsync mode (K-1 v4.4.0), and its screen line
 TIMESHIFT_RSYNC = "Timeshift (rsync) is slow"
-RSYNC_LINE = f"no snapshot at start: {TIMESHIFT_RSYNC} — per-file backups"
+RSYNC_LINE = "no start snapshot (Timeshift rsync is slow) · file backups"  # with "! " exactly 60 columns
 
 # Timeshift progress (v4.3.2 K-4), candidate format: rsync mode prints ``Synching files with rsync...`` and then
 # ``45.23% complete (2m 10s remaining)`` lines (``\r``-separated); without them: the stage + elapsed time.
@@ -222,7 +222,7 @@ def take_snapshot(ctx: Context, *, root: Path = Path("/")) -> SnapshotResult:
     if tool.reason == TIMESHIFT_RSYNC:  # K-1 v4.4.0: passed over on purpose — ONE screen line, no install hint
         message = (f"no filesystem snapshot at the start: {TIMESHIFT_RSYNC} (rsync copies the whole root file "
                    "system); per-file backups only (D6)")
-        log.info(message, short=no_snapshot_line(ctx, TIMESHIFT_RSYNC), one_line=True)
+        log.warning(message, short=no_snapshot_line(ctx, TIMESHIFT_RSYNC))  # "! …", one line, never cut at 60
         return SnapshotResult(False, message=message)
     if not tool.name:
         message = f"no filesystem snapshot: {tool.reason}; per-file backups only (D6). {install_hint(ctx)}"

@@ -125,7 +125,7 @@ class StepsModule(OptimizeModule):
 
     def plan(self, ctx: Context, answers: dict[str, Any]) -> Plan:
         plan = Plan(self.id)
-        reports = ReportGroup()  # the last report that runs names the log file once (v4.3.2 K-2)
+        reports = ReportGroup()  # the last report / review that runs names the log file once (v4.3.2 K-2)
         for item in self.selected(ctx, answers):
             before = len(plan.actions)
             if item.id in REPORTS:
@@ -133,7 +133,7 @@ class StepsModule(OptimizeModule):
             else:
                 getattr(self, f"_{item.id}")(ctx, plan, item)
             describe(item, plan.actions[before:])
-        reviews = review_steps(ctx, answers)  # K-8: debloat.review's four read-only reviews, after the reports
+        reviews = review_steps(ctx, answers, reports)  # K-8: debloat.review's four read-only reviews, after the reports
         plan.actions += reviews
         if reviews:
             plan.notes.append(REVIEW_NOTE)
