@@ -30,6 +30,7 @@ from fai_linop.core.flow import RUN_PLANS_FACT, SNAPSHOT_NONE
 from fai_linop.core.module import Context
 from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.core.state import COMPLETED
+from fai_linop.package.base import Step, register_progress, run_with_progress
 from fai_linop.package.mapping import Catalog, column_for
 
 SNAPPER, TIMESHIFT, BTRFS = "snapper", "timeshift", "btrfs"
@@ -38,6 +39,27 @@ SNAPPER_CONFIG = "etc/snapper/configs/root"
 TIMESHIFT_CONFIG = "etc/timeshift/timeshift.json"
 BTRFS_DIR = ".snapshots"
 _TIMESHIFT_NAME = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}")
+SNAPSHOT_NAMES = {SNAPPER: "Snapper", TIMESHIFT: "Timeshift"}  # else Btrfs
+
+# Timeshift progress (v4.3.2 K-4), candidate format: rsync mode prints ``Synching files with rsync...`` and then
+# ``45.23% complete (2m 10s remaining)`` lines (``\r``-separated); without them: the stage + elapsed time.
+_TS_PERCENT_RE = re.compile(r"(\d{1,3}(?:\.\d+)?)%\s+complete(?:\s*\((.+?)\s+remaining\))?")
+_TS_STAGES = (("Estimating system size", "Estimating size"), ("Synching files", "Copying files"),
+              ("Creating new snapshot", "Creating snapshot"), ("Creating new backup", "Creating snapshot"),
+              ("Saving to device", "Saving"))
+
+
+def parse_timeshift(line: str) -> Step | None:
+    """One Timeshift output line -> a progress Step (its own percent; its remaining time is left to the ETA)."""
+    found = _TS_PERCENT_RE.search(line)
+    if found is not None:
+        return Step("Copying files", float(found.group(1)))
+    text = line.strip()
+    stage = next((phase for start, phase in _TS_STAGES if text.startswith(start)), "")
+    return Step(stage) if stage else None
+
+
+register_progress(TIMESHIFT, parse_timeshift)
 
 
 @dataclass(frozen=True)
@@ -112,10 +134,11 @@ def snapshot_argv(tool: str, label: str, btrfs_target: str = "") -> tuple[str, .
 
 def run_snapshot(ctx: Context, tool: SnapshotTool, label: str, btrfs_target: str = "") -> SnapshotResult:
     """Take one ``tool`` snapshot (pre-run and end-of-run); never raises, a failure is in the result's message."""
-    if tool.name == TIMESHIFT:
-        ctx.log.info("Taking a Timeshift snapshot (rsync mode can take several minutes)…")
-    res = ctx.runner.run(snapshot_argv(tool.name, label, btrfs_target), sudo=True,
-                         timeout=3600 if tool.name == TIMESHIFT else 600)
+    if tool.name == TIMESHIFT:  # the bar shows the progress; the log file keeps the note
+        ctx.log.debug("Taking a Timeshift snapshot (rsync mode can take several minutes)…")
+    res = run_with_progress(ctx, snapshot_argv(tool.name, label, btrfs_target), sudo=True,
+                            label=f"{SNAPSHOT_NAMES.get(tool.name, 'Btrfs')} snapshot",
+                            timeout=3600 if tool.name == TIMESHIFT else 600)
     if tool.name == SNAPPER:
         ref = res.stdout.strip().splitlines()[-1] if res.ok and res.stdout.strip() else ""
     elif tool.name == TIMESHIFT:

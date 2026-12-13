@@ -203,6 +203,19 @@ without a terminal (from the unit tests, `tests/unit/test_apply_list.py`):
 ✗ Broken — mirror unreachable
 ```
 
+A long step (system upgrade, application install, cache cleaning, Timeshift snapshot, Oh-My-Zsh download) draws a bar
+under the running row with the package manager's own phase and percent, an ETA estimated from that percent, and a
+speed only when the tool prints one; a tool that gives no percent (an AUR build) shows its stage and the elapsed
+time. Nothing is drawn without a terminal (the log file has the full output). Example (an apt upgrade, 65 columns,
+from a FakeRunner with recorded apt status lines):
+
+```text
+⠋ Base system  1:12
+    Installing ━━━━━╸      58% ETA 0:03 Configuring firefox:amd64
+[ ] Applications
+[ ] Clean up
+```
+
 When this run installs Timeshift the snapshot line says so; when `Snapshot` (`optimize.snapshot`) is ticked it reads
 `no snapshot now: snapshot at the end of this run`. The sudo password is asked before the list opens; if the cached
 credentials run out between modules, the list steps aside for the prompt and comes back.

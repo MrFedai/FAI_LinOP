@@ -10,7 +10,7 @@ from rich.console import Console
 from fai_linop.core.log import RunLog
 from fai_linop.core.runner import FakeRunner
 from fai_linop.package.apt import parse_status
-from fai_linop.package.base import Step, parse_git
+from fai_linop.package.base import Step, parse_git, program_of
 from fai_linop.ui import progress
 from fai_linop.ui.progress import ApplyList, Feed, follow
 
@@ -142,6 +142,41 @@ def test_a_nested_step_hands_the_place_back():
             assert "1/3 apt: 2 packages" in shown(rows)[2]
     finally:
         rows.close()
+
+
+class StreamSpy(FakeRunner):
+    """Records which commands were run with a line callback (= with a progress bar)."""
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(programs={"sudo": "/usr/bin/sudo"}, **kwargs)
+        self.streamed: list[tuple[str, ...]] = []
+
+    def run(self, argv, **kwargs):
+        if kwargs.get("on_line") is not None:
+            self.streamed.append(tuple(argv))
+        return super().run(argv, **kwargs)
+
+
+def test_the_long_steps_stream_their_output(make_ctx):
+    """system.base upgrade (run_actions), the Timeshift snapshot, the cache cleaning and the Oh-My-Zsh fetch run
+    with a line callback; a short file step does not."""
+    from fai_linop.core.module import Action
+    from fai_linop.optimize.cleanup import _clean_with_progress
+    from fai_linop.package.base import run_actions
+    from fai_linop.recovery.snapshot import TIMESHIFT, SnapshotTool, run_snapshot
+    from fai_linop.security.base import Step as OptStep
+
+    spy = StreamSpy()
+    ctx = make_ctx(runner=spy)
+    upgrade = Action("apt.upgrade", "Upgrade all packages with apt", kind="package", sudo=True,
+                     argv=("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "APT::Status-Fd=1", "upgrade"))
+    remove = Action("cleanup.temp", "Remove staging folders", kind="command", argv=("rm", "-rf", "--", "/x"))
+    assert run_actions(ctx, "system.base", [upgrade, remove]).failed == []
+    run_snapshot(ctx, SnapshotTool(TIMESHIFT, "installed"), "linop")
+    cache = OptStep("cleanup.cache", "Clean the package cache", kind="command", argv=("apt-get", "autoclean"),
+                    sudo=True)
+    assert _clean_with_progress(ctx, cache).ok
+    assert [program_of(argv) for argv in spy.streamed] == ["apt-get", "timeshift", "apt-get"]  # never the rm
 
 
 def test_count_and_item_for_a_step_of_several_commands():

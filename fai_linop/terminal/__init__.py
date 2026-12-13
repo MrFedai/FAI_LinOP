@@ -25,6 +25,7 @@ from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, 
 from fai_linop.core.runner import failure_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.dotfiles.diff import FileChange, read_bytes
+from fai_linop.package.base import run_with_progress
 from fai_linop.fonts.manager import (  # noqa: F401 - FileAction / file_action are re-exported for the modules
     FileAction,
     FontSteps,
@@ -133,11 +134,15 @@ def clone_handler(ctx: Context, module_id: str, action: Action) -> StepOutcome:
     if not ctx.dry_run:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.rmtree(tmp, ignore_errors=True)
+    # the download prints its progress (``--progress``: percent + git's own speed, v4.3.2 K-4) to a bar
     steps = (["git", "init", "-q", str(tmp)],
-             ["git", "-C", str(tmp), "fetch", "-q", "--depth", "1", src.url, src.ref],
+             ["git", "-C", str(tmp), "fetch", "--progress", "--depth", "1", src.url, src.ref],
              ["git", "-C", str(tmp), "checkout", "-q", "FETCH_HEAD"])
     for argv in steps:
-        res = ctx.runner.run(argv, timeout=CLONE_TIMEOUT)
+        if "fetch" in argv:
+            res = run_with_progress(ctx, argv, label=f"Downloading {src.name}", timeout=CLONE_TIMEOUT)
+        else:
+            res = ctx.runner.run(argv, timeout=CLONE_TIMEOUT)
         if not res.ok:
             if not ctx.dry_run:
                 shutil.rmtree(tmp, ignore_errors=True)

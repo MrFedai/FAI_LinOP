@@ -18,8 +18,16 @@ from fai_linop.core.module import Check, Context, Plan
 from fai_linop.fonts.manager import package_manager
 from fai_linop.optimize.base import OptimizeModule, describe
 from fai_linop.optimize.catalog import Item
+from fai_linop.package.base import run_with_progress
 from fai_linop.package.pacman import PacmanProvider
-from fai_linop.security.base import Step, install_plan, resolvable
+from fai_linop.security.base import Outcome, Step, install_plan, resolvable
+
+
+def _clean_with_progress(ctx: Context, step: Step) -> Outcome:
+    """The cache cleaning command with a bar under the module's row (v4.3.2 K-4): the stage + elapsed time."""
+    res = run_with_progress(ctx, step.argv, label="Cleaning the package cache", sudo=step.sudo,
+                            mutating=step.mutating, timeout=step.timeout)
+    return Outcome(res.ok, "" if res.ok else f"exit code {res.returncode}", {"rc": res.returncode})
 
 KEEP = 3  # cached versions kept per package (paccache default; downgrade path, D6)
 
@@ -77,7 +85,7 @@ class CleanupModule(OptimizeModule):
             argv = pm.native.clean_cache_argv(KEEP)
         plan.actions.append(Step("cleanup.cache", f"Clean the package cache, keep the last {KEEP} versions "
                                  f"({' '.join(argv)})", kind="command", reversible=False, argv=argv, sudo=True,
-                                 details=item.explain()))
+                                 details=item.explain(), run=_clean_with_progress))
 
     def _temp(self, ctx: Context, plan: Plan, item: Item) -> None:
         dirs = staging_dirs(ctx)
