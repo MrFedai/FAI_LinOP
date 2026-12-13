@@ -35,7 +35,9 @@ class FakeXfconf:
                 return Result(argv, 0, "".join(f"{p}  {v}\n" for p, v in sorted(props.items())))
             return Result(argv, 0, "".join(f"{p}\n" for p in sorted(props)))
         prop = args[args.index("-p") + 1]
-        props = self.channels.setdefault(channel, {})
+        if "-r" in args or "-s" in args:
+            props = self.channels.setdefault(channel, {})
+        props = props if props is not None else {}
         if "-r" in args:
             props.pop(prop, None)
             return Result(argv, 0)
@@ -77,6 +79,13 @@ def setup(make_ctx, tmp_path, *, family="arch", desktop="xfce", shortcuts=None, 
 
 def by_id(plan):
     return {a.id: a for a in plan.actions}
+
+
+# gno.conf's GNOME habits as Xfce already has them after a run (D40)
+HABITS = {"xfwm4": {"/general/button_layout": "|C", "/general/easy_click": "Alt"},
+          "keyboards": {"/Default/Numlock": "true", "/Default/RestoreNumlock": "true"}}
+HABIT_XSETTINGS = {"/Gtk/DecorationLayout": ":close", "/Xft/Antialias": "1", "/Xft/RGBA": "none", "/Xft/Hinting": "1",
+                   "/Xft/HintStyle": "hintslight", "/Gtk/EnableAnimations": "false"}
 
 
 def fonts_ready(ctx):
@@ -180,8 +189,9 @@ def test_theme_falls_back_to_builtin_adwaita_where_adw_is_not_packaged(make_ctx,
 def test_theme_already_set_is_idempotent(make_ctx, tmp_path):
     xs = {"/Net/ThemeName": "adw-gtk3-dark", "/Net/IconThemeName": "Adwaita", "/Gtk/CursorThemeName": "default",
           "/Gtk/CursorThemeSize": "24", "/Gtk/FontName": "Adwaita Sans 11", "/Gtk/MonospaceFontName": "JetBrains Mono 11"}
-    ctx, _, _ = setup(make_ctx, tmp_path, xsettings=xs, installed=["adw-gtk-theme", "ttf-jetbrains-mono"],
-                      scheme="prefer-dark")
+    ctx, _, store = setup(make_ctx, tmp_path, xsettings={**xs, **HABIT_XSETTINGS},
+                          installed=["adw-gtk-theme", "ttf-jetbrains-mono"], scheme="prefer-dark")
+    store.channels.update({k: dict(v) for k, v in HABITS.items()})
     fonts_ready(ctx)
     plan = XfceModule().plan(ctx, {**ANSWERS, "shortcuts": False})
     assert plan.empty
@@ -222,7 +232,8 @@ def test_wallpaper_solid_black_by_default_and_file_mode(make_ctx, tmp_path):
 def test_no_backdrop_yet_is_reported(make_ctx, tmp_path):
     ctx, _, _ = setup(make_ctx, tmp_path)
     plan = XfceModule().plan(ctx, {**ANSWERS, "theme": "keep", "shortcuts": False})
-    assert plan.empty and any("xfdesktop has not written" in n for n in plan.notes)
+    assert not [a for a in plan.actions if a.id.startswith("xfce:wallpaper:")]
+    assert any("xfdesktop has not written" in n for n in plan.notes)
 
 
 def test_apply_verify_rollback(make_ctx, tmp_path):
@@ -241,7 +252,7 @@ def test_apply_verify_rollback(make_ctx, tmp_path):
     entries = read_journal(ctx.paths.journal_file("test-run"))
     back = module.rollback(ctx, entries)
     assert back.status == "completed", back.messages
-    assert store.channels == before
+    assert {k: v for k, v in store.channels.items() if v} == before  # a channel emptied by rollback stays listed
 
 
 def test_dry_run_changes_nothing(make_ctx, tmp_path):
@@ -259,3 +270,124 @@ def test_parse_helpers():
                                            "/xfwm4/custom/override": "true"}
     assert xfce.parse_rgba("Value is an array with 2 items:\n\n0.5\n1.000000\n") == ["0.5", "1.000000"]
     assert xfce.parse_rgba(None) is None and xfce.parse_rgba("5") is None
+
+
+# ------------------------------------------------------------------ GNOME habits (D40)
+NO_LOOK = {**ANSWERS, "theme": "keep", "shortcuts": False}
+
+
+def test_habits_come_from_gno_conf_as_xfconf_steps(make_ctx, tmp_path):
+    from fai_linop.core.log import needs_attention, short_note
+
+    ctx, runner, _ = setup(make_ctx, tmp_path, xsettings={"/Xft/HintStyle": "hintfull"})
+    plan = XfceModule().plan(ctx, NO_LOOK)  # "keep" holds back colours only, not the habits
+    actions = by_id(plan)
+    layout = actions["xfce:habit:xfwm4/general/button_layout"]
+    assert layout.argv == ("xfconf-query", "-c", "xfwm4", "-p", "/general/button_layout", "-n", "-t", "string", "-s",
+                           "|C")  # gno.conf appmenu:close -> close only, on the right
+    assert layout.restore == ("xfconf-query", "-c", "xfwm4", "-p", "/general/button_layout", "-r")
+    assert actions["xfce:habit:xfwm4/general/easy_click"].argv[-1] == "Alt"
+    assert actions["xfce:habit:xsettings/Gtk/DecorationLayout"].argv[-1] == ":close"
+    assert actions["xfce:habit:xsettings/Xft/RGBA"].argv[-1] == "none"  # grayscale
+    hint = actions["xfce:habit:xsettings/Xft/HintStyle"]
+    assert hint.argv[-1] == "hintslight" and hint.restore[-2:] == ("-s", "hintfull") and hint.previous == "hintfull"
+    assert actions["xfce:habit:xsettings/Xft/Antialias"].argv[-3:] == ("int", "-s", "1")
+    assert actions["xfce:habit:xsettings/Gtk/EnableAnimations"].argv[-3:] == ("bool", "-s", "false")
+    assert actions["xfce:habit:keyboards/Default/Numlock"].argv[-3:] == ("bool", "-s", "true")
+    assert actions["xfce:habit:keyboards/Default/RestoreNumlock"].argv[-1] == "true"
+    # the two GNOME habits Xfce cannot do: one attention line each, never silent
+    right_click = [n for n in plan.notes if "right-click" in n]
+    night = [n for n in plan.notes if "night light" in n]
+    assert len(right_click) == 1 and needs_attention(short_note(right_click[0]))
+    assert "cannot minimize" in short_note(right_click[0])
+    assert len(night) == 1 and needs_attention(short_note(night[0])) and "not available" in short_note(night[0])
+    assert "3700 K" in night[0] and "redshift" in night[0]
+    assert not any("redshift" in " ".join(a.argv) for a in plan.actions)
+    assert all(not c.mutating for c in runner.calls)
+
+
+def test_habit_rollback_restores_the_previous_values(make_ctx, tmp_path):
+    ctx, _, store = setup(make_ctx, tmp_path)
+    store.channels["xfwm4"] = {"/general/button_layout": "O|SHMC", "/general/easy_click": "Alt"}
+    module = XfceModule()
+    plan, result, checks = run(module, ctx, NO_LOOK)
+    assert result.status == "completed" and all(c.ok for c in checks)
+    assert store.channels["xfwm4"]["/general/button_layout"] == "|C"
+    assert "xfce:habit:xfwm4/general/easy_click" not in by_id(plan)  # already Alt
+    assert not [a for a in module.plan(ctx, NO_LOOK).actions if a.id.startswith("xfce:habit:")]  # idempotent
+    back = module.rollback(ctx, read_journal(ctx.paths.journal_file("test-run")))
+    assert back.status == "completed", back.messages
+    assert store.channels["xfwm4"] == {"/general/button_layout": "O|SHMC", "/general/easy_click": "Alt"}
+    assert not store.channels["keyboards"] and "/Gtk/EnableAnimations" not in store.channels["xsettings"]
+
+
+THUNAR_PROGRAMS = {"thunar": "/usr/bin/thunar", "pgrep": "/usr/bin/pgrep"}
+
+
+def test_thunar_absent_has_no_step_only_a_note(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path)
+    plan = XfceModule().plan(ctx, {**NO_LOOK, "shortcuts": True})
+    assert not [a for a in plan.actions if "thunar" in a.id or a.id.startswith("xfce:files:")]
+    assert any("Thunar is absent" in n for n in plan.notes)
+
+
+def test_thunar_preferences_from_gno_conf(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path, programs=THUNAR_PROGRAMS)
+    ctx.runner.on(["pgrep", "-x", "thunar"], returncode=1)
+    plan = XfceModule().plan(ctx, NO_LOOK)
+    actions = by_id(plan)
+    assert actions["xfce:files:thunar/default-view"].argv[-1] == "ThunarIconView"
+    assert actions["xfce:files:thunar/misc-thumbnail-mode"].argv[-1] == "THUNAR_THUMBNAIL_MODE_ALWAYS"
+    assert actions["xfce:files:thunar/misc-folder-item-count"].argv[-1] == "THUNAR_FOLDER_ITEM_COUNT_ALWAYS"
+    assert actions["xfce:files:thunar/misc-recursive-search"].argv[-1] == "THUNAR_RECURSIVE_SEARCH_ALWAYS"
+    assert any("show-create-link" in n and "not mapped" in n for n in plan.notes)
+    assert "file:Thunar-accels.scm" not in actions  # shortcuts off: no Ctrl+D
+
+
+def test_thunar_ctrl_d_conflict_with_add_bookmark_is_kept(make_ctx, tmp_path):
+    ctx, _, _ = setup(make_ctx, tmp_path, programs=THUNAR_PROGRAMS)
+    ctx.runner.on(["pgrep", "-x", "thunar"], returncode=1)
+    plan = XfceModule().plan(ctx, {**NO_LOOK, "shortcuts": True})
+    assert "file:Thunar-accels.scm" not in by_id(plan)
+    assert any("Ctrl+D is already used by Thunar sendto-shortcuts" in n and "kept" in n for n in plan.notes)
+
+
+def test_thunar_ctrl_d_replaced_after_yes_idempotent_and_rolled_back(make_ctx, tmp_path, isolated_home):
+    accels = isolated_home / ".config/Thunar/accels.scm"
+    accels.parent.mkdir(parents=True)
+    original = ('; thunar GtkAccelMap rc-file         -*- scheme -*-\n'
+                '; (gtk_accel_path "<Actions>/ThunarActionManager/move-to-trash" "")\n'
+                '; (gtk_accel_path "<Actions>/ThunarShortcutsPane/sendto-shortcuts" "<Primary>D")\n'
+                '(gtk_accel_path "<Actions>/ThunarWindow/close-tab" "<Primary>w")\n')
+    accels.write_text(original)
+    ctx, runner, _ = setup(make_ctx, tmp_path, programs=THUNAR_PROGRAMS)
+    runner.on(["pgrep", "-x", "thunar"], stdout="1234\n")
+    runner.on(["thunar", "-q"])
+    module = XfceModule()
+    answers = {**NO_LOOK, "shortcuts": True, "replace_conflicts": True}
+    plan = module.plan(ctx, answers)
+    ids = [a.id for a in plan.actions]
+    assert ids.index("xfce:thunar-quit") < ids.index("file:Thunar-accels.scm")  # quit first: Thunar saves on exit
+    text = by_id(plan)["file:Thunar-accels.scm"].change.new.decode()
+    assert '(gtk_accel_path "<Actions>/ThunarActionManager/move-to-trash" "<Primary>d")' in text
+    assert '(gtk_accel_path "<Actions>/ThunarShortcutsPane/sendto-shortcuts" "")' in text
+    assert '(gtk_accel_path "<Actions>/ThunarWindow/close-tab" "<Primary>w")' in text  # the user's own line stays
+    assert text.startswith("; thunar GtkAccelMap rc-file")
+
+    result = module.apply(ctx, plan)
+    assert result.status == "completed", result.messages
+    assert "move-to-trash\" \"<Primary>d\")" in accels.read_text()
+    again = module.plan(ctx, answers)
+    assert "file:Thunar-accels.scm" not in by_id(again) and "xfce:thunar-quit" not in by_id(again)  # idempotent
+
+    back = module.rollback(ctx, read_journal(ctx.paths.journal_file("test-run")))
+    assert back.status in ("completed", "partial"), back.messages
+    assert accels.read_text() == original
+
+
+def test_parse_and_set_accels():
+    text = '; (gtk_accel_path "<A>/x" "")\n(gtk_accel_path "<A>/y" "<Primary>y")\n'
+    assert xfce.parse_accels(text) == {"<A>/x": ("", False), "<A>/y": ("<Primary>y", True)}
+    out = xfce.set_accels(text, {"<A>/x": "<Primary>d", "<A>/z": ""})
+    assert out == '(gtk_accel_path "<A>/x" "<Primary>d")\n(gtk_accel_path "<A>/y" "<Primary>y")\n' \
+                  '(gtk_accel_path "<A>/z" "")\n'

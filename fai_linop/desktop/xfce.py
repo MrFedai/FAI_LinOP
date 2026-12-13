@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.errors import LinopError
+from fai_linop.core.log import Note
 from fai_linop.core.module import Action, Context, Plan
 from fai_linop.desktop import theme
 from fai_linop.desktop.shortcuts import (
@@ -41,11 +42,16 @@ from fai_linop.desktop.shortcuts import (
     setting_action,
     to_xfce,
 )
-from fai_linop.fonts.manager import package_manager
+from fai_linop.dotfiles.diff import SAME, FileChange, read_bytes
+from fai_linop.fonts.manager import file_action, package_manager
+from fai_linop.require.resolver import home_of
 
 SHORTCUTS = "xfce4-keyboard-shortcuts"
 XSETTINGS = "xsettings"
 DESKTOP = "xfce4-desktop"
+XFWM4 = "xfwm4"
+KEYBOARDS = "keyboards"
+THUNAR = "thunar"
 TREES = ("xfwm4", "commands")
 
 
@@ -235,6 +241,163 @@ def plan_wallpaper(ctx: Context) -> tuple[list[Action], list[str]]:
     return actions, []
 
 
+
+# ===================================================================== GNOME habits (D40)
+XFWM_BUTTONS = {"close": "C", "minimize": "H", "maximize": "M"}  # xfwm4 src/frame.c getButtonFromLetter
+GTK_BUTTONS = ("icon", "menu", "minimize", "maximize", "close")  # names GTK's decoration-layout knows
+XFT_HINTSTYLE = {"none": "hintnone", "slight": "hintslight", "medium": "hintmedium", "full": "hintfull"}
+THUNAR_VIEWS = {"icon-view": "ThunarIconView", "list-view": "ThunarDetailsView"}
+THUNAR_WHEN = {"always": "ALWAYS", "local-only": "ONLY_LOCAL", "never": "NEVER"}
+THUNAR_SEARCH = {"always": "ALWAYS", "local-only": "LOCAL", "never": "NEVER"}
+THUNAR_ACCELS = Path(".config/Thunar/accels.scm")  # relative to $HOME (thunar-application.c ACCEL_MAP_PATH)
+THUNAR_TRASH = "<Actions>/ThunarActionManager/move-to-trash"  # default "" (the Delete key is trash-delete)
+TRASH_CHORD = "Ctrl+D"
+# Thunar 4.18 / 4.20 default owners of Ctrl+D (thunar-action-manager.c): "Add Bookmark"
+THUNAR_DEFAULTS = {"<Actions>/ThunarShortcutsPane/sendto-shortcuts": "<Primary>D"}
+_ACCEL_LINE = re.compile(r'^\s*(;\s*)?\(gtk_accel_path\s+"([^"]*)"\s+"([^"]*)"\)\s*$')
+
+
+def xfwm_layout(arcon: theme.ArconTheme) -> str:
+    """gno.conf ``button-layout`` -> xfwm4 ``button_layout`` (``appmenu:close`` -> ``|C``; '|' = the title)."""
+    left, right = arcon.buttons
+    return "".join(XFWM_BUTTONS.get(b, "") for b in left) + "|" + "".join(XFWM_BUTTONS.get(b, "") for b in right)
+
+
+def gtk_layout(arcon: theme.ArconTheme) -> str:
+    """The same layout for GTK's client-side title bars (``Gtk/DecorationLayout``): GNOME's ``appmenu`` is not a
+    GTK button name, so ``appmenu:close`` -> ``:close``."""
+    left, right = arcon.buttons
+    return ",".join(b for b in left if b in GTK_BUTTONS) + ":" + ",".join(b for b in right if b in GTK_BUTTONS)
+
+
+def plan_habits(ctx: Context) -> tuple[list[Action], list[str]]:
+    """gno.conf's window buttons, mouse, rendering, animations and NumLock as xfconf settings (D40)."""
+    arcon = theme.arcon_theme()
+    grayscale = arcon.font_antialiasing == "grayscale"
+    wanted: list[tuple[str, str, str, str, str]] = [
+        (XFWM4, "/general/button_layout", xfwm_layout(arcon), "string", "Window buttons: close only, on the right"),
+        (XSETTINGS, "/Gtk/DecorationLayout", gtk_layout(arcon), "string", "GTK title bars: the same buttons"),
+        (XSETTINGS, "/Xft/Antialias", "0" if arcon.font_antialiasing == "none" else "1", "int", "Font smoothing on"),
+        (XSETTINGS, "/Xft/RGBA", "none" if grayscale else "rgb", "string", f"Font smoothing {arcon.font_antialiasing}"),
+        (XSETTINGS, "/Xft/Hinting", "0" if arcon.font_hinting == "none" else "1", "int", "Font hinting on"),
+        (XSETTINGS, "/Xft/HintStyle", XFT_HINTSTYLE.get(arcon.font_hinting, "hintslight"), "string",
+         f"Font hinting {arcon.font_hinting}"),
+        (XSETTINGS, "/Gtk/EnableAnimations", "true" if arcon.animations else "false", "bool",
+         f"Animations {'on' if arcon.animations else 'off'}"),
+    ]
+    if arcon.modifier:  # xfwm4 easy_click: modifier + left drag moves, + right drag resizes (built in)
+        wanted.append((XFWM4, "/general/easy_click", arcon.modifier, "string", f"{arcon.modifier} + drag moves windows"))
+    if arcon.numlock:  # xfsettingsd applies Numlock at login while RestoreNumlock is true
+        wanted += [(KEYBOARDS, "/Default/Numlock", "true", "bool", "NumLock on at login"),
+                   (KEYBOARDS, "/Default/RestoreNumlock", "true", "bool", "NumLock restored at login")]
+    actions = xfconf_steps(ctx, wanted, "habit")
+    notes: list[str] = []
+    if arcon.titlebar_right_click != "menu":
+        notes.append(Note(f"Xfce cannot {arcon.titlebar_right_click} on a title-bar right-click (xfwm4 opens the "
+                          "window menu): that GNOME habit is not carried over",
+                          "title-bar right-click: Xfce cannot minimize — not carried over"))
+    if arcon.night_light:
+        notes.append(Note(f"Xfce has no night light: GNOME's night light ({arcon.night_light_temperature} K) is not "
+                          "available here — FAI_LinOP installs no redshift",
+                          "night light: not available on Xfce — not carried over"))
+    if not arcon.hot_corners:
+        notes.append("hot corners: xfwm4 has none, nothing to turn off")
+    return actions, notes
+
+
+def xfconf_steps(ctx: Context, wanted: Sequence[tuple[str, str, str, str, str]], group: str) -> list[Action]:
+    """One journaled ``xfconf-query`` step per property that differs (idempotent)."""
+    actions: list[Action] = []
+    for channel, prop, value, kind, label in wanted:
+        old = xfconf_get(ctx, channel, prop)
+        if old != value:
+            actions.append(setting(f"xfce:{group}:{channel}{prop}", label, channel, prop, value, old, kind=kind))
+    return actions
+
+
+def plan_thunar(ctx: Context, *, shortcuts: bool, replace: bool) -> tuple[list[Action], list[str]]:
+    """Thunar = the Xfce Files (Nautilus is not installed): gno.conf's Files preferences as the ``thunar`` channel,
+    Ctrl+D = move to trash in Thunar's own ``accels.scm`` (D40)."""
+    if ctx.runner.which("thunar") is None:
+        return [], ["Files preferences: Thunar is absent, nothing to set"]
+    arcon = theme.arcon_theme()
+    wanted = []
+    if arcon.files_view in THUNAR_VIEWS:
+        wanted.append((THUNAR, "/default-view", THUNAR_VIEWS[arcon.files_view], "string", "Thunar: icon view"
+                       if arcon.files_view == "icon-view" else "Thunar: list view"))
+    if arcon.files_thumbnails in THUNAR_WHEN:
+        wanted.append((THUNAR, "/misc-thumbnail-mode", f"THUNAR_THUMBNAIL_MODE_{THUNAR_WHEN[arcon.files_thumbnails]}",
+                       "string", f"Thunar: thumbnails {arcon.files_thumbnails}"))
+    if arcon.files_item_counts in THUNAR_WHEN:
+        wanted.append((THUNAR, "/misc-folder-item-count",
+                       f"THUNAR_FOLDER_ITEM_COUNT_{THUNAR_WHEN[arcon.files_item_counts]}", "string",
+                       f"Thunar: folder item counts {arcon.files_item_counts}"))
+    if arcon.files_recursive_search in THUNAR_SEARCH:
+        wanted.append((THUNAR, "/misc-recursive-search",
+                       f"THUNAR_RECURSIVE_SEARCH_{THUNAR_SEARCH[arcon.files_recursive_search]}", "string",
+                       f"Thunar: recursive search {arcon.files_recursive_search}"))
+    actions = xfconf_steps(ctx, wanted, "files")
+    notes = ["Files preference show-create-link: Thunar has no such setting, not mapped"]
+    if shortcuts:
+        trash, trash_notes = plan_thunar_trash(ctx, replace=replace)
+        actions += trash
+        notes += trash_notes
+    return actions, notes
+
+
+def parse_accels(text: str) -> dict[str, tuple[str, bool]]:
+    """``accels.scm`` -> ``{accel path: (accelerator, changed)}``; a ``;`` line is Thunar's unchanged default."""
+    out: dict[str, tuple[str, bool]] = {}
+    for line in text.splitlines():
+        m = _ACCEL_LINE.match(line)
+        if m:
+            out[m.group(2)] = (m.group(3), not m.group(1))
+    return out
+
+
+def set_accels(text: str, values: dict[str, str]) -> str:
+    """Set (uncomment) the lines of ``values``; every other line stays as it is; missing paths are appended."""
+    lines, done = [], set()
+    for line in text.splitlines():
+        m = _ACCEL_LINE.match(line)
+        if m and m.group(2) in values:
+            lines.append(f'(gtk_accel_path "{m.group(2)}" "{values[m.group(2)]}")')
+            done.add(m.group(2))
+        else:
+            lines.append(line)
+    lines += [f'(gtk_accel_path "{path}" "{accel}")' for path, accel in values.items() if path not in done]
+    return "\n".join(lines) + "\n"
+
+
+def plan_thunar_trash(ctx: Context, *, replace: bool) -> tuple[list[Action], list[str]]:
+    """Ctrl+D moves the selection to the trash in Thunar, as in GNOME Files (never a permanent delete). A chord that
+    another Thunar action holds (by default "Add Bookmark") is a conflict: kept unless confirmed (DSK-030)."""
+    target = home_of() / THUNAR_ACCELS
+    old = read_bytes(target)
+    text = (old or b"").decode("utf-8", "replace")
+    current = {path: (accel, False) for path, accel in THUNAR_DEFAULTS.items()}
+    current.update(parse_accels(text))
+    holders = [p for p, (accel, _) in current.items() if p != THUNAR_TRASH and from_xfce(accel) == TRASH_CHORD]
+    mine = current.get(THUNAR_TRASH, ("", False))
+    if from_xfce(mine[0]) == TRASH_CHORD and mine[1] and not holders:
+        return [], []  # already bound (idempotent)
+    if holders and not replace:
+        return [], [conflict_note(Conflict("files-trash", TRASH_CHORD, f"Thunar {h.rsplit('/', 1)[-1]}"))
+                    for h in holders]
+    values = {THUNAR_TRASH: to_xfce(TRASH_CHORD), **{h: "" for h in holders}}
+    change = FileChange("Thunar-accels.scm", target, set_accels(text, values).encode(), old,
+                        f"live:~/{THUNAR_ACCELS}", "generated:Ctrl+D = move to trash (Files habit)")
+    if change.status == SAME:
+        return [], []
+    actions: list[Action] = []
+    notes = ["Thunar reads its shortcuts when it starts: the new Ctrl+D works in the next Thunar window"]
+    if ctx.runner.which("pgrep") is not None and ctx.runner.run(["pgrep", "-x", "thunar"], mutating=False).ok:
+        # a running Thunar writes its shortcut map back when it quits: quit it first, or the line is lost
+        actions.append(Action("xfce:thunar-quit", "Quit Thunar so it reads the new shortcut", kind="command",
+                              argv=("thunar", "-q"), reversible=True))
+    actions.append(file_action(change, f"Ctrl+D = move to trash in Thunar (~/{THUNAR_ACCELS})"))
+    return actions, notes
+
 # ===================================================================== module
 class XfceModule(GeneratedDesktop):
     id = "desktop.xfce"
@@ -258,7 +421,14 @@ class XfceModule(GeneratedDesktop):
         wall, notes = plan_wallpaper(ctx)
         plan.actions += wall
         plan.notes += notes
-        if answers.get("shortcuts", True):
+        habits, notes = plan_habits(ctx)  # D40: not colours, so the "keep" colour mode does not hold them back
+        plan.actions += habits
+        plan.notes += notes
+        shortcuts, replace = bool(answers.get("shortcuts", True)), bool(answers.get("replace_conflicts"))
+        files, notes = plan_thunar(ctx, shortcuts=shortcuts, replace=replace)
+        plan.actions += files
+        plan.notes += notes
+        if shortcuts:
             model, notes = model_for_profile(ctx.profile)
             plan.notes += notes
             lines = xfconf_list(ctx, SHORTCUTS, values=True)
