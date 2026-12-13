@@ -197,7 +197,7 @@ ZSH_THEME_HINTS = {
     "agnoster": "Powerline:  user@host ▶ ~/dir ▶ main ▶",
     "robbyrussell": "simple:  ➜  dir git:(main)",
     "bira": "two lines:  ╭─user@host ~/dir ‹main›  ╰─$",
-    "powerlevel10k": "most features, setup wizard on first start",
+    "powerlevel10k": "ready config, Nerd font for icons",
     ZSH_NO_OMZ: "plain Zsh, no Oh-My-Zsh",
 }
 _TERMINAL_THEME_HINTS = {

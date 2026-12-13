@@ -408,12 +408,13 @@ class TerminalModule(Module):
                   e.get("module") == self.id and e.get("path") and not e.get("dry_run")]
         removed: list[Path] = []
         # a journaled checkout was created by that run (plan_clone never fetches into an existing folder);
-        # reversible ones first, so a ONE-WAY checkout inside a removed one is not reported as left in place
-        for entry in sorted(clones, key=lambda e: bool(e.get("one_way"))):
+        # reversible ones first, outer before inner: a checkout inside a removed one went with it (no message)
+        for entry in sorted(clones, key=lambda e: (bool(e.get("one_way")), len(Path(str(e["path"])).parts))):
             path = Path(str(entry["path"]))
+            if any(path.is_relative_to(r) for r in removed):
+                continue
             if entry.get("one_way"):
-                if not any(path.is_relative_to(r) for r in removed):
-                    result.messages.append(f"{path}: third-party checkout is ONE-WAY (D16) — left in place")
+                result.messages.append(f"{path}: third-party checkout is ONE-WAY (D16) — left in place")
             elif path.is_symlink() or not self.removable_clone(path):
                 result.messages.append(f"{path}: not removed (not a folder FAI_LinOP may remove)")
             elif path.is_dir() and not ctx.dry_run:

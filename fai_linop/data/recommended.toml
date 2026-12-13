@@ -1,7 +1,8 @@
 # Recommended settings set (D39 / D26, v4.3.0). ONE definition: fai_linop/core/recommended.py reads it; the overview
-# screen's "recommended settings" row uses it. Plain TOML (D9). No ONE-WAY choice is in it (D16): Oh-My-Zsh is not
-# ONE-WAY since v4.4.0 (K-6); only the default Zsh plugin checkouts it pulls in still are (they are not fetched when
-# already present). Deferred modules (D38 e) are never part of it.
+# screen's "recommended settings" row uses it. Plain TOML (D9). No ONE-WAY step is in it (D16): Oh-My-Zsh is not
+# ONE-WAY since v4.4.0 (K-6), nor are the default Zsh plugins cloned into the ~/.oh-my-zsh it creates (rollback
+# removes them with it). Exception: into a ~/.oh-my-zsh that was already there they stay ONE-WAY. Deferred modules
+# (D38 e) are never part of it.
 
 [modules]
 # on: ticked in the recommended set

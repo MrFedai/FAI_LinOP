@@ -6,7 +6,10 @@ from __future__ import annotations
 import pytest
 
 from fai_linop.core.errors import PlanError
+from fai_linop.core.flow import attention
 from fai_linop.core.journal import read_journal
+from fai_linop.core.profile import Profile
+from fai_linop.core.recommended import apply_recommended
 from fai_linop.fonts.manager import font_steps, zsh_font_dotfiles
 from fai_linop.terminal import BEGIN, END, SOURCES, find_block, set_block
 from fai_linop.terminal import zsh as Z
@@ -101,7 +104,8 @@ def test_fresh_home_clones_pinned_commits_and_writes_the_block(make_ctx, tmp_pat
     clones = {a.id: a for a in plan.actions if a.kind == "git"}
     omz = clones.pop("git:ohmyzsh")
     assert omz.reversible and not omz.one_way  # K-6: Oh-My-Zsh is not ONE-WAY, never in the attention block
-    assert all(a.one_way and not a.reversible for a in clones.values())  # the plugins stay ONE-WAY (D16)
+    # the plugins land inside the ~/.oh-my-zsh this run creates: removed with it, not ONE-WAY either
+    assert all(a.reversible and not a.one_way for a in clones.values())
     Z.ZshModule().apply(ctx, plan)
     cmds = [c.argv for c in ctx.runner.calls if c.mutating]
     fetches = [c for c in cmds if c[:1] == ("git",) and "fetch" in c]
@@ -216,10 +220,52 @@ def test_rollback_removes_the_oh_my_zsh_this_run_created(make_ctx, tmp_path, iso
     run(Z.ZshModule(), ctx, answers())
     fake_clones(isolated_home)  # what the fetches left behind (the FakeRunner creates nothing)
     result = Z.ZshModule().rollback(ctx, read_journal(paths.journal_file("test-run")))
+    entries = read_journal(paths.journal_file("test-run"))
+    plugins = [e for e in entries if e.get("kind") == "git" and "plugins" in str(e.get("path"))]
+    assert plugins and not any(e.get("one_way") for e in plugins)  # journaled as reversible
     assert "remove:.oh-my-zsh" in result.done and not (isolated_home / ".oh-my-zsh").exists()
-    assert not any("left in place" in m for m in result.messages)  # the plugins went with it
+    assert not any("left in place" in m or "not removed" in m for m in result.messages)  # plugins went with it
     assert (isolated_home / ".zshrc").read_bytes() == USER_ZSHRC
     assert not Z.ZshModule.reversible  # plugin / powerlevel10k checkouts are still ONE-WAY (D16)
+
+
+def recommended_profile(tmp_path) -> str:
+    p = Profile.load(tmp_path / "recommended.toml")
+    apply_recommended(p, "desktop.gnome")
+    return p.dumps()
+
+
+def test_recommended_answers_on_an_empty_home_plan_no_one_way_step(make_ctx, tmp_path, isolated_home):
+    """Orchestrator K-6 follow-up: the recommended set on a fresh home has no ONE-WAY step (no second confirmation
+    in ``linop -m zsh``, nothing for Zsh in the overview attention block)."""
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(), profile=recommended_profile(tmp_path))
+    module = Z.ZshModule()
+    chosen = module.default_answers(ctx)
+    assert chosen["zsh_theme"] == "agnoster"
+    plan = module.plan(ctx, chosen)
+    assert {"git:ohmyzsh", "git:zsh-autosuggestions", "git:zsh-syntax-highlighting"} <= {a.id for a in plan.actions}
+    assert not any(a.one_way for a in plan.actions)
+    assert not [k for k in attention(plan) if k[0] == "one-way"]
+
+
+def test_plugins_into_an_existing_oh_my_zsh_stay_one_way(make_ctx, tmp_path, isolated_home):
+    omz = isolated_home / ".oh-my-zsh"
+    (omz / "plugins" / "git").mkdir(parents=True)
+    (omz / "oh-my-zsh.sh").write_text("# omz, there before the run\n")
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=PROFILE)
+    plan = Z.ZshModule().plan(ctx, answers())
+    clones = [a for a in plan.actions if a.kind == "git"]
+    assert [a.id for a in clones] == ["git:zsh-autosuggestions", "git:zsh-syntax-highlighting"]  # no Oh-My-Zsh clone
+    assert all(a.one_way and not a.reversible for a in clones)  # rollback would not remove them (D16)
+
+
+def test_powerlevel10k_stays_one_way_even_in_a_new_oh_my_zsh(make_ctx, tmp_path, isolated_home):
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=PROFILE)
+    plan = Z.ZshModule().plan(ctx, answers(zsh_theme="powerlevel10k"))
+    clones = {a.id: a for a in plan.actions if a.kind == "git"}
+    assert clones["git:powerlevel10k"].one_way  # D38 (owner): always ONE-WAY
+    assert not clones["git:ohmyzsh"].one_way and not clones["git:zsh-autosuggestions"].one_way
+    assert [k for k in attention(plan) if k[0] == "one-way"] == [("one-way", clones["git:powerlevel10k"].description)]
 
 
 def test_rollback_never_removes_an_oh_my_zsh_that_was_there(make_ctx, tmp_path, isolated_home, paths):

@@ -322,3 +322,23 @@ def test_interrupted_overview_run_is_found_by_resume(make_ctx, paths):
         run(ctx, [Step("alpha", events, order=1), Interrupted("beta", events, order=2)], "\n", events)
     found = find_interrupted(paths)
     assert found is not None and found.id == ctx.journal.run_id and found.flow == "overview"
+
+
+# ------------------------------------------------------------------ m) recommended Zsh: nothing in the attention block
+def test_recommended_zsh_on_an_empty_home_has_no_one_way_attention(make_ctx, console, tmp_path, isolated_home,
+                                                                    monkeypatch):
+    """K-6 follow-up: Oh-My-Zsh + the default plugins cloned into it are not ONE-WAY, so the recommended Zsh adds no
+    attention line and the ONE confirmation defaults to yes."""
+    from fai_linop.terminal.zsh import ZshModule
+    from test_zsh import USER, context, recommended_profile, zsh_runner
+
+    monkeypatch.setenv("LOGNAME", USER)
+    shells = tmp_path / "shells"
+    shells.write_text("/bin/sh\n/bin/bash\n/usr/bin/zsh\n")
+    monkeypatch.setattr("fai_linop.terminal.ETC_SHELLS", shells)
+    ctx = context(make_ctx, tmp_path, runner=zsh_runner(login="/usr/bin/zsh"), profile=recommended_profile(tmp_path))
+    events: list[str] = []
+    outcome, ui = run(ctx, [ZshModule()], "\n", events)
+    text = output(console)
+    assert "one-way" not in text.lower() and "Attention:" not in text
+    assert ui.defaults == [True] and events.count("confirm:Apply 1 module?") == 1  # no second confirmation

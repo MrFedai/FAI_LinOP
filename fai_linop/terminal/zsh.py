@@ -3,10 +3,11 @@
 v2.5 ran the upstream ``install.sh`` through ``curl | sh`` and edited ``~/.zshrc`` with ``sed -i`` without a backup
 (audit: rule 2). v4: Oh-My-Zsh and the plugin / theme checkouts come from pinned commits (D24). ONE question picks
 the theme; every theme but ``none`` comes with Oh-My-Zsh (K-3). Oh-My-Zsh is not ONE-WAY (K-6): rollback removes
-the ``~/.oh-my-zsh`` this run created, never one that was there before; the plugin and powerlevel10k checkouts stay
-ONE-WAY (D16). ``~/.zshrc`` changes only inside FAI_LinOP's marked block — every other byte is kept, the diff is
-shown, a verified backup is journaled and a second run changes nothing. A plugin whose command is missing is not
-enabled; FAI_LinOP adds no aliases. ``chsh`` only when the login shell is not zsh already.
+the ``~/.oh-my-zsh`` this run created, never one that was there before. The default plugin checkouts inside a
+``~/.oh-my-zsh`` this run creates go with it and are not ONE-WAY either; into one that was there before they stay
+ONE-WAY (D16), and powerlevel10k always does (D38). ``~/.zshrc`` changes only inside FAI_LinOP's marked block —
+every other byte is kept, the diff is shown, a verified backup is journaled and a second run changes nothing. A
+plugin whose command is missing is not enabled; FAI_LinOP adds no aliases. ``chsh`` only when the login shell is not zsh already.
 """
 
 from __future__ import annotations
@@ -82,7 +83,7 @@ class ZshModule(ShellModule):
     choice_label = "Zsh"
     choice_hint = "themes: agnoster, powerlevel10k, ..."
     features = ("TRM-011", "TRM-012", "TRM-013", "TRM-014", "TRM-015", "TRM-016")
-    reversible = False  # plugin / powerlevel10k checkouts are ONE-WAY (D16); Oh-My-Zsh, ~/.zshrc, chsh roll back
+    reversible = False  # powerlevel10k (+ plugins into an existing ~/.oh-my-zsh) are ONE-WAY (D16); rest rolls back
     order = 410
     command = "zsh"
 
@@ -134,6 +135,8 @@ class ZshModule(ShellModule):
         # not ONE-WAY (K-6): planned only while ~/.oh-my-zsh is absent, so rollback removes what this run made
         action, note = plan_clone(sources.get("ohmyzsh"), omz, omz_complete, label="Oh-My-Zsh")
         out.add(action, note)
+        # plugins cloned into a ~/.oh-my-zsh this run creates are removed with it: not ONE-WAY (K-6)
+        plugins_one_way = action is None
         if not omz_complete(omz) and action is None:
             out.notes.append("~/.zshrc is not changed: Oh-My-Zsh is not available (see above)")
             return
@@ -159,7 +162,7 @@ class ZshModule(ShellModule):
             reason = self._plugin_problem(ctx, name, omz, custom, answers)
             if name in EXTERNAL_PLUGINS and not reason:
                 dest = custom / "plugins" / name
-                act, note = plan_clone(sources.get(name), dest, has_files, one_way=True)
+                act, note = plan_clone(sources.get(name), dest, has_files, one_way=plugins_one_way)
                 out.add(act, note)
                 if act is None and not has_files(dest):
                     reason = "not available"
