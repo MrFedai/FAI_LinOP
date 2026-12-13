@@ -12,10 +12,12 @@
 ## Install and first run
 
 ```bash
-git clone https://github.com/MrFedai/FAI_LinOP.git
-cd FAI_LinOP
-./setup.sh
+[ -d FAI_LinOP ] || git clone https://github.com/MrFedai/FAI_LinOP.git; cd FAI_LinOP && git pull --ff-only && ./setup.sh
 ```
+
+The same command installs and updates. A missing `FAI_LinOP` folder is cloned; an existing one (a second
+`git clone` would stop with "destination path 'FAI_LinOP' already exists") is updated with `git pull --ff-only`.
+The pull never overwrites your own edits: when it cannot fast-forward it stops with git's message and nothing runs.
 
 `setup.sh` (D1, D5) only: checks Linux and non-root, finds or installs `uv` (from PyPI into
 `~/.local/share/linop/bootstrap`, never `curl | sh`), then runs `uv run --project <repo> linop "$@"`.

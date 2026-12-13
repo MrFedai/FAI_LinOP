@@ -9,10 +9,11 @@ and desktop settings. Every change is planned first, backed up and journaled, so
 
 Run as your **normal user** (root is refused). Needs `git` and Python 3.11+.
 
-Overview screen (★ recommended rows are already ticked; nothing changes until you confirm the one summary):
+Overview screen (★ recommended rows are already ticked; nothing changes until you confirm the one summary).
+The same command installs and updates: it clones when the folder is missing, pulls the newest version when it exists:
 
 ```bash
-git clone https://github.com/MrFedai/FAI_LinOP.git && cd FAI_LinOP && ./setup.sh
+[ -d FAI_LinOP ] || git clone https://github.com/MrFedai/FAI_LinOP.git; cd FAI_LinOP && git pull --ff-only && ./setup.sh
 ```
 
 Preview (same screen and summary, changes nothing):
