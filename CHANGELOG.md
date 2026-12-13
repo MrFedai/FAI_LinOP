@@ -3,6 +3,11 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## Unreleased
+
+### Changed
+- README shortened to the WinOP layout (194 → 66 lines); flow, command table, examples and deferred modules moved to `docs/USAGE.md`.
+
 ## 4.3.1 — 2026-12-12
 
 Owner rule K-1 (2026-12-12): the Flathub question (D38 g) belongs to the overview flow's summary stage. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2142 passed. NOT TESTED: a real run, container matrix, NATIVE. Report: `docs/PROGRESS.md`.
