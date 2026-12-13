@@ -161,7 +161,8 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 | Font smoothing, animations off, NumLock (D40) | NOT TESTED | N/A (Deferred, D38 e; not part of D40) | NOT TESTED (unit only, v4.3.2) | NOT TESTED (unit only, v4.3.2) | NOT TESTED |
 
 The owner column changes to NATIVE TESTED only row by row, after the NATIVE checklist in `docs/TESTING.md` §3 was run on
-the owner's machine and recorded in `docs/PROGRESS.md` (command + output). VM rows need a recorded VM run the same way.
+the owner's machine and recorded in `docs/PROGRESS.md` (command + output). VM rows need a recorded VM run the same way
+(checklist for the KDE Plasma and XFCE columns: `docs/TESTING.md` §4).
 
 Known open points of the D40 settings, to check in the first real Plasma / XFCE session (the key names were taken from
 the KWin / Plasma / Xfce sources, nothing ran in a session): the colour value format of Plasma's `org.kde.color`

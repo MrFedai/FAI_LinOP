@@ -175,3 +175,78 @@ rows that passed.
 Anything that fails: keep the log (`~/.local/state/linop/logs/<run id>.jsonl`), the journal
 (`~/.local/state/linop/runs/<run id>/journal.jsonl`) and the command output, and note it under "Known issues" in the
 same PROGRESS entry.
+
+## 4. VM checklist — KDE Plasma / XFCE session (D40)
+
+The D40 settings are UNIT TESTED only: nothing has run in a real Plasma or XFCE session. Run this in a virtual machine
+with that desktop, in a terminal **inside the session**, as the normal user (never `sudo linop`). Take a VM snapshot
+first. `./setup.sh` is the bootstrap for `linop` (`./setup.sh -m desktop.kde --dry-run` = `linop -m desktop.kde
+--dry-run`). The module asks its own questions: colour mode `dark`, "Add your shortcuts?" yes, "Replace shortcuts you
+already use?" no, unless a step says otherwise.
+
+### KDE Plasma (6)
+
+| # | Step | Command | Expected |
+|---|---|---|---|
+| 1 | Session | `./setup.sh check -v` | a supported distribution; the session is KDE Plasma |
+| 2 | Prepare and record the old values. Leave the default wallpaper; in Dolphin pick the details view and turn previews off | `mkdir -p ~/linop-before && cp -a ~/.config/{kwinrc,kdeglobals,kcminputrc,dolphinrc,kglobalshortcutsrc} ~/linop-before/` | the files that exist are copied (a missing one is reported by `cp`, that is fine) |
+| 3 | Dry run | `./setup.sh -m desktop.kde --dry-run -v` | questions, then the summary with one line per change; "Dry run: nothing was changed"; step 2's files are unchanged |
+| 4 | Real run | `./setup.sh -m desktop.kde -v` | the same changes are applied, no failed step. Then log out and in |
+| 5 | Dark theme, icons, fonts | `kreadconfig6 --file kdeglobals --group General --key ColorScheme`; `--group Icons --key Theme`; `--group General --key font`; `--group General --key fixed` | `BreezeDark`; `breeze-dark`; `Adwaita Sans,11,…`; `JetBrains Mono,11,…` |
+| 6 | Shortcuts | press Alt+W, Alt+Return, Alt+G, Alt+F, Alt+1 … Alt+4 | close window; Terminator (if installed); file manager; browser; virtual desktop 1 … 4. A chord another action already held was named in step 4 and kept |
+| 7 | Close button only | `kreadconfig6 --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft`; same with `ButtonsOnRight` | empty; `X`. Title bars show only the close button, on the right |
+| 8 | Title-bar right-click = minimize | `kreadconfig6 --file kwinrc --group MouseBindings --key CommandActiveTitlebar3`; same with `CommandInactiveTitlebar3`; then right-click a title bar | `Minimize`; `Minimize`; the window minimizes |
+| 9 | Alt + drag moves / right drag resizes | `kreadconfig6 --file kwinrc --group MouseBindings --key CommandAllKey`; `… --key CommandAll1 --default Move`; `… --key CommandAll3 --default Resize`; then try in a window | `Alt`; `Move`; `Resize`; Alt + left drag moves, Alt + right drag resizes |
+| 10 | Night light 3700 K, sunset → sunrise | `kreadconfig6 --file kwinrc --group NightColor --key Active`; `… --key Mode --default Automatic`; `… --key NightTemperature`; System Settings → Night Light | `true`; `Automatic`; `3700`; the settings page shows the same |
+| 11 | Solid black wallpaper (default wallpaper before step 4) | `qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'var ds = desktops(); for (var i = 0; i < ds.length; i++) { var d = ds[i]; d.currentConfigGroup = ["Wallpaper", "org.kde.color", "General"]; print(d.id + " " + d.wallpaperPlugin + " " + d.readConfig("Color", "") + "\n"); }'` | one line per desktop: `<id> org.kde.color 0,0,0`; the desktop is black |
+| 12 | Dolphin preferences | `kreadconfig6 --file ~/.local/share/dolphin/view_properties/global/.directory --group Dolphin --key ViewMode --default 0`; `… --key PreviewsShown --default true`; `kreadconfig6 --file dolphinrc --group ContentDisplay --key DirectorySizeMode --default ContentCount` | `0` (icon view); `true`; `ContentCount` |
+| 13 | Dolphin Ctrl+D is not written | read the summary of step 4; Dolphin → Settings → Configure Keyboard Shortcuts | a report line says Ctrl+D = move to trash is skipped in Dolphin; Dolphin's shortcuts are as before |
+| 14 | Font smoothing | `kreadconfig6 --file kdeglobals --group General --key XftAntialias`; same with `XftSubPixel`, `XftHintStyle` | `true`; `none`; `hintslight` |
+| 15 | Animations off | `kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor`; open and close a window | `0`; no animation |
+| 16 | Hot corner off | `kreadconfig6 --file kwinrc --group Effect-overview --key BorderActivate`; push the pointer into the top-left corner | `9`; Overview does not open |
+| 17 | NumLock on | `kreadconfig6 --file kcminputrc --group Keyboard --key NumLock`; after the next login type on the number pad | `0`; digits are typed |
+| 18 | Second run = no change | `./setup.sh -m desktop.kde -v` | no change line, nothing to apply (report lines may repeat) |
+| 19 | Rollback | `./setup.sh runs`, then `./setup.sh rollback <run id of step 4>`; log out and in; repeat the reads of steps 5–17 | the old values of step 2 (a key that did not exist is gone again), the default wallpaper is back; installed packages stay (D6) |
+| 20 | Own wallpaper is kept (D18) | after step 19: pick your own picture (right-click the desktop → Configure Desktop and Wallpaper), then `./setup.sh -m desktop.kde --dry-run -v` | no wallpaper change line; a report line says your own wallpaper (`org.kde.image`) is kept |
+
+### XFCE (X11)
+
+| # | Step | Command | Expected |
+|---|---|---|---|
+| 21 | Session | `./setup.sh check -v` | a supported distribution; the session is Xfce |
+| 22 | Prepare and record the old values. Open Settings → Keyboard and Window Manager once; open Thunar, pick the list view, close it | `for c in xsettings xfwm4 xfce4-desktop keyboards thunar xfce4-keyboard-shortcuts; do echo "== $c"; xfconf-query -c $c -l -v; done > ~/linop-before-xfce.txt`; `cp ~/.config/Thunar/accels.scm ~/linop-before-accels.scm` | the values are saved (`accels.scm` may not exist yet, that is fine) |
+| 23 | Dry run | `./setup.sh -m desktop.xfce --dry-run -v` | questions, then the summary with one line per change; "Dry run: nothing was changed"; step 22's values are unchanged |
+| 24 | Real run with a Thunar window open, "Replace shortcuts you already use?" **no** | `./setup.sh -m desktop.xfce -v` | applied, no failed step; Ctrl+D is named as a conflict and Thunar is not closed. Then log out and in |
+| 25 | Dark theme, icons, cursor, fonts | `xfconf-query -c xsettings -p /Net/ThemeName`; same with `/Net/IconThemeName`, `/Gtk/CursorThemeName`, `/Gtk/CursorThemeSize`, `/Gtk/FontName`, `/Gtk/MonospaceFontName`; `gsettings get org.gnome.desktop.interface color-scheme` | `adw-gtk3-dark` (`Adwaita-dark`, reported, when not packaged); `Adwaita`; `default`; `24`; `Adwaita Sans 11`; `JetBrains Mono 11`; `'prefer-dark'` |
+| 26 | Shortcuts | press Alt+W, Alt+Return, Alt+G, Alt+F, Alt+1 … Alt+4 | close window; Terminator (if installed); file manager; browser; workspace 1 … 4. A held chord was named in step 24 and kept |
+| 27 | Close button only | `xfconf-query -c xfwm4 -p /general/button_layout`; `xfconf-query -c xsettings -p /Gtk/DecorationLayout` | `\|C`; `:close`; title bars (xfwm4 and GTK header bars) show only close, on the right |
+| 28 | Title-bar right-click cannot minimize | read the summary of step 24; right-click a title bar | a report line says Xfce cannot minimize on title-bar right-click; the window menu opens as before |
+| 29 | Alt + drag moves / right drag resizes | `xfconf-query -c xfwm4 -p /general/easy_click`; then try in a window | `Alt`; Alt + left drag moves, Alt + right drag resizes |
+| 30 | No night light | read the summary of step 24 | a report line says night light is not available on Xfce; nothing (no redshift) was installed for it |
+| 31 | Solid black wallpaper | `xfconf-query -c xfce4-desktop -l \| grep -E '/(image-style\|color-style\|rgba1)$'`, then `xfconf-query -c xfce4-desktop -p <each property>` | `image-style` `0`, `color-style` `0`, `rgba1` = 0, 0, 0, 1; the desktop is black |
+| 32 | Thunar preferences | `xfconf-query -c thunar -p /default-view`; same with `/misc-thumbnail-mode`, `/misc-folder-item-count`, `/misc-recursive-search` | `ThunarIconView`; `THUNAR_THUMBNAIL_MODE_ALWAYS`; `THUNAR_FOLDER_ITEM_COUNT_ALWAYS`; `THUNAR_RECURSIVE_SEARCH_ALWAYS` |
+| 33 | Ctrl+D after "no" | in Thunar select a folder, press Ctrl+D | "Add Bookmark" as before; the folder is not moved to the trash |
+| 34 | Font smoothing | `xfconf-query -c xsettings -p /Xft/Antialias`; same with `/Xft/RGBA`, `/Xft/Hinting`, `/Xft/HintStyle` | `1`; `none`; `1`; `hintslight` |
+| 35 | Animations off | `xfconf-query -c xsettings -p /Gtk/EnableAnimations` | `false` |
+| 36 | NumLock on | `xfconf-query -c keyboards -p /Default/Numlock`; same with `/Default/RestoreNumlock`; after the next login type on the number pad | `true`; `true`; digits are typed |
+| 37 | Second run = no change | `./setup.sh -m desktop.xfce -v` | no change line, nothing to apply (report lines and the Ctrl+D conflict may repeat) |
+| 38 | Ctrl+D after "yes": keep a Thunar window open | `./setup.sh -m desktop.xfce -v`, "Replace shortcuts you already use?" **yes**; then open Thunar, select a test file, press Ctrl+D | the summary names what is replaced (also other held chords); Thunar is quit first; Ctrl+D moves the file to the trash (not a permanent delete) |
+| 39 | Rollback | `./setup.sh runs`, then `./setup.sh rollback <run id>` for step 38, then for step 24; log out and in; repeat the reads of steps 25–36 | the old values of step 22 (a property that did not exist is gone again), the old wallpaper and Ctrl+D = "Add Bookmark"; installed packages stay (D6) |
+| 40 | Own wallpaper (D18) | after step 39: pick your own picture in Settings → Desktop, then `./setup.sh -m desktop.xfce --dry-run -v` | **known gap:** the XFCE code does not look for a picture you chose, so the summary still lists the change to solid black (KDE and GNOME keep it). Note the result under "Known issues" |
+
+### Open points (look once)
+
+- [ ] Plasma, step 11: is a desktop with `org.kde.color` and `Color=0,0,0` really black (the colour value format)?
+- [ ] XFCE, after step 35 and a new login: do GTK applications follow xsettings `Gtk/EnableAnimations` (open a menu or
+      a dialog: no animation)?
+- [ ] XFCE, steps 35–36: does `xfconf-query` print the booleans it wrote as `false` / `true`, and does the step 37
+      second run leave them alone?
+- [ ] Plasma, step 10 with no location service: which sunset / sunrise times does System Settings → Night Light show
+      (KWin counts for latitude 0 / longitude 0)?
+
+### Recording the result
+
+Record every step in `docs/PROGRESS.md` under "VM test (KDE Plasma / XFCE) — <date>, commit <sha>": distribution,
+desktop version, the command, the relevant output lines, PASS / FAIL. Then change the **KDE Plasma** / **XFCE (X11)**
+cell of the "Desktop and hardware" table in `docs/COMPATIBILITY_MATRIX.md` to **VM TESTED** only for the rows that
+passed (the owner machine column does not change: a VM is not the owner's machine).

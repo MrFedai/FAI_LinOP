@@ -126,3 +126,10 @@ def test_testing_doc_has_labels_local_commands_and_native_checklist():
     for needle in ("plan", "monitors.xml", "prefer-dark", "adw-gtk3-dark", "dotfiles diff", "nvidia_drm",
                    "rollback", "--dry-run reset", "docs/PROGRESS.md", "Expected"):
         assert needle in native, needle
+
+
+def test_testing_doc_has_vm_checklist_for_kde_and_xfce():
+    text = TESTING.read_text(encoding="utf-8")
+    vm = text[text.index("## 4. VM checklist — KDE Plasma / XFCE session (D40)"):]
+    for needle in ("desktop.kde", "desktop.xfce", "Expected", "rollback", "docs/PROGRESS.md"):
+        assert needle in vm, needle

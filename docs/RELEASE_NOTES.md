@@ -35,6 +35,7 @@ and the owner's dotfiles and drops the bugs. Full list: [`../CHANGELOG.md`](../C
 
 Source: [`COMPATIBILITY_MATRIX.md`](COMPATIBILITY_MATRIX.md) (state at M11, GitHub Actions runs 46255446750 and 46262262007).
 Nothing here is upgraded. Run 46262262007 (commit 22d86ae, after the fixes): all 9 jobs success, incl. `verify_catalog` on every image.
+(Since 4.3.2 the matrix shows the 4.3.2 state; its current CI run is 49096352091, commit 3b6b6f9.)
 
 | Distribution | Support | What actually ran |
 |---|---|---|
