@@ -20,7 +20,7 @@ from fai_linop.core.state import Paths
 from fai_linop.require.resolver import Requirement, Resolved
 from fai_linop.ui.menu import ConsoleUI, _Answers
 from fai_linop.ui.progress import WIDE, track
-from fai_linop.ui.report import ROLLBACK_FOOTNOTE, Reporter
+from fai_linop.ui.report import ROLLBACK_FOOTNOTE, SHORT_DIFF_MAX_KEYS, Reporter
 from helpers import output
 from m5kit import USER, runner_for
 from sysroot import SysRoot
@@ -246,6 +246,24 @@ def test_dconf_diff_is_one_line_per_key_full_diff_with_verbose_and_in_the_log(ma
     assert "+[s] apps=['a', 'c']" in output(verbose) and "-[s] n=1" in output(verbose)
     assert "-old" in output(verbose) and "+new" in output(verbose)  # -v: the full file diff (D10)
 
+
+
+def test_dconf_key_list_drops_when_more_than_ten_keys_change(make_ctx, console, paths):
+    """Owner 2026-12-13 (v4.3.2): a first run changes ~88 keys; the action line already counts them, so the
+    key list is not printed (one hint line instead); -v and the log file still have every key."""
+    keys = [(f"s k{i}: {i} → {i + 1}", f"s k{i}: {i} → {i + 1}") for i in range(SHORT_DIFF_MAX_KEYS + 1)]
+    full = "".join(f"-[s] k{i}={i}\n+[s] k{i}={i + 1}\n" for i in range(SHORT_DIFF_MAX_KEYS + 1))
+    plan = Plan("demo.short", [Action("dconf:gno.conf", "Load gno.conf: 11 of 11 keys change", kind="dconf",
+                                      diff=full, diff_short=keys)])
+    ctx = make_ctx()
+    Reporter(ctx.log).show_plans([(Demo(), plan)], False)
+    text = output(console)
+    assert "11 of 11 keys change" in text and "s k0:" not in text and "-v shows the full diff" in text
+    assert "+[s] k10=11" in paths.log_file("test-run").read_text(encoding="utf-8")
+    few = Plan("demo.short", [Action("d", "Load", kind="dconf", diff=full, diff_short=keys[:SHORT_DIFF_MAX_KEYS])])
+    narrow = Console(file=io.StringIO(), width=80)
+    Reporter(RunLog(narrow)).show_plan(Demo(), few, False)
+    assert "s k9: 9 → 10" in output(narrow)  # ten keys or fewer: one line per key, as before
 
 # ------------------------------------------------------------------ v4.3.2 O1: summary lines never wrap
 LONG = "Install the very long list of applications " + "and their fonts " * 8 + "(sudo)"

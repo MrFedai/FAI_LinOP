@@ -103,7 +103,7 @@ Output is short by default (v4.3.2): every summary line is ONE terminal line, cu
 everything is also written to the log file in full. The system header is one line (`Ubuntu 26.04 · GNOME (Wayland) ·
 apt`; GPU and monitors with `-v` and in `linop check`). A file diff is one line per file (`~/.zshrc: +3 −7 lines`,
 `1 line changed`); the GNOME settings diff is one line per changed dconf key (a list shows only the items it gains /
-loses). The attention block still names every overwritten file, one per line. Read-only reports are one line together
+loses; more than 10 changed keys, as on a first run: no key list, the action line counts them). The attention block still names every overwritten file, one per line. Read-only reports are one line together
 (`6 read-only reports`); each optimisation report prints one short line (`Boot 33.8s · 0 failed`) and the log file is
 named once after the last one. `-v` shows the full diffs, every report name, the long report summaries and the full
 text of every line. The same holds for `linop dotfiles diff | deploy | capture`: one line per file, the full diff with

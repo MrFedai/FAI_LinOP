@@ -25,6 +25,7 @@ from fai_linop.ui.keys import detail_text
 STATUS_STYLE = {"completed": "green", "skipped": "yellow", "failed": "bold red", "partial": "yellow"}
 ROLLBACK_NOTE = re.compile(r"\bnot rolled back automatically\b")  # "package installs are not rolled back …"
 REMOVAL_LIST = re.compile(r"\bto remove: ")  # "packages to remove: a b c" (linop reset)
+SHORT_DIFF_MAX_KEYS = 10  # dconf: more changed keys than this → no key list by default (owner 2026-12-13, v4.3.2)
 ROLLBACK_FOOTNOTE ="Installed packages are not rolled back automatically; linop rollback restores files."
 SUPPORT_STYLE = {"supported": "green", "experimental": "yellow", "unknown": "bold red"}
 
@@ -250,10 +251,13 @@ class Reporter:
 
     def diff(self, action: Action) -> None:
         """A file diff (D10, v4.3.2 K-1): ONE line per file by default (``~/.zshrc: +3 −7 lines``); dconf keys one
-        line per key (owner 2026-12-11); the full diff with -v."""
+        line per key (owner 2026-12-11), none when more than SHORT_DIFF_MAX_KEYS change (owner 2026-12-13: the
+        action line already says ``88 of 88 keys change``); the full diff with -v."""
         if not self.verbose:
-            if action.diff_short:
+            if action.diff_short and len(action.diff_short) <= SHORT_DIFF_MAX_KEYS:
                 self.short_diff(action.diff_short)
+            elif action.diff_short:  # many keys (first run): the action line counts them; the keys with -v (v4.3.2)
+                self._short_diffs = True
             else:
                 target = overwrite_target(action) or action.id
                 print_line(self.console, f"      {self.log.masker.mask(target)}: {stat_text(action.diff or '')}",
