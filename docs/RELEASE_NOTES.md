@@ -7,6 +7,8 @@ and the owner's dotfiles and drops the bugs. Full list: [`../CHANGELOG.md`](../C
 
 - **One tool, one flow:** `linop` walks the modules one at a time (yes/no → questions → short summary → one confirmation → apply, D30);
   `linop apply` is the unattended batch, `linop plan` / `--dry-run` writes nothing.
+  (Since 4.3.0 `linop` opens the overview screen instead: tick modules, one summary, one confirmation, D39;
+  the staged flow stays for `linop -m NAME` and `linop menu`.)
 - **Your configuration is protected (D8, D10, D18):** dotfiles stay in their native formats, are deployed byte-identical except
   the listed substitutions, and nothing is overwritten without a shown diff and a journaled backup. Golden tests check it.
 - **Recoverable (D6):** JSON-lines journal for every mutating run, per-file backups, filesystem snapshot when Snapper /
@@ -17,7 +19,7 @@ and the owner's dotfiles and drops the bugs. Full list: [`../CHANGELOG.md`](../C
 - **Configuration dependencies (D35):** fonts / themes your dotfiles need are installed, replaced by a fontconfig fallback, or reported.
 - **Opt-in security, gaming, debloat, optimisation**; Smart Factory Reset with explicit lists and a verified backup (D19, D23).
   (Since 4.1.0 gaming and the security firewall / hardening / SSH / scan modules are Deferred, D38.)
-- **Feature registry (D36):** 224 rows in `fai_linop/data/features.toml`; nothing from ArCoN F01–F33 or v3.1.0 silently dropped.
+- **Feature registry (D36):** 224 rows in `fai_linop/data/features.toml` at 4.0.0 (229 in 4.3.2); nothing from ArCoN F01–F33 or v3.1.0 silently dropped.
 
 ## Breaking changes (vs ArCoN v2.5 and FAI_LinOP v3.1.0)
 

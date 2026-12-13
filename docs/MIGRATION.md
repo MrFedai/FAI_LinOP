@@ -65,9 +65,10 @@ Start from `profiles/mrfedai.toml` or the template. An unknown module id or pack
 | Hyprland third-party theme installers (DSK-005) | deferred | D24 / D16: ONE-WAY; FAI_LinOP's own Hyprland config only (DSK-004) |
 | v4.1.0: `gaming.setup`, `gaming.drivers` (+ NVIDIA modeset step) | deferred | D38 a / c: FAI_LinOP never installs, changes or removes a driver; missing drivers → missing-driver module `hardware.drivers` (v4.1.0 1.3); gaming: manual for now |
 | v4.1.0: `desktop.hyprland`, `display.monitors` | deferred | D38 e: monitors are set in GNOME Settings (detection + report stay); `configs/hypr` stays byte-identical (D8) |
-| v4.1.0: `security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan` | deferred | D38 e: could break the system — configure manually; `security.tools` and `security.blackarch` stay (off by default) |
+| v4.1.0: `security.firewall`, `security.hardening`, `security.ssh`, `security.hardened`, `security.scan` | deferred | D38 e: could break the system — configure manually; `security.blackarch` stays (off by default) |
+| v4.1.1: `security.tools` | deferred | D38 h: security tools are picked in the application list (Cybersecurity category) |
 
-The nine deferred modules are in no staged run, menu, `linop plan` / `apply` or `linop -m list`; `linop -m <name>` prints
+The ten deferred modules are in no staged run, menu, `linop plan` / `apply` or `linop -m list`; `linop -m <name>` prints
 `deferred (D38): <reason>` and changes nothing. Their profile keys (`[modules]`, `[display]` / `[[display.monitors]]`,
 `[gaming]`, `[security]`, saved answers) still load, are ignored and are never deleted, so nothing has to be edited.
 `linop rollback` of an older run that used one of them still works; `linop reset` is unchanged.

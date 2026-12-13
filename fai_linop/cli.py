@@ -1,6 +1,6 @@
 """`linop` command line (D1, D21, D30, D34b/c): argparse + rich.
 
-    linop [--dry-run]     staged run: every module in order, one at a time, no menu first (D30, v2.5 flow)
+    linop [--dry-run]     overview screen: tick modules, one summary, one confirmation (D39)
     linop -m NAME         one module only (`-m list`: names / numbers), e.g. `linop -m gnome --dry-run`
     linop menu            numbered main menu: pick one section
     linop plan            dry run of the saved profile: what would change, nothing written
@@ -80,7 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="details: package names, full tables")
     sub = parser.add_subparsers(dest="command", metavar="command")
     sub.add_parser("install", parents=[common],
-                   help="staged run: every module in order, one at a time, no menu first (default, v2.5 flow)")
+                   help="overview screen: tick modules, one summary, one confirmation (default, D39)")
     sub.add_parser("menu", parents=[common], help="numbered main menu: pick one section")
     sub.add_parser("plan", parents=[common], help="dry run of the saved profile")
     apply = sub.add_parser("apply", parents=[common], help="apply the saved profile (one confirmation)")
@@ -113,8 +113,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def resolve_command(args: argparse.Namespace) -> tuple[str, bool]:
-    """(command, dry_run). ``--check`` wins; no command = the staged run (``install``, owner 2026-11-29: start at
-    the first module, no menu first); ``--dry-run`` keeps the staged run and turns ``apply`` into ``plan``."""
+    """(command, dry_run). ``--check`` wins; no command = ``install`` (the overview screen, D39; no menu first);
+    ``--dry-run`` keeps the overview screen and turns ``apply`` into ``plan``."""
     command = args.command or "install"
     if args.check or command == "check":
         return "check", True
