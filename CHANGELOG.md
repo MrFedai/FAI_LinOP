@@ -3,6 +3,16 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## Unreleased
+
+Evidence: unit tests (FakeRunner). NOT TESTED on a real system.
+
+### Added
+- **Firmware lock (D41):** a command that writes firmware, UEFI variables, the hardware clock, the boot loader, a partition table or a raw disk is refused before it runs, in dry run too; so are file commands that write or delete in `/sys/firmware`, `/boot`, `/efi` or `/dev`. FAI_LinOP ran no such command before; the lock keeps it that way. Package managers and the initramfs tools are not affected.
+
+### Fixed
+- **CPU microcode, `fwupd` and `os-prober` are protected packages:** the orphan cleanup of `linop reset` could remove them; `linop reset` and debloat now always keep them.
+
 ## 4.4.2 — 2026-12-13
 
 Readable apply-stage reports and one install / update command, after the owner's first 4.4.1 run in a ~65-column terminal. Evidence: unit tests (FakeRunner, `tmp_path`; `tests/unit/test_report_rows.py` fixes the width at 60 / 65 / 40 columns), `ci` job 2308 passed; the install command was run against a missing, an outdated and a current clone (zsh + bash) and pasted into an interactive Oh-My-Zsh shell. NOT TESTED: the new report rows in a real terminal run (NATIVE).
