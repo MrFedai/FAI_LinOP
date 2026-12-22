@@ -3,9 +3,9 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
-## Unreleased
+## 4.4.3 — 2026-12-22
 
-Evidence: unit tests (FakeRunner). NOT TESTED on a real system.
+Firmware lock, after the owner's audit question whether FAI_LinOP runs anything that could damage the BIOS: no command did, and the lock keeps it that way. Evidence: unit tests (FakeRunner; `tests/unit/test_firmware_lock.py`); dry run on Ubuntu 26.04 + GNOME (`linop plan` and the owner's `linop --dry-run`: no command refused). A real (non-dry) run with the lock: NATIVE NOT TESTED.
 
 ### Added
 - **Firmware lock (D41):** a command that writes firmware, UEFI variables, the hardware clock, the boot loader, a partition table or a raw disk is refused before it runs, in dry run too; so are file commands that write or delete in `/sys/firmware`, `/boot`, `/efi` or `/dev`. FAI_LinOP ran no such command before; the lock keeps it that way. Package managers and the initramfs tools are not affected.
