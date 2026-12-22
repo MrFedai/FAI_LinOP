@@ -5,6 +5,8 @@ Rules:
 - ``sudo=True`` elevates that one command (D15); passwords are never stored or passed by FAI_LinOP.
 - ``mutating=True`` commands do not execute in dry run: they are recorded and return ``Result(dry_run=True)``.
   Read-only probes (``mutating=False``) still run in dry run so the plan is accurate.
+- A command that writes firmware, the boot loader or a raw disk is refused before anything else happens, in dry run
+  too, whatever ``mutating`` says (``core/firmware_lock.py``, SYS-055): ``ForbiddenCommand``, no call recorded.
 - Every call is logged (argv, rc, duration) with secrets masked; every call has a timeout.
 - ``on_line`` (v4.3.2 K-4): the command's output is read as it comes and every line (stdout and stderr; ``\\r``
   ends a line too, progress meters use it) is handed to the callback — for progress bars. The ``Result`` still holds
@@ -29,7 +31,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from fai_linop.core.errors import CommandFailed
+from fai_linop.core.errors import CommandFailed, ForbiddenCommand
+from fai_linop.core.firmware_lock import forbidden_reason
 from fai_linop.core.log import RunLog
 
 DEFAULT_TIMEOUT = 300.0  # seconds; long steps pass their own timeout
@@ -138,6 +141,10 @@ class CommandRunner(ABC):
         args = validate_argv(argv)
         final = ("sudo", "--", *args) if sudo else args
         shown = self.log.masker.mask(" ".join(final))
+        refused = forbidden_reason(args, cwd)
+        if refused:
+            self.log.debug(f"refused: {shown} ({refused})", argv=list(final))
+            raise ForbiddenCommand(f"refused, FAI_LinOP never runs this: {refused}")
         if self.dry_run and mutating:
             self.calls.append(Call(final, sudo, mutating, executed=False, input=input))
             self.log.debug(f"[dry-run] would run: {shown}", argv=list(final), dry_run=True)

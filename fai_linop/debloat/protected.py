@@ -4,7 +4,7 @@ A package removal planned by FAI_LinOP (GNOME debloat, orphan cleanup) never con
 removal whose dependency impact would take a protected package with it is refused as a whole. The set is built from
 
 - a static per-family table: package manager, network stack, base system + essential services, bootloader, core
-  system libraries, kernels (+ name prefixes for versioned kernel packages);
+  system libraries, kernels (+ name prefixes for versioned kernel packages), CPU microcode, firmware updates;
 - the D19 list (the v2.5 ``PROTECTED_PKGS`` whitelist, setup.sh:185-198), on every family;
 - what is detected on THIS machine: the package owning the running kernel, the active desktop's core packages, the
   display manager (``display-manager.service``), the login shell and the processes this run descends from (the
@@ -43,11 +43,13 @@ COMMON: dict[str, tuple[str, ...]] = {
     "terminal": ("kitty", "alacritty", "terminator", "gnome-terminal", "konsole", "xfce4-terminal", "gnome-console"),
     "network stack": ("curl", "wget", "iproute2", "iputils"),
     "rescue editor": ("vim", "nano", "neovim"),
-    "bootloader": ("efibootmgr",),
+    "bootloader": ("efibootmgr", "os-prober"),
+    "firmware updates": ("fwupd",),
 }
 FAMILY: dict[str, dict[str, tuple[str, ...]]] = {
     "arch": {
         "kernel": ("linux", "linux-lts", "linux-zen", "linux-hardened", "linux-firmware", "mkinitcpio", "dracut"),
+        "CPU microcode": ("intel-ucode", "amd-ucode"),
         "package manager": ("pacman", "pacman-mirrorlist", "archlinux-keyring", "yay", "paru"),
         "network stack": ("networkmanager", "network-manager-applet", "wpa_supplicant", "iwd", "openssh"),
         "system library": ("glibc", "gcc-libs", "systemd-libs", "openssl", "zlib", "ncurses", "readline", "pam",
@@ -58,6 +60,7 @@ FAMILY: dict[str, dict[str, tuple[str, ...]]] = {
     "debian": {
         "kernel": ("linux-image-amd64", "linux-image-generic", "linux-generic", "firmware-linux", "linux-firmware",
                    "initramfs-tools", "dracut"),
+        "CPU microcode": ("intel-microcode", "amd64-microcode"),
         "package manager": ("apt", "dpkg", "debian-archive-keyring", "ubuntu-keyring"),
         "network stack": ("network-manager", "wpasupplicant", "iwd", "openssh-server", "openssh-client", "netplan.io"),
         "system library": ("libc6", "libc-bin", "libgcc-s1", "libstdc++6", "libsystemd0", "libssl3", "libssl3t64",
@@ -74,6 +77,7 @@ FAMILY: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "fedora": {
         "kernel": ("kernel", "kernel-core", "kernel-modules", "linux-firmware", "dracut"),
+        "CPU microcode": ("microcode_ctl", "amd-ucode-firmware"),
         "package manager": ("dnf", "dnf5", "rpm", "fedora-gpg-keys", "fedora-repos"),
         "network stack": ("NetworkManager", "wpa_supplicant", "iwd", "openssh-server", "openssh-clients"),
         "system library": ("glibc", "glibc-common", "libgcc", "libstdc++", "systemd-libs", "openssl-libs", "zlib",

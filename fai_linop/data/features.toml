@@ -1135,6 +1135,26 @@ module = "core/recommended.py + data/recommended.toml"
 tests = "unit (tmp_path); native by the owner (D20)"
 notes = "v4.3.0: recommended_selection / recommended_state / apply_recommended; ★ row [x] when the selection equals the set, [~] otherwise. UNIT TESTED: tests/unit/test_recommended.py. NATIVE NOT TESTED. v4.4.0 (K-2, K-3, K-1): the overview opens with this set on every run; Zsh WITH Oh-My-Zsh + agnoster, optimize.snapshot off, apps ★ = 8"
 
+[[feature]]
+id = "SYS-055"
+name = "Firmware / boot / raw-disk lock"
+status = "Tested"
+milestone = "M1"
+arcon = "new"
+original_file = "audit 2026-12-22 (owner: both gaps closed)"
+purpose = "CommandRunner refuses every command that writes firmware, UEFI variables, the hardware clock, the boot loader, a partition table or a raw disk, and file commands that write or delete in /sys/firmware, /boot, /efi or /dev"
+dependencies = "none"
+distro = "Arch, Debian, Ubuntu, Fedora (D4, D34j); derivatives experimental (D31)"
+desktop = "none"
+hardware = "none"
+portability = "portable"
+safety = "high if missing"
+migration = "new"
+reversible = "n/a"
+module = "core/firmware_lock.py + core/runner.py"
+tests = "unit (FakeRunner)"
+notes = "Decided from the argv alone (a wrong mutating flag does not open it), before a real run, a dry run and FakeRunner; ForbiddenCommand (LinopError), one line, the command is neither run nor recorded. sudo / env / timeout … and sh -c are looked through; forms that only read stay free. Package managers and mkinitcpio / dracut / update-initramfs are free on purpose. Not seen: the content of a script file, symbolic links, shell variables. UNIT TESTED: tests/unit/test_firmware_lock.py. NATIVE NOT TESTED"
+
 # ---------------------------------------------------------------------- CFG
 
 [[feature]]
@@ -4490,7 +4510,7 @@ migration = "keep + extend (per-distro names, enforced for configs too)"
 reversible = "n/a"
 module = "debloat/protected.py"
 tests = "unit (FakeRunner, tmp_path)"
-notes = "Shared with REC-004 (fai_linop/debloat/protected.py: protected_set / ProtectedSet.why). M9: static per-family table (package manager, network, core libraries, bootloader, kernels + versioned prefixes, base services), the D19 / v2.5 list on every family, and detected on the machine: running-kernel owner, active desktop core packages, display-manager.service owner, login-shell owner, owners of the processes the run descends from (current terminal); a removal whose impact touches a protected package is refused as a whole and apply re-checks. UNIT TESTED (M9): tests/unit/test_debloat.py. NOT TESTED on a real system (rule 3)."
+notes = "Shared with REC-004 (fai_linop/debloat/protected.py: protected_set / ProtectedSet.why). M9: static per-family table (package manager, network, core libraries, bootloader, kernels + versioned prefixes, base services), the D19 / v2.5 list on every family, and detected on the machine: running-kernel owner, active desktop core packages, display-manager.service owner, login-shell owner, owners of the processes the run descends from (current terminal); a removal whose impact touches a protected package is refused as a whole and apply re-checks. UNIT TESTED (M9): tests/unit/test_debloat.py. NOT TESTED on a real system (rule 3). Owner 2026-12-22: CPU microcode (intel-ucode, amd-ucode · intel-microcode, amd64-microcode · microcode_ctl, amd-ucode-firmware), fwupd and os-prober added; UNIT TESTED: tests/unit/test_firmware_lock.py"
 
 [[feature]]
 id = "DBL-004"

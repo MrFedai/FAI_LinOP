@@ -48,6 +48,10 @@ class CommandFailed(ApplyError):
         self.returncode = returncode
 
 
+class ForbiddenCommand(ApplyError):
+    """A command that writes firmware, the boot loader or a raw disk (core/firmware_lock.py); it did not run."""
+
+
 class BackupError(LinopError):
     """A backup could not be taken or did not verify (sha256 mismatch)."""
 

@@ -13,7 +13,8 @@ M0_IDS_FILE = REPO / "tests" / "data" / "feature_ids_m0.txt"
 M1_IDS = (
     "SYS-002 SYS-003 SYS-004 SYS-013 SYS-015 SYS-016 SYS-017 SYS-018 SYS-020 SYS-021 SYS-022 SYS-023 SYS-024 "
     "SYS-025 SYS-026 SYS-027 SYS-028 SYS-029 SYS-030 SYS-031 SYS-032 SYS-033 REC-010 REC-011 "
-    "SYS-053 SYS-054"  # v4.3.0 D39: overview flow + recommended set (core / CLI)
+    "SYS-053 SYS-054 "  # v4.3.0 D39: overview flow + recommended set (core / CLI)
+    "SYS-055"  # firmware / boot / raw-disk lock (owner 2026-12-22)
 ).split()
 DONE = ("Implemented", "Tested", "Verified")
 

@@ -38,6 +38,7 @@ FAI_LinOP/
     ├── ui/                    menu.py · report.py · progress.py   (rich; works over SSH; no TUI — D21, D34b); the checklist lives in apps/checklist.py
     ├── core/
     │   ├── runner.py          CommandRunner, RealRunner, FakeRunner, Result
+    │   ├── firmware_lock.py   commands that never run: firmware, boot loader, raw disk (SYS-055)
     │   ├── module.py          Module base class, Plan, Action, ModuleResult
     │   ├── registry.py        explicit module + provider registry, execution order
     │   ├── flow.py            staged flow (D30) and batch flow (`apply`)
@@ -95,6 +96,8 @@ CommandRunner
 - `argv` is a list; no `shell=True`. `sudo=True` prefixes `sudo` (never stores a password).
 - `mutating=True` + dry run → nothing executes, the call is recorded and returned as `Result(dry_run=True)`;
   read-only probes (`mutating=False`) still run in dry run so the plan is accurate.
+- `core/firmware_lock.py` [SYS-055]: a command that writes firmware, the boot loader or a raw disk raises
+  `ForbiddenCommand` before it runs, in dry run too, whatever `mutating` says.
 - Every call is logged (argv, rc, duration); configured secrets are masked. Default timeout per call; long calls stream progress.
 - `FakeRunner` (tests): scripted responses by argv pattern + a record of calls; unit tests assert on that record.
 - File writes go through `core.backup` / `dotfiles.deploy`, not through ad-hoc `open()` in modules, so they are journaled too.
