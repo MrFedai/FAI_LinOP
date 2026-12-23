@@ -7,9 +7,12 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
+from fai_linop.core.flow import ONLY_SNAPSHOT
 from fai_linop.core.registry import DEFERRED, default_registry
 from fai_linop.core.runner import Result
-from fai_linop.core.state import COMPLETED, FAILED
+from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.optimize.snapshot import FIRST_RUN, LABEL, NOT_INSTALLED, SnapshotModule
 from fai_linop.recovery.snapshot import end_of_run_hint
 from fai_linop.ui.report import STATUS_STYLE
@@ -152,3 +155,62 @@ def test_owner_profile_answers_yes_and_older_profiles_load():
     from fai_linop.core.profile import validate_profile
     data = tomllib.loads((Path(__file__).resolve().parents[2] / "profiles" / "mrfedai.toml").read_text())
     assert data["modules"]["optimize.snapshot"] is True and validate_profile(data) == []
+
+
+# ------------------------------------------------------------------ v4.5.0 V8: one snapshot when nothing else changes
+def flow_run(make_ctx, tmp_path, kind, *others):
+    """A run of ``others`` + ``optimize.snapshot`` through one of the three flows, with the real start-of-run hook."""
+    import io
+
+    from fai_linop.core.flow import BatchFlow, OverviewFlow, StagedFlow
+    from fai_linop.recovery.snapshot import take_snapshot
+    from fai_linop.ui.menu import ConsoleUI
+    from test_overview_flow import preflight, selection
+
+    ctx, runner = ctx_for(make_ctx, tmp_path, config={"btrfs_mode": "true"})
+    ui = ConsoleUI(ctx.log, stream=io.StringIO("y\n" * 12))
+    modules = [*others, SnapshotModule()]
+    args = (ctx, ui, preflight(ctx))
+    hook = {"snapshot": lambda c: take_snapshot(c, root=root_of(c))}
+    if kind == "overview":
+        OverviewFlow(*args, **hook).run(modules, selection(ctx, *[m.id for m in modules]))
+    elif kind == "batch":
+        for module in modules:
+            ctx.profile.set("modules", module.id, True)
+        BatchFlow(*args, **hook).run(modules, yes=True)
+    else:
+        StagedFlow(*args, **hook).run(modules)
+    taken = [a for a in mutating_argvs(runner) if bare(a)[:2] == ("timeshift", "--create")]
+    return taken, [e for e in ctx.journal.entries if e.get("action") == "snapshot"]
+
+
+@pytest.mark.parametrize("kind", ["overview", "batch", "staged"])
+def test_only_snapshot_selected_takes_one_snapshot(make_ctx, tmp_path, kind):
+    taken, entries = flow_run(make_ctx, tmp_path, kind)
+    assert len(taken) == 1
+    assert [(e["status"], e["message"]) for e in entries] == [(SKIPPED, ONLY_SNAPSHOT)]
+
+
+@pytest.mark.parametrize("kind", ["overview", "batch", "staged"])
+def test_another_changing_module_keeps_both_snapshots(make_ctx, tmp_path, kind):
+    from test_overview_flow import Step
+    taken, entries = flow_run(make_ctx, tmp_path, kind, Step("alpha", []))
+    assert len(taken) == 2 and [e["status"] for e in entries] == [COMPLETED]  # D6 unchanged
+
+
+def test_a_module_that_changes_something_later_still_gets_its_own_snapshot(make_ctx, tmp_path):
+    """``linop menu``: Snapshot picked first, then another module in the same run."""
+    from fai_linop.core.flow import StagedFlow
+    from fai_linop.core.module import Action, Plan
+    from test_overview_flow import preflight
+    ctx, runner = ctx_for(make_ctx, tmp_path)
+    taken: list[str] = []
+    flow = StagedFlow(ctx, None, preflight(ctx), snapshot=lambda c: taken.append("start") or True)
+    own = Plan("optimize.snapshot", [Action("snapshot.take", "take", argv=("timeshift",))])
+    other = Plan("alpha", [Action("a", "a", argv=("do", "a"))])
+    for plan in (own, own):
+        flow._prepare_once(plan)
+    assert taken == []
+    for plan in (other, other):
+        flow._prepare_once(plan)
+    assert taken == ["start"]

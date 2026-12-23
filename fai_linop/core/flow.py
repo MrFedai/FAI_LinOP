@@ -29,6 +29,8 @@ from fai_linop.core.runner import os_reason
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED
 
 NO_SNAPSHOT = "no filesystem snapshot hook for this run; per-file backups only"
+END_SNAPSHOT = "optimize.snapshot"  # the module that takes the snapshot of the finished system (D38 f)
+ONLY_SNAPSHOT = f"only {END_SNAPSHOT} changes something: it takes the one snapshot of this run"
 # the summary line of the first applied module when no snapshot was taken (the log has the reason)
 SNAPSHOT_NONE = "no snapshot: per-file backups only"
 SNAPSHOT_FAILED = "snapshot failed: per-file backups only"
@@ -168,7 +170,8 @@ class _Base:
         self.preflight = preflight
         self.snapshot = snapshot
         self.resume = resume
-        self._prepared = False
+        self._prepared = False  # the preflight ran
+        self._snapshot_taken = False  # the pre-run snapshot was taken, or tried
         self._snapshot_note = ""  # shown once, in the summary row of the first applied module
         self._not_reviewed: dict[str, list[str]] = {}  # batch: module id -> reviews left out (K-201)
         self._rows: ApplyRows = _NoRows()  # the open apply list (paused for a sudo password prompt)
@@ -192,22 +195,30 @@ class _Base:
     # ------------------------------------------------------------ shared
     def _prepare_once(self, plan: Plan) -> None:
         """Preflight + snapshot once, right before the first module that really changes something (D30)."""
-        self._prepare(plan.mutating, plan.needs_network)
+        self._prepare_first([plan])
 
     def _prepare_first(self, plans: Sequence[Plan]) -> None:
         """Batch / overview: preflight + snapshot before the apply list opens (v4.3.2 K-3), so the sudo password is
         asked on the plain terminal, never under the live list; the network check is required when any module
-        needs the network."""
-        if any(p.mutating for p in plans):
-            self._prepare(True, any(p.needs_network for p in plans))
+        needs the network.
 
-    def _prepare(self, mutating: bool, needs_network: bool) -> None:
-        if self._prepared or self.ctx.dry_run or not mutating:
+        When ``optimize.snapshot`` is the only plan that changes something, no snapshot is taken first: the module
+        takes the same one (v4.5.0, V8). A later module that changes something still gets its own first (D6)."""
+        changing = [p for p in plans if p.mutating]
+        if self.ctx.dry_run or not changing:
+            return
+        own = all(p.module_id == END_SNAPSHOT for p in changing)
+        if self._prepared and (own or self._snapshot_taken):
             return
         with self._rows.paused():
-            self._prepare_now(needs_network)
+            if not self._prepared:
+                self._preflight_now(any(p.needs_network for p in plans))
+            if own:
+                self.ctx.journal.record("", "snapshot", SKIPPED, phase="snapshot", message=ONLY_SNAPSHOT)
+            else:
+                self._snapshot_now()
 
-    def _prepare_now(self, needs_network: bool) -> None:
+    def _preflight_now(self, needs_network: bool) -> None:
         self._prepared = True
         journal = self.ctx.journal
         journal.record("", "preflight", STARTED, phase="preflight")
@@ -219,6 +230,10 @@ class _Base:
             journal.record("", RUN, FAILED, phase="preflight")  # the run ended: "failed", not "interrupted"
             raise
         journal.record("", "preflight", COMPLETED, phase="preflight", checks=[r.__dict__ for r in results])
+
+    def _snapshot_now(self) -> None:
+        self._snapshot_taken = True
+        journal = self.ctx.journal
         if self.snapshot is None:
             self.ctx.log.debug(NO_SNAPSHOT)  # log file and -v only (owner 2026-12-13, v4.3.2)
             journal.record("", "snapshot", SKIPPED, phase="snapshot", message=NO_SNAPSHOT)
@@ -634,7 +649,7 @@ STALE = "changed since the summary — run again"
 # A module the screen offers although it cannot apply yet, because an earlier module of the same run installs what
 # it needs (ui/overview.py APPS_DEPENDENT): module id -> (the module that provides it, the summary note). Its summary
 # plan is a placeholder; it is planned again right before it applies, so the real step runs then.
-WAITS_FOR = {"optimize.snapshot": ("apps.install", "Timeshift will be installed by Applications")}
+WAITS_FOR = {END_SNAPSHOT: ("apps.install", "Timeshift will be installed by Applications")}
 
 
 class Selection(Protocol):
