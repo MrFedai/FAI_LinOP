@@ -1,4 +1,4 @@
-# Usage — FAI_LinOP 4.3
+# Usage — FAI_LinOP 4.6
 
 How a run works, every command and flag, examples with real output, and the modules that are out of the flow.
 Install and first run: [`INSTALL.md`](INSTALL.md) · messages: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) ·
@@ -15,7 +15,7 @@ saving. A module that cannot apply here (other desktop, BlackArch off Arch) is d
 
 ```mermaid
 flowchart TD
-    screen["overview screen<br/>tick modules, ★ = recommended set"] --> start["Start: selection saved to the profile"]
+    screen["overview screen<br/>opens with the recommended set"] --> start["Start: selection saved to the profile"]
     start --> plan["every ticked module: detect → validate → plan"]
     plan --> summary["ONE summary<br/>one line per file diff + attention block:<br/>overwrites, package removals, ONE-WAY steps"]
     summary --> review["AUR PKGBUILD reviews · Flathub yes"]
@@ -67,7 +67,7 @@ A package removal defaults to **no**. A dry run takes no snapshot and skips veri
 | 15 | `starship` | `terminal.starship` | prompt, after Fish / Bash only |
 | 11, 13, 16, 17 | `kde` · `xfce` · `generic` · `gnome` | `desktop.*` | only the one matching the running desktop |
 | 18 | `review` | `debloat.review` | read-only; not asked in the flow: its reports are part of `optimize` |
-| 19 | `debloat` | `debloat.gnome` | GNOME apps to remove; none ticked by default |
+| 19 | `debloat` | `debloat.gnome` | GNOME apps to remove; off by default, its list opens with the recommended entries ticked |
 | 20 | `optimize` | `optimize.steps` | Safe + Recommended steps |
 | 21 | `cleanup` | `optimize.cleanup` | package cache, FAI_LinOP leftovers |
 | 22 | `snapshot` | `optimize.snapshot` | one snapshot of the finished system |
@@ -126,15 +126,16 @@ empty Enter = Start.
 | Pick from a menu | `linop menu` | numbered main menu |
 | Run unattended | `linop apply --yes` | applies the saved profile without asking; **this changes the system** |
 
-Output on the owner's machine (Ubuntu 26.04, GNOME, Wayland; a v4.3.1 run with its summary lines rewritten by hand to
-the v4.3.2 short form at 65 columns — the diff counts are examples; no saved profile, numbered form, dry runs, abridged
-with `…`):
+Output of 4.6.0 on a simulated machine (the unit tests' fake Ubuntu 26.04 with GNOME and nothing of FAI_LinOP installed,
+65 columns, no saved profile, numbered form, dry runs; `…` alone on a line = lines left out). Your numbers and rows
+differ: a module that cannot apply is dim with its reason.
 
 ```text
 $ linop --dry-run
-FAI_LinOP 4.3.1
+FAI_LinOP 4.6.0
 Ubuntu 26.04 · GNOME (Wayland) · apt
-FAI_LinOP 4.4.0 — choose what to apply
+
+FAI_LinOP 4.6.0 — choose what to apply
   ✔ Start — 7 selected  (Enter)
   [x] ★ recommended settings  (r)
   1. [x] System update
@@ -142,49 +143,53 @@ FAI_LinOP 4.4.0 — choose what to apply
   3. [x] Terminal         Terminator  ›
   4. [x] Shell            Zsh  ›
   5. [x] GNOME settings
-  6. [ ] Remove apps      0/7  ›
-  7. [x] Optimize         8/10  ›
-  8. [x] Clean up         2/2  ›
-  9. [ ] Snapshot
-    Missing drivers — nothing to install
+  6. [x] Optimize         8/10  ›
+  7. [x] Clean up         2/2  ›
+    Missing drivers — no missing driver (lspci is not available
     BlackArch — Arch only
     Starship — for Fish / Bash only
-Numbers to tick / untick (1 3 5-7), o <n> = open, i <n> = details, r = recommended, Enter = start, q = quit:
-[*] Base system: 2 change(s)
+    Remove apps — nothing to remove here
+    Snapshot — Timeshift is not installed
+Numbers to tick / untick (1 3 5-7), o <n> = open, i <n> =
+details, r = recommended, Enter = start, q = quit:
+[*] Base system: 3 change(s)
   • Refresh the apt package database (sudo)
+  • Install 2 package(s) with apt (sudo)
   • Upgrade all packages with apt (sudo)
 [*] Applications: 1 change(s)
-  • Install 1 package(s) with apt (sudo)
-[*] Terminator: 3 change(s)
-  • Deploy terminator/config to ~/.config/terminator/config byt…
-      ~/.config/terminator/config: 4 lines changed
+  • Install 13 package(s) with apt (sudo)
+[*] Terminator: 4 change(s)
+  • Install 2 package(s) with apt (sudo)
+  • Deploy terminator/config to ~/.config/terminator/config byte…
+  • Write FAI_LinOP's fontconfig fallback file ~/.config/fontcon…
+  • Refresh the font cache (fc-cache -f)
 …
-[*] System optimisation: 4 change(s), 6 report(s)
+[*] System optimisation: 8 change(s), 6 report(s)
   • 6 read-only reports
+  • Journal size cap: caps system logs at 500 MB [Recommended]
 …
-[*] System snapshot: 1 change(s)
-  • Take a system snapshot (Timeshift will be installed by Applic…
+[*] System cleanup: 1 change(s)
+  • Package cache: deletes old downloads, keeps recent [Safe] (s…
    -v shows the full diff
 ! Attention:
-!   overwrites 4 files (linop rollback restores them):
-!     ~/.config/terminator/config
-!     ~/.config/fontconfig/conf.d/50-linop-fallback.conf
-!     ~/.zshrc
+!   overwrites 1 file (linop rollback restores it):
 !     your GNOME settings
+Flathub needs your yes for code, google-chrome, protonvpn,
+telegram-desktop: asked before applying
 Dry run: nothing was changed.
 
 $ linop -m debloat --dry-run
-…
-   pick from the installed GNOME extras; removals are not rolled back
->> Remove GNOME apps you do not use? [y/n] (n):
+FAI_LinOP 4.6.0
+Ubuntu 26.04 · GNOME (Wayland) · apt
+GNOME debloat: skipped — nothing to remove here
 
 $ linop plan
-…
 No changes planned.
 Dry run: nothing was changed.
 
 $ linop -m gaming
-! Gaming: applications and GameMode (gaming.setup): deferred: gaming is deferred for now; the code is kept
+! Gaming: applications and GameMode (gaming.setup): deferred:
+gaming is deferred for now; the code is kept
 ```
 
 Applying (v4.3.2): after the one confirmation a single `✓ preflight` line (the checks with `-v` and in the log file;

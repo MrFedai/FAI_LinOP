@@ -36,12 +36,12 @@ Without the bootstrap, inside an environment that has `rich` and `tomlkit`:
 
 1. Refuses root, checks Linux, loads the profile (the built-in defaults when none exists), detects the system read-only and
    prints a header with the support level.
-2. `linop` opens ONE overview screen (D39): a `Start` row, a `★ recommended settings` row and one row per module. Ticks
-   come from the saved profile, else from the recommended set; Space ticks, Enter opens a module's own questions. Start
+2. `linop` opens ONE overview screen (D39): a `Start` row, a `★ recommended settings` row and one row per module. It opens
+   with the recommended set on every run; Space ticks, Enter opens a module's own questions. Start
    saves the selection, prints ONE summary (with an attention block for overwrites, removals and ONE-WAY steps) and asks
    ONE confirmation, then applies every ticked module with no further question. `linop -m NAME` and `linop menu` keep the
    staged flow (one module at a time).
-3. Preflight (disk, network, sudo, informational speed test) and the filesystem snapshot (when a tool exists) run once,
+3. Preflight (disk, network, sudo, informational speed test) and an instant filesystem snapshot (when a tool can take one) run once,
    right before the first module that really changes something.
 4. At the end a report is built from the journal; a reboot is suggested only if an applied action needs it.
 

@@ -117,7 +117,6 @@ items = []                # Deferred / ignored (D38). D23: tools scans sysctl fi
 items = []                # Deferred / ignored (D38): steam lutris heroic wine gamemode mangohud
 
 [cleanup]
-orphans = true            # Deferred / ignored (D38 f): orphans are not removed
 cache = "trim"            # trim keeps the last package versions (never pacman -Scc) | keep
 
 # Optimisation items: one true / false per item; a missing key = the item's default (data/optimizations.toml).

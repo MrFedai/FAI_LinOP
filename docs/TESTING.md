@@ -1,4 +1,4 @@
-# Testing FAI_LinOP v4.0.0
+# Testing FAI_LinOP
 
 Three levels run from this repository; two more need a machine. Every result is reported with the label of the
 highest level that **actually ran** (CLAUDE.md rule 3) — never more.
@@ -140,8 +140,8 @@ rows that passed.
 | 1 | Get the code | `git -C ~/PROJECTS/FAI_LinOP pull` then `cd ~/PROJECTS/FAI_LinOP` | on the commit you test |
 | 2 | Compatibility report | `./setup.sh check -v` | Arch, supported tier; GNOME Wayland session; NVIDIA GPU + driver in use; every connected monitor with vendor / model / serial; D35 dependency lines |
 | 3 | Dry run of the owner profile | `./setup.sh --profile profiles/mrfedai.toml plan -v` | exit 0; only the modules of D26 planned; nothing written (`git status` clean, no new run in `./setup.sh runs`) |
-| 4 | Staged run, one module at a time (D30) | `./setup.sh --profile profiles/mrfedai.toml` → main menu, then each module: yes/no → its questions → summary → confirm | every module asks only its own questions; file diffs shown before any overwrite (D10); one line per action |
-| 5 | Monitor modes (D13) | after `display.monitors`: GNOME Settings → Displays, and `grep -E '<(width|height|rate)>' ~/.config/monitors.xml` | each monitor at its maximum resolution, then the highest refresh at it; layout (position, scale, primary) as in the profile; a fallback, if any, reported by linop |
+| 4 | Staged run, one module at a time (D30) | `./setup.sh --profile profiles/mrfedai.toml menu` → 11 (full staged run), then each module: yes/no → its questions → summary → confirm | every module asks only its own questions; file diffs shown before any overwrite (D10); one line per action |
+| 5 | Monitor modes (D13) — **Deferred (D38 e)**: skip | the module is out of the flow; was: GNOME Settings → Displays, and `grep -E '<(width|height|rate)>' ~/.config/monitors.xml` | each monitor at its maximum resolution, then the highest refresh at it; layout (position, scale, primary) as in the profile; a fallback, if any, reported by linop |
 | 6 | Dark theme kept (D8) | `gsettings get org.gnome.desktop.interface color-scheme` and `gsettings get org.gnome.desktop.interface gtk-theme` | `'prefer-dark'` and `'adw-gtk3-dark'` |
 | 7 | Dotfiles byte-identical except D18 | `./setup.sh --profile profiles/mrfedai.toml dotfiles diff` and `cmp configs/terminator/config ~/.config/terminator/config` | diff shows only D18 substitutions (user name, wallpaper keys, Hyprland monitor block); `cmp` prints nothing |
 | 8 | Shell | open a new terminal: `echo $SHELL; grep -A4 '# >>> linop >>>' ~/.zshrc` | zsh, agnoster theme, plugins git / zsh-autosuggestions / zsh-syntax-highlighting; lines outside the block unchanged |
@@ -157,9 +157,9 @@ rows that passed.
 | 17 | powerlevel10k first start (K-4) | pick theme powerlevel10k, open a new terminal (`zsh -i -c exit`) | the p10k wizard does not open; the prompt shows with icons (Nerd font) or without (no Nerd font) |
 | 18 | Speed test line | the network preflight / speed step | a line "NNN KiB/s", not 403 / "unavailable" |
 | 19 | System app folder (K-6) | Ubuntu 26.04: open the GNOME app grid; install a Utility app afterwards | `System` folder in the grid; the later Utility app lands in it |
-| 20 | Debloat list (K-7) | `./setup.sh -m debloat.gnome` | the 7 new GNOME candidates among the 13 (only installed ones shown), none ticked; nothing that touches a protected package |
+| 20 | Debloat list (K-7) | `./setup.sh -m debloat.gnome` | the 7 new GNOME candidates among the 13 (only installed ones shown); with no saved answer the 10 recommended entries are ticked (v4.4.0 K-4, step 44); nothing that touches a protected package |
 | 21 | Overview, first run (D39) | no profile (`--profile /tmp/new.toml`), `./setup.sh`, one Enter on `Start` | ticks = recommended set, `★` row `[x]`; one summary with an attention block; `Apply N modules?`; applies with no further question |
-| 22 | Overview, second run | `./setup.sh` again | the saved ticks come back; "Nothing to do" / dedupe line "no new changes (shown above)" where modules repeat a write |
+| 22 | Overview, second run | `./setup.sh` again | the recommended set again, not the saved ticks (v4.4.0 K-2, step 42); "Nothing to do" / dedupe line "no new changes (shown above)" where modules repeat a write |
 | 23 | Row on / off, open a row | Space on a module; Enter on Terminal → Kitty | Space toggles and the Start count follows; the chosen answer shows on the row at once |
 | 24 | `★` row | change one tick → `★` shows `[~]`; Space / Enter on it | back to the recommended set, `★` `[x]` |
 | 25 | Attention block | a plan that overwrites a file (e.g. an edited `~/.zshrc`) | the file is named in the attention block; the confirmation defaults to **no** |

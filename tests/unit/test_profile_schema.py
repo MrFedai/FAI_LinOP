@@ -8,7 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from fai_linop.core.profile import APP_GROUPS, LEGACY_APP_GROUPS, PLANNED_MODULES, SCHEMA, Profile, validate_profile
+from fai_linop.core.profile import (
+    APP_GROUPS,
+    IGNORED_KEYS,
+    LEGACY_APP_GROUPS,
+    PLANNED_MODULES,
+    SCHEMA,
+    Profile,
+    validate_profile,
+)
 from fai_linop.core.registry import DEFERRED, default_registry
 from fai_linop.package.mapping import GROUPS, Catalog
 
@@ -132,6 +140,17 @@ def test_app_groups_are_base_and_recommended_former_presets_still_load():
     assert validate_profile({"packages": {"groups": ["base", "nope"]}}, known_packages=PACKAGES)
 
 
+def test_an_old_profile_with_the_ignored_orphans_key_loads_and_keeps_it(tmp_path):
+    """D38 f: the key left the template; a profile that still has it is valid and a save does not drop it."""
+    path = tmp_path / "p.toml"
+    path.write_text('[cleanup]\norphans = true  # mine\ncache = "keep"\n')
+    profile = Profile.load(path)
+    assert profile.validate() == []
+    profile.set("cleanup", "cache", "trim")
+    profile.save()
+    assert path.read_text() == '[cleanup]\norphans = true  # mine\ncache = "trim"\n'
+
+
 # ------------------------------------------------------------------ template <-> schema
 def test_template_is_valid_and_matches_the_defaults():
     data = load(TEMPLATE)
@@ -139,8 +158,8 @@ def test_template_is_valid_and_matches_the_defaults():
     assert set(data) == {"modules", *SCHEMA}
     for section, fields in SCHEMA.items():
         for key, spec in fields.items():
-            if spec.kind == "table-array":
-                assert key not in data[section]  # documented as a commented example (no real monitor)
+            if spec.kind == "table-array" or (section, key) in IGNORED_KEYS:
+                assert key not in data[section]  # a commented example (no real monitor), or a key nobody reads
             else:
                 assert data[section][key] == spec.default, f"{section}.{key}"
 
@@ -150,6 +169,9 @@ def test_template_documents_every_key_and_module_id():
     for section, fields in SCHEMA.items():
         assert re.search(rf"^\[{section}\]", text, re.M), section
         for key, spec in fields.items():
+            if (section, key) in IGNORED_KEYS:
+                assert not re.search(rf"\b{key}\b", text), f"{section}.{key}"
+                continue
             assert re.search(rf"^#?\s*{key} = ", text, re.M) or spec.kind == "table-array", f"{section}.{key}"
             if spec.kind == "table-array":
                 assert f"[[{section}.{key}]]" in text

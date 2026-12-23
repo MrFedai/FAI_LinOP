@@ -342,10 +342,13 @@ SCHEMA: dict[str, dict[str, Field]] = {
         "items": Field("list", [], ("steam", "lutris", "heroic", "wine", "gamemode", "mangohud")),
     },
     "cleanup": {
-        "orphans": Field("bool", True),
+        "orphans": Field("bool", True, doc="read and ignored (D38 f): orphans are not removed"),
         "cache": _choice(("trim", "keep"), "trim", "trim keeps the last versions (never pacman -Scc)"),
     },
 }
+
+# Keys an old profile may still hold: accepted, never used, never deleted, and not in the template.
+IGNORED_KEYS = frozenset({("cleanup", "orphans")})
 
 _KIND_TEXT = {"bool": "true or false", "str": "a string", "int": "an integer", "number": "a number",
               "list": "a list of strings", "table-array": "an array of tables ([[...]])"}
