@@ -17,6 +17,7 @@ from fai_linop.core.flow import SKIP_CHOICE
 from fai_linop.core.log import NOTE_MAX, RunLog, brief, needs_attention, plain, read_log, short_note
 from fai_linop.core.module import Action, Module, ModuleResult, Plan
 from fai_linop.core.state import Paths
+from fai_linop.optimize.steps import JOURNALD_CONTENT, JOURNALD_DROPIN
 from fai_linop.require.resolver import Requirement, Resolved
 from fai_linop.ui.menu import ConsoleUI, _Answers
 from fai_linop.ui.progress import WIDE, track
@@ -63,9 +64,11 @@ def shells(monkeypatch, tmp_path):
     monkeypatch.setattr("fai_linop.terminal.ETC_SHELLS", etc)
 
 
-def dry_run(console, tmp_path, monkeypatch, home, machine, *flags):
+def dry_run(console, tmp_path, monkeypatch, home, machine, *flags, journald=None):
     release, family, programs = MACHINES[machine]
     sr = SysRoot(tmp_path / "root").os_release(release).basics().nvme("0")
+    if journald is not None:
+        sr.write(JOURNALD_DROPIN, journald)
     runner = runner_for(family, programs={**GNOME_PROGRAMS, **programs})
     Dconf().attach(runner)
     monkeypatch.setattr(cli, "ConsoleUI", YesUI)
@@ -120,12 +123,16 @@ def test_default_dry_run_is_short(console, paths, tmp_path, monkeypatch, isolate
     assert not re.search(r"^\s+[-+]\[org/gnome", text, re.M)
 
 
+@pytest.mark.parametrize("capped", [False, True], ids=["no-journald-cap", "journald-cap"])
 @pytest.mark.parametrize("machine", sorted(MACHINES))
-def test_verbose_dry_run_shows_every_note(console, paths, tmp_path, monkeypatch, isolated_home, machine):
-    text = dry_run(console, tmp_path, monkeypatch, isolated_home, machine, "-v")
+def test_verbose_dry_run_shows_every_note(console, paths, tmp_path, monkeypatch, isolated_home, machine, capped):
+    text = dry_run(console, tmp_path, monkeypatch, isolated_home, machine, "-v",
+                   journald=JOURNALD_CONTENT if capped else None)
     assert "gno.conf · font Adwaita Sans" in text and "terminator/config · font JetBrains Mono" in text
-    # helper steps are back; which one depends on the host /etc (O1: a host with the journald cap shows only zram)
-    assert "Restart systemd-journald" in text or "Reload systemd (zram generator)" in text
+    # helper steps are back; the journald one only when the fake /etc has no cap yet (the host's /etc is never read)
+    assert ("Restart systemd-journald" in text) is not capped
+    assert ("already in place — nothing to do" in text) is capped
+    assert "Reload systemd (zram generator)" in text
     assert "Installing applications" not in text  # still no progress bar: nothing is installed
 
 

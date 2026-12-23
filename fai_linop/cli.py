@@ -35,7 +35,8 @@ from fai_linop.core.flow import BatchFlow, OverviewFlow, StagedFlow
 from fai_linop.core.journal import Journal
 from fai_linop.core.log import FULL_DIFF_HINT, RunLog
 from fai_linop.core.module import Context, Module
-from fai_linop.core.preflight import Preflight, ensure_linux, refuse_root
+from fai_linop.core.paths import root_facts
+from fai_linop.core.preflight import Preflight, ensure_linux, network_hosts, refuse_root
 from fai_linop.core.profile import Profile
 from fai_linop.core.registry import Registry, default_registry
 from fai_linop.core.runner import CommandRunner, RealRunner, os_reason
@@ -187,10 +188,11 @@ def main(
         ctx = Context(
             runner=runner, profile=profile, journal=journal, log=log, paths=paths,
             backup=BackupStore(paths.backup_dir(run_id), runner, dry_run=dry_run),
-            facts={"system": info}, dry_run=dry_run, verbose=args.verbose,
+            facts={"system": info, **root_facts(root)}, dry_run=dry_run, verbose=args.verbose,
         )
         ui = ConsoleUI(log, stream=stdin)
-        preflight = preflight or Preflight(runner, log)
+        preflight = preflight or Preflight(
+            runner, log, hosts=network_hosts(info.distribution.package_id, info.distribution.family))
         if command == "check":
             return run_check(ctx, registry)
         if command == "dotfiles":

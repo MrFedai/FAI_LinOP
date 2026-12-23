@@ -11,6 +11,8 @@ from fai_linop.core import preflight as pf
 from fai_linop.core.errors import PreflightFailed, RootRefused, UnsupportedSystem
 from fai_linop.core.log import RunLog
 from fai_linop.core.runner import FakeRunner
+from fai_linop.detect.distro import classify, parse_os_release
+from sysroot import OS_RELEASE
 
 Usage = namedtuple("Usage", "total used free")
 
@@ -52,9 +54,30 @@ def test_network_check_tries_hosts_in_order():
         seen.append(host)
         return host == "deb.debian.org"
 
-    assert pf.check_network(probe).ok and seen == ["archlinux.org", "deb.debian.org"]
+    hosts = (("archlinux.org", 443), ("deb.debian.org", 443), ("cloudflare.com", 443))
+    assert pf.check_network(probe, hosts=hosts).ok and seen == ["archlinux.org", "deb.debian.org"]
     down = pf.check_network(lambda h, p: False, required=False)
     assert not down.ok and not down.fatal
+
+
+@pytest.mark.parametrize(("release", "own"), [
+    ("arch", "archlinux.org"), ("debian-13", "deb.debian.org"), ("ubuntu-26.04", "archive.ubuntu.com"),
+    ("fedora", "mirrors.fedoraproject.org"), ("linuxmint", "archive.ubuntu.com"),
+    ("endeavouros", "archlinux.org"), ("unknown-opensuse", None),
+])
+def test_network_check_asks_the_distributions_own_server(release, own):
+    """V20: the distribution's own server first, one general fallback, never another distribution's server."""
+    distro = classify(parse_os_release((OS_RELEASE / release).read_text(encoding="utf-8")))
+    hosts = pf.network_hosts(distro.package_id, distro.family)
+    tried = []
+    assert not pf.check_network(lambda h, p: tried.append(h), hosts=hosts).ok
+    assert tried == ([own] if own else []) + ["cloudflare.com"]
+    tried.clear()
+    up = pf.check_network(lambda h, p: tried.append(h) or h == "cloudflare.com", hosts=hosts)  # own server down
+    assert up.ok and "reached cloudflare.com" in up.detail
+    if own:
+        tried.clear()
+        assert pf.check_network(lambda h, p: tried.append(h) or True, hosts=hosts).ok and tried == [own]
 
 
 def test_sudo_check_cached_interactive_missing_and_denied():

@@ -18,6 +18,7 @@ import urllib.request
 from collections.abc import Callable
 from http.client import HTTPException
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from fai_linop import __version__
@@ -28,7 +29,15 @@ from fai_linop.core.runner import CommandRunner
 MIN_FREE_GB = 10
 SLOW_KIB_S = 500
 SUDO_TIMEOUT = 120.0  # seconds the user has to type the sudo password
-NETWORK_HOSTS = (("archlinux.org", 443), ("deb.debian.org", 443), ("cloudflare.com", 443))
+Host = tuple[str, int]
+FALLBACK_HOST: Host = ("cloudflare.com", 443)
+# The distribution's own server first, then the fallback (V20): distribution id or family -> host.
+DISTRO_HOSTS: dict[str, Host] = {
+    "arch": ("archlinux.org", 443),
+    "debian": ("deb.debian.org", 443),
+    "ubuntu": ("archive.ubuntu.com", 80),  # apt reads it over http
+    "fedora": ("mirrors.fedoraproject.org", 443),
+}
 SPEED_URL = "https://speed.cloudflare.com/__down?bytes=2000000"
 
 
@@ -71,8 +80,16 @@ def _tcp_probe(host: str, port: int, timeout: float = 5.0) -> bool:
         return False
 
 
-def check_network(probe: Callable[[str, int], bool] = _tcp_probe, required: bool = True) -> CheckResult:
-    for host, port in NETWORK_HOSTS:
+def network_hosts(distro: str = "", family: str | None = None) -> tuple[Host, ...]:
+    """The hosts to try, in order: an unknown distribution has only the fallback."""
+    own = DISTRO_HOSTS.get(distro) or DISTRO_HOSTS.get(family or "")
+    return (own, FALLBACK_HOST) if own else (FALLBACK_HOST,)
+
+
+def check_network(
+    probe: Callable[[str, int], bool] = _tcp_probe, required: bool = True, hosts: tuple[Host, ...] = (FALLBACK_HOST,)
+) -> CheckResult:
+    for host, port in hosts:
         if probe(host, port):
             return CheckResult("network", True, f"reached {host}:{port}", fatal=required)
     return CheckResult("network", False, "no network: none of the probe hosts answered", fatal=required)
@@ -138,13 +155,15 @@ class Preflight:
         log: RunLog,
         *,
         disk: Callable[[], CheckResult] = check_disk,
-        network: Callable[..., CheckResult] = check_network,
+        network: Callable[..., CheckResult] | None = None,
         sudo: Callable[[CommandRunner], CheckResult] = check_sudo,
         speed: Callable[[], CheckResult] | None = speed_test,
+        hosts: tuple[Host, ...] = (FALLBACK_HOST,),  # network_hosts(): what the default network check tries
     ) -> None:
         self.runner = runner
         self.log = log
-        self._disk, self._network, self._sudo, self._speed = disk, network, sudo, speed
+        self._disk, self._sudo, self._speed = disk, sudo, speed
+        self._network = network or partial(check_network, hosts=hosts)
         self.done = False
         self.results: list[CheckResult] = []
 
