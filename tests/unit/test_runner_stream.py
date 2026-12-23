@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import io
+import os
+import signal
 import sys
 import time
 
+import pytest
 from rich.console import Console
 
+from fai_linop.core import runner as runner_module
 from fai_linop.core.log import RunLog, read_log
+from fai_linop.core.process_tree import Process, alive, tree
 from fai_linop.core.runner import TIMEOUT_RC, FakeRunner, RealRunner, output_lines
 
 LINES = "import sys, time\nfor i in range(3):\n    print(f'line {i}', flush=True)\n    time.sleep(0.05)\n"
@@ -104,3 +109,95 @@ def test_fake_runner_hands_its_recorded_lines_to_the_callback_in_order():
 
 def test_output_lines_splits_on_carriage_returns():
     assert output_lines("a\rb\r\nc\n\n  \nd") == ["a", "b", "c", "d"]
+
+
+# ------------------------------------------------------------------ v4.5.0 V3: the timeout stops the whole tree
+BOTH = pytest.mark.parametrize("stream", [{}, {"on_line": lambda _line: None}], ids=["run", "stream"])
+
+
+def running(pid: int) -> bool:
+    return any(p.pid == pid for p in tree(pid))
+
+
+def shell(script: str, stream, **kw):
+    """Run a harmless shell script that prints the pids it starts; (result, pids)."""
+    res = RealRunner(**kw).run(["sh", "-c", script], timeout=0.5, mutating=False, **stream)
+    return res, [int(word) for word in res.stdout.split()]
+
+
+@BOTH
+def test_timeout_stops_children_and_grandchildren(stream):
+    start = time.monotonic()
+    res, pids = shell("sleep 60 & echo $!; sh -c 'sleep 60 & echo $!; wait' & echo $!; wait", stream)
+    assert res.timed_out and res.returncode == TIMEOUT_RC and len(pids) == 3
+    assert [p for p in pids if running(p)] == []
+    assert time.monotonic() - start < 4  # TERM was enough: nobody waited for KILL
+
+
+@BOTH
+def test_a_child_that_ignores_term_gets_kill(stream, monkeypatch):
+    monkeypatch.setattr(runner_module, "TERM_GRACE", 0.3)
+    res, pids = shell("sh -c 'trap \"\" TERM; echo $$; while :; do sleep 0.1; done' & wait", stream)
+    assert res.timed_out and len(pids) == 1 and not running(pids[0])
+
+
+@pytest.fixture
+def root_processes(monkeypatch, tmp_path):
+    """Every signal is refused, as for processes started through sudo; ``sudo`` is a script on PATH."""
+    real = os.kill
+
+    def refused(pid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(runner_module.os, "kill", refused)
+    for name in ("TERM_GRACE", "KILL_GRACE", "PIPE_GRACE"):
+        monkeypatch.setattr(runner_module, name, 0.3)
+
+    def sudo(body: str) -> None:
+        script = tmp_path / "bin/sudo"
+        script.parent.mkdir()
+        script.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {tmp_path}/sudo.log\n{body}\n")
+        script.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{script.parent}:{os.environ['PATH']}")
+
+    return sudo, real, tmp_path / "sudo.log"
+
+
+@BOTH
+def test_root_processes_are_stopped_through_sudo_without_a_prompt(stream, root_processes):
+    sudo, _, log = root_processes
+    sudo('shift; exec "$@"')
+    res, pids = shell("sleep 60 & echo $!; wait", stream)
+    assert res.timed_out and res.returncode == TIMEOUT_RC  # not "could not start"
+    assert not running(pids[0])
+    assert all(line.startswith(("-n kill -TERM ", "-n kill -KILL ")) for line in log.read_text().splitlines())
+
+
+@BOTH
+def test_what_cannot_be_stopped_is_named_once(stream, root_processes, tmp_path):
+    sudo, real, _ = root_processes
+    sudo("exit 1")  # sudo -n: a password would be needed
+    run_log = RunLog(Console(file=io.StringIO()), tmp_path / "run.log")
+    res, pids = shell("echo $$; sleep 60 & echo $!; wait", stream, log=run_log)
+    try:
+        assert res.timed_out and res.returncode == TIMEOUT_RC and all(running(p) for p in pids)
+        warnings = [e["msg"] for e in read_log(tmp_path / "run.log") if e["level"] == "warning"]
+        assert len(warnings) == 1 and warnings[0].endswith(f"process {pids[0]}, {pids[1]}")
+    finally:
+        for pid in pids:
+            real(pid, signal.SIGKILL)
+
+
+@BOTH
+def test_a_command_that_ends_in_time_is_never_signalled(stream, monkeypatch):
+    def no_signal(*args):
+        raise AssertionError("signalled")
+
+    monkeypatch.setattr(runner_module.os, "kill", no_signal)
+    res, _ = shell("echo 1; exit 3", stream)
+    assert res.returncode == 3 and not res.timed_out and res.stdout == "1\n"
+
+
+def test_a_reused_pid_is_not_the_same_process():
+    me = tree(os.getpid())[0]
+    assert alive(me) and not alive(Process(me.pid, "1"))

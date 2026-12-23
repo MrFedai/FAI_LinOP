@@ -10,8 +10,11 @@ Rules:
 - Every call is logged (argv, rc, duration) with secrets masked; every call has a timeout.
 - ``on_line`` (v4.3.2 K-4): the command's output is read as it comes and every line (stdout and stderr; ``\\r``
   ends a line too, progress meters use it) is handed to the callback — for progress bars. The ``Result`` still holds
-  the full stdout / stderr, the log file gets the full output, the timeout still kills the process. Not called in
+  the full stdout / stderr, the log file gets the full output, the timeout still stops the command. Not called in
   dry run (a mutating command does not run).
+- At the timeout the command and every process below it get TERM, after ``TERM_GRACE`` KILL (v4.5.0, V3). The command
+  keeps linop's session and process group: sudo needs the terminal for its password prompt. What runs as root is
+  signalled with ``sudo -n kill`` (never a new prompt); what still runs after that is named in one warning.
 
 ``subprocess`` is imported in this module only (a unit test scans the package for it).
 """
@@ -22,6 +25,7 @@ import os
 import queue
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -34,12 +38,16 @@ from typing import Any
 from fai_linop.core.errors import CommandFailed, ForbiddenCommand
 from fai_linop.core.firmware_lock import forbidden_reason
 from fai_linop.core.log import RunLog
+from fai_linop.core.process_tree import Process, alive, tree
 
 DEFAULT_TIMEOUT = 300.0  # seconds; long steps pass their own timeout
 TIMEOUT_RC = 124  # same code as coreutils `timeout`
 NOT_FOUND_RC = 127
 CANNOT_RUN_RC = 126  # found but not runnable (permission, bad cwd, argument list too long)
 PIPE_GRACE = 5.0  # after a kill: how long to wait for the output pipes (a child of sudo may still hold them)
+
+TERM_GRACE = 5.0  # between TERM and KILL: a package manager closes its database and removes its lock
+KILL_GRACE = 2.0  # after KILL: how long to wait for the processes to go
 
 LineHandler = Callable[[str], None]
 _LINE_END = re.compile(r"\r\n|\r|\n")
@@ -211,7 +219,7 @@ class CommandRunner(ABC):
 
 
 class RealRunner(CommandRunner):
-    """Executes commands with ``subprocess.run`` (list argv, no shell); ``on_line`` reads the pipes as they come."""
+    """Executes commands with ``subprocess.Popen`` (list argv, no shell); ``on_line`` reads the pipes as they come."""
 
     def which(self, name: str) -> str | None:
         return shutil.which(name)
@@ -221,33 +229,87 @@ class RealRunner(CommandRunner):
         start = time.monotonic()
         if on_line is not None:
             try:
-                return _stream(argv, timeout=timeout, input=input, env=full_env, cwd=cwd, on_line=on_line)
+                return _stream(argv, timeout=timeout, input=input, env=full_env, cwd=cwd, on_line=on_line,
+                               stop=self._stop)
             except OSError as exc:
                 return _start_failure(argv, exc, cwd, start)
         try:
-            proc = subprocess.run(  # noqa: S603 - argv list, shell=False
+            proc = subprocess.Popen(  # noqa: S603 - argv list, shell=False
                 list(argv),
-                input=input,
-                capture_output=True,
+                stdin=subprocess.PIPE if input is not None else None,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                timeout=timeout,
                 env=full_env,
                 cwd=cwd,
-                check=False,
                 shell=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            return Result(
-                argv,
-                TIMEOUT_RC,
-                _text(exc.stdout),
-                _text(exc.stderr),
-                time.monotonic() - start,
-                timed_out=True,
             )
         except OSError as exc:
             return _start_failure(argv, exc, cwd, start)
-        return Result(argv, proc.returncode, proc.stdout, proc.stderr, time.monotonic() - start)
+        try:
+            stdout, stderr = proc.communicate(input, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self._stop(proc)
+            out, err = _rest(proc)
+            return Result(argv, TIMEOUT_RC, out, err, time.monotonic() - start, timed_out=True)
+        except BaseException:  # Ctrl+C …: the command does not outlive linop (as ``subprocess.run`` does it)
+            _signal([Process(proc.pid, "")], signal.SIGKILL)
+            raise
+        return Result(argv, proc.returncode, stdout, stderr, time.monotonic() - start)
+
+    def _stop(self, proc: subprocess.Popen[Any]) -> None:
+        """Stop a command that ran into its timeout, with every process it started; never raises."""
+        left = tree(proc.pid)
+        for sig, grace in ((signal.SIGTERM, TERM_GRACE), (signal.SIGKILL, KILL_GRACE)):
+            denied = _signal(left, sig)
+            if denied:
+                _sudo_kill(denied, sig)
+            deadline = time.monotonic() + grace
+            while True:
+                proc.poll()  # reaps the command itself
+                left = [p for p in left if alive(p)]
+                if not left or time.monotonic() >= deadline:
+                    break
+                time.sleep(0.05)
+            if not left:
+                return
+            left = list(dict.fromkeys(p for each in left for p in [each, *tree(each.pid)]))  # started meanwhile
+        pids = ", ".join(str(p.pid) for p in left)
+        self.log.warning(f"still running after its timeout, could not be stopped: process {pids}")
+
+
+def _signal(processes: Sequence[Process], sig: signal.Signals) -> list[Process]:
+    """Send ``sig``; the processes this user may not signal (started through sudo) come back."""
+    denied = []
+    for process in processes:
+        try:
+            os.kill(process.pid, sig)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            denied.append(process)
+    return denied
+
+
+def _sudo_kill(processes: Sequence[Process], sig: signal.Signals) -> None:
+    """``sudo -n``: works while sudo still remembers the password, never asks for it."""
+    argv = ["sudo", "-n", "kill", f"-{sig.name.removeprefix('SIG')}", *(str(p.pid) for p in processes)]
+    try:
+        subprocess.Popen(  # noqa: S603 - argv list, shell=False
+            argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=False,
+        ).wait(timeout=PIPE_GRACE)
+    except (OSError, subprocess.TimeoutExpired):  # no sudo, or it hangs: the caller sees who is still there
+        pass
+
+
+def _rest(proc: subprocess.Popen[str]) -> tuple[str, str]:
+    """The output of a stopped command; a process that could not be stopped may still hold the pipes."""
+    try:
+        return proc.communicate(timeout=PIPE_GRACE)
+    except subprocess.TimeoutExpired as exc:
+        return _text(exc.stdout), _text(exc.stderr)
+    except ValueError:  # bytes that are not text, cut in the middle
+        return "", ""
 
 
 def _start_failure(argv: tuple[str, ...], exc: OSError, cwd: str | Path | None, start: float) -> Result:
@@ -278,11 +340,12 @@ def _pump(stream: Any, name: str, chunks: list[bytes], lines: queue.Queue[tuple[
 
 
 def _stream(argv: tuple[str, ...], *, timeout: float, input: str | None,  # noqa: A002
-            env: Mapping[str, str] | None, cwd: str | Path | None, on_line: LineHandler) -> Result:
+            env: Mapping[str, str] | None, cwd: str | Path | None, on_line: LineHandler,
+            stop: Callable[[subprocess.Popen[Any]], None]) -> Result:
     """``subprocess.Popen`` with both pipes read by threads; lines reach ``on_line`` in the order they arrive.
 
     stdin stays the terminal's unless ``input`` is given (as ``subprocess.run`` does: sudo still asks on /dev/tty).
-    At the timeout the process is killed and the Result is marked timed out, as ``subprocess.run`` does.
+    At the timeout ``stop`` ends the command and what it started, and the Result is marked timed out.
     """
     start = time.monotonic()
     proc = subprocess.Popen(  # noqa: S603 - argv list, shell=False
@@ -319,14 +382,13 @@ def _stream(argv: tuple[str, ...], *, timeout: float, input: str | None,  # noqa
             open_pipes -= 1
         else:
             on_line(line)
+    if not timed_out:
+        try:
+            proc.wait(timeout=max(deadline - time.monotonic(), 0.1))
+        except subprocess.TimeoutExpired:  # the pipes closed but the process lives on: the limit still holds
+            timed_out = True
     if timed_out:
-        proc.kill()
-    try:
-        proc.wait(timeout=max(deadline - time.monotonic(), 0.1) if not timed_out else PIPE_GRACE)
-    except subprocess.TimeoutExpired:  # the pipes closed but the process lives on: the limit still holds
-        proc.kill()
-        proc.wait(timeout=PIPE_GRACE)
-        timed_out = True
+        stop(proc)
     for thread in threads:
         thread.join(timeout=PIPE_GRACE)
     stdout, stderr = b"".join(out).decode(errors="replace"), b"".join(err).decode(errors="replace")
