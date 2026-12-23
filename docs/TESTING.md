@@ -129,54 +129,71 @@ logs, `linop` journals and logs, `catalog.md`).
 
 ## 3. NATIVE checklist — owner machine (Ubuntu 26.04 laptop, GNOME on Wayland, AMD + NVIDIA, D20)
 
-Run on the owner's laptop, in a terminal **inside the GNOME session**, as the normal user (never `sudo linop`).
-Take a Timeshift / Snapper snapshot first if you have one. Record every step in `docs/PROGRESS.md` under
-"Native test (owner) — <date>, commit <sha>": the command, the relevant output lines, PASS / FAIL. Then change the
-owner column of the "Desktop and hardware" table in `docs/COMPATIBILITY_MATRIX.md` to **NATIVE TESTED** only for the
-rows that passed.
+One pass, 15 steps, about 30 minutes (an estimate, not measured). Run it in a terminal **inside the GNOME session**, in
+the repository folder (`cd ~/PROJECTS/FAI_LinOP`), as the normal user (never `sudo linop`). No step changes a driver,
+the kernel or the boot. The real runs touch two settings that step N3 changes on purpose, with a profile of their own:
+your saved profile stays as it is. The rollback steps undo only the run of step N5.
+
+Write one line per step into the result file (`N3 PASS`, or `N3 FAIL: what you saw`); a step you leave empty stays
+NOT TESTED. The two reports (N1, N15) carry the commit, the machine and the run results, without personal data.
 
 | # | Step | Command | Expected |
 |---|---|---|---|
-| 1 | Get the code | `git -C ~/PROJECTS/FAI_LinOP pull` then `cd ~/PROJECTS/FAI_LinOP` | on the commit you test |
-| 2 | Compatibility report | `./setup.sh check -v` | Arch, supported tier; GNOME Wayland session; NVIDIA GPU + driver in use; every connected monitor with vendor / model / serial; D35 dependency lines |
-| 3 | Dry run of the owner profile | `./setup.sh --profile profiles/mrfedai.toml plan -v` | exit 0; only the modules of D26 planned; nothing written (`git status` clean, no new run in `./setup.sh runs`) |
-| 4 | Staged run, one module at a time (D30) | `./setup.sh --profile profiles/mrfedai.toml menu` → 11 (full staged run), then each module: yes/no → its questions → summary → confirm | every module asks only its own questions; file diffs shown before any overwrite (D10); one line per action |
-| 5 | Monitor modes (D13) — **Deferred (D38 e)**: skip | the module is out of the flow; was: GNOME Settings → Displays, and `grep -E '<(width|height|rate)>' ~/.config/monitors.xml` | each monitor at its maximum resolution, then the highest refresh at it; layout (position, scale, primary) as in the profile; a fallback, if any, reported by linop |
-| 6 | Dark theme kept (D8) | `gsettings get org.gnome.desktop.interface color-scheme` and `gsettings get org.gnome.desktop.interface gtk-theme` | `'prefer-dark'` and `'adw-gtk3-dark'` |
-| 7 | Dotfiles byte-identical except D18 | `./setup.sh --profile profiles/mrfedai.toml dotfiles diff` and `cmp configs/terminator/config ~/.config/terminator/config` | diff shows only D18 substitutions (user name, wallpaper keys, Hyprland monitor block); `cmp` prints nothing |
-| 8 | Shell | open a new terminal: `echo $SHELL; grep -A4 '# >>> linop >>>' ~/.zshrc` | zsh, agnoster theme, plugins git / zsh-autosuggestions / zsh-syntax-highlighting; lines outside the block unchanged |
-| 9 | Fonts | `fc-match monospace` and `cat ~/.config/fontconfig/conf.d/50-linop-fallback.conf` | the font your dotfiles ask for, or the profile fallback order |
-| 10 | Gaming / NVIDIA — **Deferred (D38 a, c)**: skip | menu → Gaming; read-only: `cat /sys/module/nvidia_drm/parameters/modeset` | the entry says it is deferred (D38); nothing runs, no driver is installed or changed (the modeset value is the same as before) |
-| 10a | Missing drivers (D38 b) | `./setup.sh --dry-run -m missing-drivers -v`; compare with `lspci -k`, `lsusb -t`, `journalctl -k -b \| grep -i firmware` | every device with a driver bound (the NVIDIA GPU too): "skipped — no missing driver", nothing asked; otherwise each finding named with its package from the Arch repositories, or "no package known, reported"; dry run installs nothing |
-| 11 | Idempotency | `./setup.sh --profile profiles/mrfedai.toml apply` | "Nothing to do" (no module changes anything) |
-| 12 | Runs + rollback | `./setup.sh runs` then `./setup.sh rollback <run id>` (preview first, confirm) | files and settings of that run back; package installs and ONE-WAY steps listed as not undone (D6, D16) |
-| 13 | Reset, dry run only | `./setup.sh --dry-run reset` | every path and package listed by name, protected packages absent, "Dry run: nothing was deleted or removed" |
-| 14 | Reboot + Windows side | reboot into Arch, then into Windows once | GNOME login works, monitors keep their modes, the Windows boot entry still works |
-| 15 | Timeshift first snapshot (v4.2.0, K-1) | at the end of `linop`: "Take a system snapshot?" → yes, then `sudo timeshift --list` | Timeshift sets itself up on the first run; ONE new snapshot listed; no schedule created |
-| 16 | JetBrains Mono (K-3) | open Terminator; `gsettings get org.gnome.desktop.interface monospace-font-name` | Terminator shows JetBrains Mono 10; GNOME monospace `'JetBrains Mono 11'` |
-| 17 | powerlevel10k first start (K-4) | pick theme powerlevel10k, open a new terminal (`zsh -i -c exit`) | the p10k wizard does not open; the prompt shows with icons (Nerd font) or without (no Nerd font) |
-| 18 | Speed test line | the network preflight / speed step | a line "NNN KiB/s", not 403 / "unavailable" |
-| 19 | System app folder (K-6) | Ubuntu 26.04: open the GNOME app grid; install a Utility app afterwards | `System` folder in the grid; the later Utility app lands in it |
-| 20 | Debloat list (K-7) | `./setup.sh -m debloat.gnome` | the 7 new GNOME candidates among the 13 (only installed ones shown); with no saved answer the 10 recommended entries are ticked (v4.4.0 K-4, step 44); nothing that touches a protected package |
-| 21 | Overview, first run (D39) | no profile (`--profile /tmp/new.toml`), `./setup.sh`, one Enter on `Start` | ticks = recommended set, `★` row `[x]`; one summary with an attention block; `Apply N modules?`; applies with no further question |
-| 22 | Overview, second run | `./setup.sh` again | the recommended set again, not the saved ticks (v4.4.0 K-2, step 42); "Nothing to do" / dedupe line "no new changes (shown above)" where modules repeat a write |
-| 23 | Row on / off, open a row | Space on a module; Enter on Terminal → Kitty | Space toggles and the Start count follows; the chosen answer shows on the row at once |
-| 24 | `★` row | change one tick → `★` shows `[~]`; Space / Enter on it | back to the recommended set, `★` `[x]` |
-| 25 | Attention block | a plan that overwrites a file (e.g. an edited `~/.zshrc`) | the file is named in the attention block; the confirmation defaults to **no** |
-| 26 | Esc / quit (owner 2026-12-12) | Esc twice on the screen; Enter on Optimize, Esc; then `q`, again with Ctrl+C | Esc never quits: on the screen nothing happens, in the list it goes back with the ticks kept; `q` / Ctrl+C quit, nothing changes, profile unsaved |
-| 27 | Arrow keys on a real terminal | ↑/↓ + Space + Enter in the GNOME terminal and over SSH | cursor moves, rows toggle (cbreak works; numbered mode via `LINOP_NUMBERED=1` as fallback) |
-| 28 | Flathub at the summary (v4.3.1, K-1) | Flathub not yet allowed; a Flatpak-only app ticked in a saved profile; `./setup.sh`, Start without opening Applications | after the summary a dim line names the apps, then `Add Flathub for N apps?`, then `Apply N modules?`; yes → Flathub remote + Flatpak installs; no → the report names the skipped apps |
-| 29 | List rows (owner 2026-12-12) | an 80-column terminal; open Optimize, Clean up, Remove apps and one Applications category | every row is one line: `[x]` green / `[ ]` dim, name bold, level safe green / recommended cyan / advanced yellow, note dim; the cursor row keeps the level readable; after the list one line `N of M selected`; the Remove apps row count = the rows in its list |
-| 30 | Short summary (v4.3.2, K-1) | `./setup.sh --dry-run` with an edited `~/.zshrc`; `linop dotfiles diff`; a run changing more than 10 dconf keys | one line per file (`~/.zshrc: +3 −7 lines`), full diff only with `-v`; more than 10 dconf keys → no key list, the action line counts them |
-| 31 | Ticked apply list (K-3) | `./setup.sh`, Start; type the sudo password when asked; also let it expire once | the list opens after the password; `[ ]` → spinner + time → `✓` + note; a failure shows `✗` + reason; the sudo prompt does not break the list; end = one count line |
-| 32 | Progress bar on a real download (K-4) | apps install with several packages (apt: speed + percent; Arch: pacman; flatpak with no terminal attached, e.g. `./setup.sh apply \| cat`) | the bar sits under the running module row; apt shows speed + percent; flatpak prints a percent without a terminal; no speed shown when the tool prints none |
-| 33 | "no snapshot" line | a machine without a snapshot tool: `./setup.sh`, then `./setup.sh -v` | the default screen has no "no snapshot" line; it shows with `-v` and is in the log |
+| N1 | Report before | `./setup.sh check --report` | the last line is `Report: ~/.local/state/linop/reports/<date>.txt` |
+| N2 | Overview, dry run: Enter on `Start` | `./setup.sh --dry-run` | the `★` row is `[x]` when the screen opens, and the run ends with `Dry run: nothing was changed` |
+| N3 | Make two differences to repair | `echo '# native test' >> ~/.config/terminator/config; gsettings set org.gnome.desktop.interface monospace-font-name 'Monospace 11'` | prints nothing |
+| N4 | Overwrite is named, default is no: leave only Terminal and GNOME settings ticked, `Start`, then plain Enter at the question | `./setup.sh --profile ~/linop-native.toml` | `Attention:` names `~/.config/terminator/config`, and plain Enter changes nothing |
+| N5 | Real run: the same two ticks, `Start`, answer `y` | `./setup.sh --profile ~/linop-native.toml` | both rows end with `✓`, no question after the `y` (at most the sudo password) |
+| N6 | Both settings are back (D8) | `cmp configs/terminator/config ~/.config/terminator/config && gsettings get org.gnome.desktop.interface monospace-font-name` | one line: `'JetBrains Mono 11'` |
+| N7 | GNOME settings backup | `ls -l ~/.local/state/linop/runs/*/backup/dconf-dump.ini` | the newest file is from step N5 and is not empty |
+| N8 | Nothing left to do | `./setup.sh --profile ~/linop-native.toml apply` | `Nothing to do.` |
+| N9 | A rollback that fails half-way (the folder is locked while it runs) | `chmod u-w ~/.config/terminator; ./setup.sh rollback; chmod u+w ~/.config/terminator` | one `✗` row with its reason (`Permission denied`), the GNOME row is still undone |
+| N10 | The run list knows it | `./setup.sh runs` | the run of N5 says `partly rolled back by` |
+| N11 | The rollback goes on | `./setup.sh rollback` | says `1 step(s) left` and ends with a `✓` row |
+| N12 | The file is as before the run | `tail -n 1 ~/.config/terminator/config` | `# native test` |
+| N13 | Put your settings back: answer `y` | `./setup.sh --profile ~/linop-native.toml apply` | both rows end with `✓` |
+| N14 | No network (goes off for this step): answer `y` | `nmcli networking off; ./setup.sh -m base; nmcli networking on` | stops with `no network: none of the probe hosts answered`, nothing is upgraded |
+| N15 | Report after | `./setup.sh check --report` | the new file lists `terminal.terminator` and `desktop.gnome` as `completed` with today's date |
 
-Anything that fails: keep the log (`~/.local/state/linop/logs/<run id>.jsonl`), the journal
-(`~/.local/state/linop/runs/<run id>/journal.jsonl`) and the command output, and note it under "Known issues" in the
-same PROGRESS entry.
+Afterwards the profile of this list can go: `rm ~/linop-native.toml`.
+
+Anything that fails: note the run id (`./setup.sh runs`); its log is `~/.local/state/linop/logs/<run id>.jsonl`, its
+journal `~/.local/state/linop/runs/<run id>/journal.jsonl`. A PASS changes the owner column of the "Desktop and
+hardware" table in `docs/COMPATIBILITY_MATRIX.md` to **NATIVE TESTED** for that row only, and is recorded in
+`docs/PROGRESS.md` under "Native test (owner) — <date>, commit <sha>".
+
+### Extra checks
+
+Not required, no order; the same rule for the result (`E3 PASS`). A step that says "real run" changes the system.
+
+| # | Step | Command | Expected |
+|---|---|---|---|
+| E1 | Dark theme (D8) | `gsettings get org.gnome.desktop.interface color-scheme; gsettings get org.gnome.desktop.interface gtk-theme` | `'prefer-dark'` and the dark Yaru of your accent colour (`'Yaru-blue-dark'`); without Yaru `'adw-gtk3-dark'` or `'Adwaita-dark'` (D18) |
+| E2 | Dotfiles | `./setup.sh dotfiles diff` | only D18 substitutions, one line per file |
+| E3 | Owner profile, dry run | `./setup.sh --profile profiles/mrfedai.toml plan -v` | only the modules of D26; no new run in `./setup.sh runs` |
+| E4 | Shell | `echo $SHELL; grep -A4 '# >>> linop >>>' ~/.zshrc` in a new terminal | zsh, agnoster, the three plugins; your lines outside the block unchanged |
+| E5 | Fonts | `fc-match monospace` and a look at Terminator | the font your dotfiles ask for; Terminator shows JetBrains Mono 10 |
+| E6 | Missing drivers (D38 b) | `./setup.sh --dry-run -m missing-drivers -v` | "no missing driver", or each finding with its package from the Ubuntu repositories; a graphics card finding says `reported, not installed` |
+| E7 | Graphics drivers are passive (v4.7.0) | `printf '[packages]\nextra = ["nvidia-open"]\n[modules]\n"apps.install" = true\n' > /tmp/n.toml; ./setup.sh --profile /tmp/n.toml plan` | `nvidia-open: graphics drivers are not installed`; no driver package in the plan |
+| E8 | Reset, dry run only | `./setup.sh --dry-run reset` | every path and package by name, no protected package, "Dry run: nothing was deleted or removed" |
+| E9 | The screen by keyboard | `./setup.sh --dry-run`: Space, Enter on a `›` row, Esc twice, `★`, then `q` | Space toggles and the Start count follows; a chosen answer shows on its row; Esc goes back and never quits; `★` restores the recommended set; `q` saves nothing |
+| E10 | Every open starts recommended (K-2) | change a tick, `Start`, quit, then `./setup.sh --dry-run` | the `★` row is `[x]` again; "Checking this system…" has no counter |
+| E11 | List rows, 80 columns | open Optimize, Clean up, Remove apps and one Applications category | one line per row, colours readable under the cursor, then one line `N of M selected`; the row count of Remove apps = the rows in its list |
+| E12 | Debloat ticks (K-4, K-7) | `./setup.sh -m debloat.gnome --dry-run` | only installed entries; the recommended ones ticked with a cyan `recommended` tag; nothing protected in the list |
+| E13 | Zsh theme question (K-3) | `./setup.sh -m shell --dry-run`, pick Zsh | ONE question "Which Zsh theme?"; `none` = plain Zsh |
+| E14 | powerlevel10k (K-4, real run, ONE-WAY) | `./setup.sh -m shell`, theme powerlevel10k, then a new terminal | no p10k wizard; icons only with a Nerd font |
+| E15 | Apply list + progress bar (K-3, K-4, real run) | tick Applications with a few new apps, `Start` | the list opens after the sudo password; `[ ]` → spinner + time → `✓` + note; the bar shows apt's percent and speed; the end is one count line |
+| E16 | Flathub is asked once (v4.6.0) | only on a machine without Flathub: tick two Flatpak apps, open and leave Applications twice, `Start` | `Add Flathub …?` appears once; after a no the report names the skipped apps |
+| E17 | A failed step says why (v4.6.0) | whenever a real run shows a `✗` row | the row names the cause, not only an exit code |
+| E18 | Timeshift in rsync mode (K-1) | `./setup.sh --dry-run -v` | one line says the start snapshot is skipped |
+| E19 | Snapshot at the end (real run) | tick Snapshot, `Start`, then `sudo timeshift --list` | ONE new snapshot, no schedule |
+| E20 | System app folder (K-6) | open the GNOME app grid | a `System` folder |
+| E21 | After the next login | log out and in | the desktop starts, theme and shortcuts are as before |
 
 ## 4. VM checklist — KDE Plasma / XFCE session (D40)
+
+**Postponed (owner 2026-12-23):** no virtual machine test for now; the KDE Plasma and XFCE rows stay NOT TESTED and hold
+up no release.
 
 The D40 settings are UNIT TESTED only: nothing has run in a real Plasma or XFCE session. Run this in a virtual machine
 with that desktop, in a terminal **inside the session**, as the normal user (never `sudo linop`). Take a VM snapshot
@@ -233,10 +250,6 @@ already use?" no, unless a step says otherwise.
 | 38 | Ctrl+D after "yes": keep a Thunar window open | `./setup.sh -m desktop.xfce -v`, "Replace shortcuts you already use?" **yes**; then open Thunar, select a test file, press Ctrl+D | the summary names what is replaced (also other held chords); Thunar is quit first; Ctrl+D moves the file to the trash (not a permanent delete) |
 | 39 | Rollback | `./setup.sh runs`, then `./setup.sh rollback <run id>` for step 38, then for step 24; log out and in; repeat the reads of steps 25–36 | the old values of step 22 (a property that did not exist is gone again), the old wallpaper and Ctrl+D = "Add Bookmark"; installed packages stay (D6) |
 | 40 | Own wallpaper (D18) | after step 39: pick your own picture in Settings → Desktop, then `./setup.sh -m desktop.xfce --dry-run -v` | a picture inside your home directory: the summary says `wallpaper: kept (yours)` and lists no wallpaper step. A picture that ships with the system (`/usr/share/…`) counts as the distribution default: the change to solid black is listed (owner 2026-12-13; rollback brings the picture back). A solid colour you chose (Style "None" + your colour) is kept the same way |
-| 41 | rsync Timeshift skipped at start (v4.4.0 K-1) | with Timeshift in rsync mode: `./setup.sh --dry-run -v` | one snapshot line says it is skipped; no Timeshift run at the start; Snapper / Btrfs / Timeshift in Btrfs mode: an instant snapshot is taken |
-| 42 | Overview opens with the recommended set (K-2) | change a tick, Start, quit; run `./setup.sh` again | the ★ row is `[x]` and the ticks are the recommended set again; the "Checking this system…" line has no counter |
-| 43 | Zsh theme question (K-3) | `./setup.sh -m shell` and pick Zsh | ONE question "Which Zsh theme?"; `none` = plain Zsh, no Oh-My-Zsh |
-| 44 | Debloat pre-ticks (K-4, K-7) | `./setup.sh -m debloat.gnome --dry-run` | the 10 recommended entries are ticked with a cyan `recommended` tag; nothing is removed without a yes |
 
 ### Open points (look once)
 

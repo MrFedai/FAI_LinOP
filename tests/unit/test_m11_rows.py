@@ -122,10 +122,23 @@ def test_testing_doc_has_labels_local_commands_and_native_checklist():
     for image in ("archlinux:latest", "debian:13", "ubuntu:24.04", "ubuntu:26.04", "fedora:latest"):
         assert image in text, image
     assert "podman" in text and "uv run pytest" in text and "container_check.py" in text
-    native = text[text.index("## 3. NATIVE checklist"):]
-    for needle in ("plan", "monitors.xml", "prefer-dark", "adw-gtk3-dark", "dotfiles diff", "nvidia_drm",
-                   "rollback", "--dry-run reset", "docs/PROGRESS.md", "Expected"):
+    native = text[text.index("## 3. NATIVE checklist"):text.index("## 4. VM checklist")]
+    for needle in ("plan", "prefer-dark", "adw-gtk3-dark", "dotfiles diff", "check --report", "runs", "rollback",
+                   "dconf-dump.ini", "no network", "--dry-run reset", "docs/PROGRESS.md", "Expected"):
         assert needle in native, needle
+
+
+def test_the_required_native_steps_are_one_pass_without_deferred_or_arch_steps():
+    """V24 (owner machine: Ubuntu 26.04): at most 15 numbered steps, the report first and last, none Deferred."""
+    text = TESTING.read_text(encoding="utf-8")
+    native = text[text.index("## 3. NATIVE checklist"):text.index("### Extra checks")]
+    steps = [line for line in native.splitlines() if re.match(r"\| N\d+ \|", line)]
+    assert [s.split("|")[1].strip() for s in steps] == [f"N{i}" for i in range(1, len(steps) + 1)]
+    assert 10 <= len(steps) <= 15
+    assert "check --report" in steps[0] and "check --report" in steps[-1]
+    for word in ("Deferred", "Arch", "pacman", "Windows", "monitors.xml", "nvidia", "reboot", "gaming"):
+        assert not [s for s in steps if word.lower() in s.lower()], word
+    assert "postponed (owner 2026-12-23)" in text[text.index("## 4. VM checklist"):].lower()
 
 
 def test_testing_doc_has_vm_checklist_for_kde_and_xfce():
