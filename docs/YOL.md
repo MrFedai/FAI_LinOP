@@ -1,6 +1,6 @@
 # FAI_LinOP — yol haritası (v4.4.3 → v4.7.0)
 
-**Onaylı: V1–V25 (kullanıcı, 23.12.2026). A1–A3 cevaplandı (kullanıcı, 23.12.2026). V26–V36 öneri, onay bekliyor (yalnız v4.7.0).**
+**Onaylı: V1–V36 (kullanıcı, 23.12.2026). A1–A3 cevaplandı (kullanıcı, 23.12.2026); açık karar yok.**
 
 Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonradan hepsini onayladı. Değiştirme: `/yol guncelle`. Yürütme: `/surum vX.Y.Z`. Yayın kullanıcıda.
 `/yol` v1.0.0 altı projeler için yazılmış; betiği burada "proje zaten ≥ v1.0.0, sonraki liste elle yazılır" diyor. Hedef bu yüzden ayrı karar (V1).
@@ -35,7 +35,7 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 | V24 | v4.7.0 | Kontrol listesi ≤ 30 dakikaya kısalır (tahmin) | uzun liste yapılmadan kalıyor | tam liste kalsın |
 | V25 | v4.7.0 | Sonuç dosyası varsa işlenir; yoksa NOT TESTED kalır, sürüm kapanır | koşu seni beklemesin | sonuç gelmeden kapanmasın |
 
-## Öneriler (11 · `/yol guncelle` · 23.12.2026 · onay bekliyor)
+## Onaylanan kararlar, v4.7.0 (11 · kullanıcı · 23.12.2026)
 
 | No | Sürüm | Karar | Neden | Öbür seçenekler |
 |---|---|---|---|---|
@@ -62,7 +62,7 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 | v1.0.0 | — | bitti | numara geçildi (proje v4.4.3'te); yalnız betik için |
 | v4.5.0 | `~/fai_notes/fai-linop/V450_LISTE.md` | bitti | sağlam koşu ve geri dönüş |
 | v4.6.0 | `~/fai_notes/fai-linop/V460_LISTE.md` | bitti | tutarlı ekran, doğru belge, yalıtılmış test |
-| v4.7.0 | `~/fai_notes/fai-linop/V470_LISTE.md` | taslak | gerçek makine kanıtı |
+| v4.7.0 | `~/fai_notes/fai-linop/V470_LISTE.md` | hazır | gerçek makine kanıtı |
 <!-- /yol:tablo -->
 
 ## Hedef tanımı (v4.7.0, V1)
@@ -76,7 +76,7 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 - v4.7.0'da yok: sürücü kurma ve NVIDIA ayarı (A1), oyun, Hyprland, monitör kipi, güvenlik sertleştirme (D38) · üçüncü taraf Hyprland temaları (D24) · Windows / macOS (D31).
 
 ## Kararlar
-V1–V25 yukarıdaki tabloda (kullanıcı · 23.12.2026). Yazılı olanlar yeniden sorulmadı:
+V1–V36 yukarıdaki iki tabloda (kullanıcı · 23.12.2026). Yazılı olanlar yeniden sorulmadı:
 
 | No | Karar | Bağladığı sürüm | Kim · tarih |
 |---|---|---|---|
@@ -110,3 +110,4 @@ Açık kalan yok. Cevaplananlar (K2, K4–K6 ve V470 listesine işlendi, 23.12.2
 - 23.12.2026: ilk kurulum, insansız (0 soru, 25 varsayım, 3 açık karar).
 - 23.12.2026: kullanıcı 25 varsayımın hepsini onayladı ("Hepsi tamam").
 - 23.12.2026: `/yol guncelle`: v4.5.0 ve v4.6.0 bitti; A1–A3 işlendi, v4.7.0 8 maddeye ayrıntılandı, 11 yeni öneri (V26–V36).
+- 23.12.2026: kullanıcı V26–V36'yı onayladı ("Hepsi tamam"); v4.7.0 `hazır`.
