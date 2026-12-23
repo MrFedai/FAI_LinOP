@@ -52,7 +52,7 @@ from fai_linop.apps.install import PickerQuestion, default_extra
 from fai_linop.core.errors import LinopError
 from fai_linop.core.log import brief
 from fai_linop.core.module import Context, Module, Question
-from fai_linop.core.profile import MODULES, Profile
+from fai_linop.core.profile import DECLINED_FACT, MODULES, Profile
 from fai_linop.core.recommended import (
     NOT_ASKED,
     apply_recommended,
@@ -196,6 +196,7 @@ class Overview:
         self.key_source = key_source
         self.profile = Profile(ctx.profile.path, ctx.profile.dumps())  # the caller's profile stays untouched
         self.profile.dirty = ctx.profile.dirty
+        ctx.facts.setdefault(DECLINED_FACT, set())  # shared with the caller's facts: a "no" here counts in the flow
         self.ctx = dataclasses.replace(ctx, profile=self.profile, facts=dict(ctx.facts))
         self.modules = [m for m in modules if m.id not in DEFERRED and m.id not in NOT_ASKED]
         self.desktop = self._desktop_module()

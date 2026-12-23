@@ -26,7 +26,7 @@ from fai_linop.apps.catalog import PRESETS, AppCatalog, Selection, dedupe, read_
 from fai_linop.apps.checklist import Checklist, inventory
 from fai_linop.apps.services import ServiceAction, is_enabled, plan_services, rollback_services, run_service
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
-from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, Profile, approved_repos
+from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, DECLINED_FACT, Profile, approved_repos
 from fai_linop.core.runner import Result, failure_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import package_manager, unsupported_family
@@ -87,7 +87,7 @@ class _Session:
         checklist = Checklist(catalog, selection, package_manager(ctx), console, stream)
         checklist.run()
         previous = approved_repos(ctx.profile)
-        approved = checklist.approve(previous)
+        approved = checklist.approve(previous, ctx.facts.setdefault(DECLINED_FACT, set()))
         if approved != previous:  # saved with the module's answers (D30)
             ctx.profile.set(MODULE_ID, APPROVED_KEY, approved)
         groups, self.extra = selection.to_profile(catalog)

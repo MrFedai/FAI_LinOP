@@ -140,6 +140,7 @@ _MISSING = object()
 # every module (PackageManager reads it through ``approved_repos``).
 APPROVED_SECTION = "apps.install"
 APPROVED_KEY = "approved_repos"
+DECLINED_FACT = "declined_repos"  # ctx.facts: a set shared by the screens and the flow; this run only, never saved (V16)
 
 
 def approved_repos(profile: Profile) -> list[str]:

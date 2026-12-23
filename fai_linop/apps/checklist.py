@@ -428,8 +428,10 @@ class Checklist:
         self.say(f"Queue: {len(self.selection.queue(self.catalog))} package(s), duplicates removed")
 
     # ---------------------------------------------------------- approvals
-    def approve(self, previous: Collection[str]) -> list[str]:
-        """Ask once per third-party source the selection needs; returns the approved set (sorted)."""
+    def approve(self, previous: Collection[str], declined: set[str] | None = None) -> list[str]:
+        """Ask once per third-party source the selection needs; returns the approved set (sorted). ``declined``: the
+        run's own noes; a no to Flathub is added to it and Flathub is not asked again in this run (V16)."""
+        declined = declined if declined is not None else set()
         need: dict[str, list[str]] = {}
         for app in self.catalog.apps.values():
             if self.selection.is_selected(app.id):
@@ -445,6 +447,9 @@ class Checklist:
             if repo == "flathub" and repo in previous:  # asked once (D38 g)
                 approved.add(repo)
                 continue
+            if repo == "flathub" and repo in declined:
+                self.say(f"Flathub not allowed in this run: {', '.join(names)} will be reported and skipped", "yellow")
+                continue
             note = f" ({info.note})" if info.note else ""
             self.say(f"{info.title}{note} is needed for: {', '.join(names)}", "dim")
             short = re.sub(r"\s*\(.*?\)", "", info.title).replace("[", "").replace("]", "").strip()
@@ -452,5 +457,7 @@ class Checklist:
             if Confirm.ask(escape(plain(question)),default=repo in previous, console=self.console, stream=self.stream):
                 approved.add(repo)
             else:
+                if repo == "flathub":
+                    declined.add(repo)
                 self.say(f"{repo} not allowed: {', '.join(names)} will be reported and skipped", "yellow")
         return sorted(approved)

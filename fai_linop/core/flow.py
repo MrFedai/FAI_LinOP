@@ -17,14 +17,14 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from fai_linop.core.errors import ExitCode, LinopError, UserAbort
 from fai_linop.core.log import FULL_DIFF_HINT, brief, needs_attention
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Question, Review
 from fai_linop.core.preflight import SUDO_TIMEOUT, Preflight
-from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, MODULES, approved_repos
+from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, DECLINED_FACT, MODULES, approved_repos
 from fai_linop.core.runner import os_reason
 from fai_linop.core.state import COMPLETED, FAILED, MODULE, RUN, SKIPPED, STARTED
 
@@ -713,6 +713,24 @@ def flathub_declined(names: Sequence[str]) -> str:
     return f"skipped: Flathub not approved — {', '.join(names)}"
 
 
+def new_actions(old: Sequence[Action], new: Sequence[Action]) -> list[Action]:
+    """What the user has not seen yet of a plan made again (V17): unchanged steps are left out, a package step that
+    only grew shows just the added packages (``+ flatpak``). Display only: the plan itself is never changed."""
+    seen = {(a.id, tuple(a.argv)) for a in old}
+    before = {a.id: a.argv for a in old if a.kind == "package"}
+    out: list[Action] = []
+    for action in new:
+        if (action.id, tuple(action.argv)) in seen:
+            continue
+        shown = before.get(action.id)
+        if action.kind == "package" and shown and set(shown) <= set(action.argv):
+            added = [arg for arg in action.argv if arg not in shown]
+            action = replace(action, description=f"+ {', '.join(added)}",
+                             details=[d for d in action.details if any(name in d for name in added)])
+        out.append(action)
+    return out
+
+
 class OverviewFlow(BatchFlow):
     """Interactive `linop` after the overview screen (D39): the selection is saved, every ticked module is planned,
     ONE summary with an attention block, the one Flathub question (D38 g, only when a Flatpak waits for it), the
@@ -765,7 +783,9 @@ class OverviewFlow(BatchFlow):
         self._show_attention([k for _, plan in outcome.planned for k in attention(plan)])
         if ctx.dry_run:  # like the PKGBUILD reviews: no question in a dry run, the summary names what waits
             names = self._flathub_names(self._flathub_wanted(outcome))
-            if names:
+            if names and self._flathub_refused():
+                ctx.log.info(flathub_declined(names))
+            elif names:
                 ctx.log.info(f"Flathub needs your yes for {', '.join(names)}: asked before applying")
             ctx.log.info("Dry run: nothing was changed.")
             return self._finish(outcome)
@@ -868,18 +888,27 @@ class OverviewFlow(BatchFlow):
     def _flathub_names(wanted: dict[str, list[str]]) -> list[str]:
         return list(dict.fromkeys(n for names in wanted.values() for n in names))
 
+    def _flathub_refused(self) -> bool:
+        """The user already said no to Flathub in this run (Applications row, V16): it is not asked again."""
+        return FLATHUB in self.ctx.facts.get(DECLINED_FACT, ())
+
     def _flathub(self, outcome: FlowOutcome) -> None:
         """D38 g at the summary stage: ONE Flathub question for every module of the run (never when the profile
         already allows Flathub — the planner then needs no yes). Yes -> saved in the profile, the modules that wait
         for it are planned again and their new steps printed under the summary. No -> nothing is added, each module
-        reports the names it skipped; the profile is not changed."""
+        reports the names it skipped; the profile is not changed. A no already given in this run (V16) is not
+        asked again: the summary names what it skips."""
         wanted = self._flathub_wanted(outcome)
         names = self._flathub_names(wanted)
         if not names:
             return
         ctx = self.ctx
-        self.ui.detail(f"Flathub (Flatpak apps) is needed for: {', '.join(names)}")
-        if not self.ui.confirm(flathub_prompt(len(names)), False):
+        refused = self._flathub_refused()
+        if refused:
+            ctx.log.info(flathub_declined(names))
+        else:
+            self.ui.detail(f"Flathub (Flatpak apps) is needed for: {', '.join(names)}")
+        if refused or not self.ui.confirm(flathub_prompt(len(names)), False):
             for mid, skipped in wanted.items():
                 message = flathub_declined(skipped)
                 ctx.journal.record(mid, "flathub", SKIPPED, phase="confirm", message=message)
@@ -910,8 +939,7 @@ class OverviewFlow(BatchFlow):
                 outcome.results.append(ModuleResult(module.id))
                 continue
             planned.append((module, new))
-            seen = {(a.id, tuple(a.argv)) for a in (old[module.id].actions if module.id in old else [])}
-            extra = [a for a in new.actions if (a.id, tuple(a.argv)) not in seen]
+            extra = new_actions(old[module.id].actions if module.id in old else [], new.actions)
             if extra:
                 added.append((module, Plan(module.id, extra)))
         outcome.planned = planned

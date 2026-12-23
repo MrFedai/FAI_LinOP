@@ -7,18 +7,22 @@ reviews). FakeRunner + tmp_path only: the real system is never touched."""
 
 from __future__ import annotations
 
+import io
+
 import pytest
 from m9kit import bare
 from test_apps_module import profile as apps_profile
 from test_apps_module import setup
 from test_overview_flow import run
 
-from fai_linop.core.flow import STALE, flathub_prompt
+from fai_linop.core.flow import STALE, flathub_prompt, new_actions
 from fai_linop.core.journal import read_journal
-from fai_linop.core.module import Module, Plan
-from fai_linop.core.profile import Profile, approved_repos
+from fai_linop.core.module import Action, Module, Plan
+from fai_linop.core.profile import DECLINED_FACT, Profile, approved_repos
 from fai_linop.core.state import COMPLETED, SKIPPED
 from fai_linop.fonts.manager import package_manager
+from fai_linop.ui.menu import ConsoleUI
+from fai_linop.ui.overview import Overview
 from helpers import output
 
 PLANIFY, CLAPGREP = "io.github.alainm23.planify", "de.leopoldluley.Clapgrep"  # Flatpak-only on Arch (packages.toml)
@@ -166,3 +170,59 @@ def test_staged_and_batch_notes_are_unchanged(make_ctx, tmp_path):
     plan = module.plan(ctx, module.default_answers(ctx))
     assert f"skipped: Flathub not approved — {CLAPGREP}, {PLANIFY}" in plan.notes  # its text as before (Flatpak ids)
     assert any("choose 'Applications'" in n for n in plan.notes)
+
+
+# ------------------------------------------------------------------ V16: a "no" on the Applications row counts here
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_no_given_in_applications_is_not_asked_again_and_the_summary_names_the_apps(
+        make_ctx, tmp_path, console, dry_run):
+    module, ctx, runner = flat_ctx(make_ctx, tmp_path, dry_run=dry_run)
+    before = ctx.profile.path.read_bytes()
+    screen = Overview(ctx, ConsoleUI(ctx.log, stream=io.StringIO("")), [module])
+    question = next(q for q in module.questions(screen.ctx) if q.key == "groups")
+    question.picker(console, io.StringIO("\nn\n"), ["base"])  # Enter = done with the list, then no to Flathub
+    assert output(console).count("Allow Flathub") == 1
+    events: list[str] = []
+    outcome, ui = run(ctx, [module], "\n", events)
+    assert asked(events) == ([] if dry_run else ["confirm:Apply 1 module?"])  # at most one Flathub question a run
+    assert DECLINED in output(console).split("Install", 1)[1]  # the summary still names what is left out
+    assert flatpak_steps(runner) == []
+    saved = Profile.load(ctx.profile.path)  # Start saves the selection, never the "no": the next run may ask
+    assert approved_repos(saved) == [] and DECLINED_FACT not in ctx.profile.path.read_text(encoding="utf-8")
+    assert not dry_run or ctx.profile.path.read_bytes() == before
+
+
+def test_reopening_applications_does_not_ask_flathub_again(make_ctx, tmp_path, console):
+    module, ctx, _ = flat_ctx(make_ctx, tmp_path)
+    for stream in ("\nn\n", "\n"):
+        question = next(q for q in module.questions(ctx) if q.key == "groups")
+        question.picker(console, io.StringIO(stream), ["base"])
+    text = output(console)
+    assert text.count("Allow Flathub") == 1 and "Flathub not allowed in this run" in text
+    assert ctx.facts[DECLINED_FACT] == {"flathub"}
+    assert approved_repos(ctx.profile) == []
+
+
+# ------------------------------------------------------------------ V17: after a yes only the new packages are shown
+def test_after_a_yes_the_native_line_is_not_printed_again(make_ctx, tmp_path, console):
+    module, ctx, runner = flat_ctx(make_ctx, tmp_path)
+    run(ctx, [module], "y\n\n", [])
+    text = output(console)
+    before, after = text.split("Add Flathub", 1)
+    line = next(ln for ln in before.splitlines() if "package(s) with pacman" in ln)
+    after = after[:after.index("Apply 1 module?")]
+    assert "package(s) with pacman" not in after and line.strip() not in after
+    assert "• + flatpak (sudo)" in after  # flatpak itself joined the native step: only that package is new
+    assert "with flatpak" in after  # the Flatpak apps are a new step, shown whole
+    installs = [a for a in executed(runner) if a[:1] == ("pacman",) and "-S" in a]
+    assert len(installs) == 1 and "flatpak" in installs[0] and len(installs[0]) > 4  # one command, nothing dropped
+
+
+def test_new_actions_shows_a_changed_step_whole_when_a_package_left_it():
+    old = [Action("p.install", "Install 2", kind="package", argv=("p", "a", "b"), details=["a", "b"])]
+    same = Action("x", "same", argv=("x",))
+    grown = Action("p.install", "Install 3", kind="package", argv=("p", "a", "b", "c"), details=["a", "b", "c"])
+    other = Action("p.install", "Install 2", kind="package", argv=("p", "a", "c"))
+    (shown,) = new_actions([*old, same], [grown, same])
+    assert shown.description == "+ c" and shown.details == ["c"] and shown.argv == grown.argv
+    assert new_actions(old, [other]) == [other]
