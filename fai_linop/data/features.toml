@@ -251,7 +251,7 @@ safety = "low"
 migration = "replace (v2.5 manual select; README claimed auto-detect)"
 reversible = "n/a"
 module = "detect/gpu.py"
-tests = "unit (FakeRunner, tmp_path); native on the owner machine (Arch, NVIDIA, D20)"
+tests = "unit (FakeRunner, tmp_path); native on the owner machine (Ubuntu 26.04 laptop, D20)"
 notes = "NVIDIA path gets the most careful tests (D20). detect/gpu.py: /sys/bus/pci display class 0x03xx, vendor ids NVIDIA 10de / AMD 1002 / Intel 8086, bound driver, boot VGA, hybrid, lspci names (optional), loaded NVIDIA module open / proprietary + version; open-module capability = device id >= 0x1E00 (Turing+, threshold verified against v3.1.0 fai_linop/hardware/linux.py). UNIT TESTED (M2): tests/unit/test_detect_hardware.py. NATIVE NOT TESTED (owner machine, Phase 7)"
 
 [[feature]]
@@ -1153,7 +1153,7 @@ migration = "new"
 reversible = "n/a"
 module = "core/firmware_lock.py + core/runner.py"
 tests = "unit (FakeRunner)"
-notes = "Decided from the argv alone (a wrong mutating flag does not open it), before a real run, a dry run and FakeRunner; ForbiddenCommand (LinopError), one line, the command is neither run nor recorded. sudo / env / timeout … and sh -c are looked through; forms that only read stay free. Package managers and mkinitcpio / dracut / update-initramfs are free on purpose. Not seen: the content of a script file, symbolic links, shell variables. UNIT TESTED: tests/unit/test_firmware_lock.py. NATIVE NOT TESTED. v4.5.0 (V12): grub-mkconfig / grub2-mkconfig -o into /boot or /efi and timedatectl set-time refused; output to the screen or elsewhere stays free. UNIT TESTED; NATIVE NOT TESTED"
+notes = "Decided from the argv alone (a wrong mutating flag does not open it), before a real run, a dry run and FakeRunner; ForbiddenCommand (LinopError), one line, the command is neither run nor recorded. sudo / env / timeout … and sh -c are looked through; forms that only read stay free. Package managers and mkinitcpio / dracut / update-initramfs are free on purpose. Not seen: the content of a script file, symbolic links, shell variables. UNIT TESTED: tests/unit/test_firmware_lock.py. NATIVE NOT TESTED. v4.5.0 (V12): grub-mkconfig / grub2-mkconfig -o into /boot or /efi and timedatectl set-time refused; output to the screen or elsewhere stays free. v4.7.0 (V35): update-grub / update-grub2 refused in every form. UNIT TESTED; NATIVE NOT TESTED"
 
 # ---------------------------------------------------------------------- CFG
 
@@ -2951,7 +2951,7 @@ safety = "low"
 migration = "new"
 reversible = "n/a"
 module = "detect/monitor.py"
-tests = "unit (FakeRunner, tmp_path); native on the owner machine (Arch, NVIDIA, D20)"
+tests = "unit (FakeRunner, tmp_path); native on the owner machine (Ubuntu 26.04 laptop, D20)"
 
 [[feature]]
 id = "DSP-002"
@@ -2997,7 +2997,7 @@ safety = "low"
 migration = "new"
 reversible = "yes"
 module = "display/select.py"
-tests = "unit (FakeRunner, tmp_path); native on the owner machine (Arch, NVIDIA, D20)"
+tests = "unit (FakeRunner, tmp_path); native on the owner machine (Ubuntu 26.04 laptop, D20)"
 
 [[feature]]
 id = "DSP-004"
@@ -3020,7 +3020,7 @@ safety = "low"
 migration = "new"
 reversible = "yes"
 module = "display/mutter.py"
-tests = "unit (FakeRunner, tmp_path); native on the owner machine (Arch, NVIDIA, D20)"
+tests = "unit (FakeRunner, tmp_path); native on the owner machine (Ubuntu 26.04 laptop, D20)"
 
 [[feature]]
 id = "DSP-005"
@@ -3854,7 +3854,7 @@ safety = "high: can lock out keyboard / mouse"
 migration = "fix (typed confirmation, D23; decoupled)"
 reversible = "yes"
 module = "security/hardened.py"
-tests = "unit (FakeRunner, tmp_path); native on the owner machine (Arch, NVIDIA, D20)"
+tests = "unit (FakeRunner, tmp_path); native on the owner machine (Ubuntu 26.04 laptop, D20)"
 
 [[feature]]
 id = "SEC-014"
@@ -4073,7 +4073,7 @@ safety = "high: wrong driver can break the graphical session"
 migration = "fix (detected, confirmed, distro-aware; never assume Arch names elsewhere)"
 reversible = "partial"
 module = "gaming/drivers.py + gaming/arch.py + gaming/apt.py + gaming/fedora.py"
-tests = "unit (FakeRunner, tmp_path); native on the owner machine (Arch, NVIDIA, D20)"
+tests = "unit (FakeRunner, tmp_path); native on the owner machine (Ubuntu 26.04 laptop, D20)"
 notes = "M8b: gaming.drivers picks the NVIDIA driver by GPU generation and distro: Arch nvidia-open (stock kernel) or nvidia-open-dkms (any other kernel) + nvidia-utils, lib32-nvidia-utils (multilib yes), nvidia-settings for Turing and newer; the AUR 580xx legacy branch for Maxwell / Pascal / Volta (AUR yes); nothing for Kepler (nouveau stays). Debian nvidia-driver + firmware-misc-nonfree + linux-headers-amd64 when the user enabled contrib / non-free (separate yes; FAI_LinOP never edits apt sources). Ubuntu: ubuntu-drivers devices (read) → ubuntu-drivers install. Fedora akmod-nvidia + xorg-x11-drv-nvidia-cuda from RPM Fusion (separate yes; free + nonfree). A driver already in use keeps its module. Each step needs its own yes given in the interactive run; `linop apply` skips it with the reason. UNIT TESTED (M8b): tests/unit/test_gaming_drivers.py (4 distros, hybrid, generations). NATIVE NOT TESTED (owner machine, D20; rule 3)."
 
 [[feature]]
@@ -4189,7 +4189,7 @@ safety = "medium: an initramfs rebuild; approval required, rollback removes the 
 migration = "fix (v2.5 printed a note; v4 audits and offers an approved, reversible drop-in)"
 reversible = "yes (drop-in removed, initramfs rebuilt)"
 module = "gaming/modeset.py + gaming/drivers.py"
-tests = "unit (FakeRunner, tmp_path); native on the owner machine (Arch, NVIDIA, D20)"
+tests = "unit (FakeRunner, tmp_path); native on the owner machine (Ubuntu 26.04 laptop, D20)"
 
 [[feature]]
 id = "GAM-009"
@@ -4785,7 +4785,7 @@ safety = "low"
 migration = "new"
 reversible = "yes"
 module = "recovery/snapshot.py"
-tests = "unit (FakeRunner, tmp_path); native on the owner machine (Arch, NVIDIA, D20)"
+tests = "unit (FakeRunner, tmp_path); native on the owner machine (Ubuntu 26.04 laptop, D20)"
 
 [[feature]]
 id = "REC-013"

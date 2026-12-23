@@ -147,7 +147,7 @@ are in `docs/PROGRESS.md`. These labels say nothing about a particular distribut
 
 ## Desktop and hardware (VM / native only)
 
-| Area | GNOME (Wayland) | Hyprland | KDE Plasma | XFCE (X11) | Owner machine (Arch, NVIDIA, 2–3 monitors, D20) |
+| Area | GNOME (Wayland) | Hyprland | KDE Plasma | XFCE (X11) | Owner machine (Ubuntu 26.04 laptop, GNOME on Wayland, AMD + NVIDIA, D20) |
 |---|---|---|---|---|---|
 | Settings / theme / dark mode | NOT TESTED | NOT TESTED (unit only, M6 wiring) | NOT TESTED (unit only, M6b) | NOT TESTED (unit only, M6b) | NOT TESTED |
 | Shortcuts | NOT TESTED | NOT TESTED | NOT TESTED (unit only, M6b) | NOT TESTED (unit only, M6b) | NOT TESTED |

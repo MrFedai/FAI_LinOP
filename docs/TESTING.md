@@ -8,7 +8,7 @@ highest level that **actually ran** (CLAUDE.md rule 3) — never more.
 | **UNIT TESTED** | pytest with `FakeRunner`, `tmp_path`, fake `/etc` `/proc` `/sys` trees | `tests/unit/`, `tests/golden/` | logic, plans, parsers, D8 / D18 bytes; nothing on a real system |
 | **INTEGRATION TESTED (container)** | the real `linop` in a throw-away distro container (real package manager, real files in the container `$HOME`) | `.github/workflows/ci.yml` job `containers`, `tests/integration/` | packages, mapping names, files, idempotency, rollback on that distro |
 | **VM TESTED** | a full desktop VM run (session, D-Bus, display server) | by hand, recorded in `docs/PROGRESS.md` | desktop settings, shortcuts, virtual monitors |
-| **NATIVE TESTED** | the owner's real machine (D20: Arch, NVIDIA, GNOME, dual boot, 2–3 monitors) | by hand, checklist below | hardware, GPU, real monitors, gaming |
+| **NATIVE TESTED** | the owner's real machine (D20: Ubuntu 26.04 laptop, GNOME on Wayland, AMD + NVIDIA) | by hand, checklist below | the desktop session, hardware detection, real monitors |
 | **NOT TESTED** | nothing ran | — | nothing; the reason is written next to it |
 
 Containers never validate GPU drivers, monitors / EDID, a desktop session (GNOME, Hyprland, KDE, XFCE), gaming or
@@ -127,9 +127,9 @@ In CI the same steps run per image; `ubuntu:26.04` may fail without failing the 
 published yet) — its cells then say so, never "passed". Each job uploads the artifact `integration-<name>` (stage
 logs, `linop` journals and logs, `catalog.md`).
 
-## 3. NATIVE checklist — owner machine (Arch + NVIDIA + GNOME, dual boot, D20)
+## 3. NATIVE checklist — owner machine (Ubuntu 26.04 laptop, GNOME on Wayland, AMD + NVIDIA, D20)
 
-Run on the owner's Arch side, in a terminal **inside the GNOME session**, as the normal user (never `sudo linop`).
+Run on the owner's laptop, in a terminal **inside the GNOME session**, as the normal user (never `sudo linop`).
 Take a Timeshift / Snapper snapshot first if you have one. Record every step in `docs/PROGRESS.md` under
 "Native test (owner) — <date>, commit <sha>": the command, the relevant output lines, PASS / FAIL. Then change the
 owner column of the "Desktop and hardware" table in `docs/COMPATIBILITY_MATRIX.md` to **NATIVE TESTED** only for the

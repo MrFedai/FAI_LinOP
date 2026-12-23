@@ -39,10 +39,10 @@ Nothing here is upgraded. Run 46262262007 (commit 22d86ae, after the fixes): all
 
 | Distribution | Support | What actually ran |
 |---|---|---|
-| Arch (rolling) | supported (owner's distro, D20) | UNIT TESTED; INTEGRATION TESTED (container) PASS: bootstrap, check, plan, real apply of the container module set, second apply = no change, rollback, reset dry run, catalog check |
+| Arch (rolling) | supported | UNIT TESTED; INTEGRATION TESTED (container) PASS: bootstrap, check, plan, real apply of the container module set, second apply = no change, rollback, reset dry run, catalog check |
 | Debian 13 | supported | same container stages PASS; catalog check PASS in run 46262262007 (FAILED in 46255446750, names fixed in ed4c97e) |
 | Ubuntu 24.04 LTS | supported | same container stages PASS; catalog check PASS in run 46262262007 (FAILED in 46255446750, fixed) |
-| Ubuntu 26.04 LTS | supported | same container stages PASS (job was allowed to fail if the image is missing; it passed in run 46262262007); catalog check PASS there |
+| Ubuntu 26.04 LTS | supported (owner's laptop, D20) | same container stages PASS (job was allowed to fail if the image is missing; it passed in run 46262262007); catalog check PASS there |
 | Fedora (current) | supported | same container stages PASS; catalog check PASS in run 46262262007 (FAILED in 46255446750, fixed) |
 | Derivatives | experimental (D31) | NOT TESTED |
 | Other Linux | compatibility report only | detection UNIT TESTED |
@@ -53,7 +53,7 @@ profile runs as a dry-run plan. Every other module is UNIT TESTED only.
 
 ## Known limitations
 
-- **NOT TESTED (needs the owner's machine, D20):** GPU / NVIDIA paths, monitor detection and modes, GNOME / Hyprland / KDE /
+- **NOT TESTED (needs the owner's machine, D20: an Ubuntu 26.04 laptop):** GPU paths, monitor detection and modes, GNOME / Hyprland / KDE /
   XFCE sessions, gaming, security services (firewall, sysctl, sshd, OpenSnitch, USBGuard), resume after a real interruption,
   snapshot tools, Debloat. Containers cannot show them; the native checklist is in [`TESTING.md`](TESTING.md). No VM run exists.
   (Since 4.1.0 the driver, gaming, monitor, Hyprland and security service modules are Deferred, D38: out of the flow.)

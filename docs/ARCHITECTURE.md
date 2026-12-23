@@ -327,6 +327,6 @@ tables; everything is also written to the log file (D30).
 | UNIT | every module with FakeRunner + `tmp_path`; golden D18 files; registry no-drop test; profile round-trip | `tests/unit`, `tests/golden` |
 | INTEGRATION | real runs in Arch / Debian 13 / Ubuntu 24.04 / 26.04 / Fedora containers (packages, files) | `tests/integration` (M11) |
 | VM | desktop sessions (GNOME, Hyprland, KDE, XFCE) | manual / scripted, labelled |
-| NATIVE | owner's Arch + NVIDIA machine: GPU, monitors, desktop, gaming (D20) | owner-run checklist |
+| NATIVE | owner's Ubuntu 26.04 laptop, GNOME on Wayland, AMD + NVIDIA (D20): desktop, hardware detection, monitors | owner-run checklist |
 
 Containers never validate hardware, GPU, monitors, gaming or desktop behaviour. Labels in `COMPATIBILITY_MATRIX.md` only from runs.

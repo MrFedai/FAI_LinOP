@@ -4,7 +4,7 @@
 
 [profile]
 name = "mrfedai"
-description = "Owner: Arch Linux + NVIDIA, GNOME, Terminator, Zsh + Oh-My-Zsh"
+description = "Owner: Ubuntu 26.04 laptop, GNOME, Terminator, Zsh + Oh-My-Zsh"
 
 [modules]
 "system.base" = true           # first step: full upgrade + git / build tools (Arch: mirrors)

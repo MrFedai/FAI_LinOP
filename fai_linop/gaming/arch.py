@@ -1,4 +1,4 @@
-"""Arch Linux GPU drivers (GAM-003…005; the owner's machine, D20: Arch + NVIDIA).
+"""Arch Linux GPU drivers (GAM-003…005; Deferred, D38 a / c).
 
 NVIDIA, chosen by GPU generation (``base.nvidia_generation``):
 - Turing and newer: ``nvidia-open`` (prebuilt for the stock ``linux`` kernel) or ``nvidia-open-dkms`` (any other
