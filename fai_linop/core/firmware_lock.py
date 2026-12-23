@@ -31,6 +31,8 @@ ALWAYS: dict[str, str] = {
     "flashrom": "writes the BIOS / UEFI flash chip",
     "grub-install": "installs a boot loader",
     "grub2-install": "installs a boot loader",
+    "update-grub": "writes the boot loader's configuration",
+    "update-grub2": "writes the boot loader's configuration",
     "wrmsr": "writes CPU registers",
     "wipefs": "erases file system signatures",
     "blkdiscard": "discards a whole block device",

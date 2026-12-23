@@ -37,6 +37,11 @@ fwupdtool install firmware.cab
 flashrom -p internal -w bios.rom
 grub-install /dev/sda
 grub2-install --target=x86_64-efi
+update-grub
+/usr/sbin/update-grub
+update-grub2
+update-grub -o /tmp/grub.cfg
+update-grub --help
 bootctl install
 bootctl update
 bootctl remove

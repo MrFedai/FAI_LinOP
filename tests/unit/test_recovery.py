@@ -787,6 +787,31 @@ def test_second_rollback_does_only_what_is_left(make_ctx, tmp_path, monkeypatch,
     assert "already rolled back" in attempt(ctx, registry, TRY_3).refused[0]
 
 
+def test_an_os_error_in_one_module_does_not_stop_the_others(make_ctx, tmp_path, monkeypatch):
+    """V35: the module with the unreadable file fails, the next ones are still undone; a second try does the rest."""
+    ctx = make_ctx()
+    out = tmp_path / "out"
+    out.mkdir()
+    modules = []
+    for name in "abc":
+        (out / name).write_text(f"{name}-original")
+        modules.append(Files(out, {name: f"{name}-new"}, f"demo.{name}"))
+    enable(ctx, *(m.id for m in modules))
+    batch(new_run(ctx, RUN_ID), modules)
+    registry = registry_of(*modules)
+    with monkeypatch.context() as patch:
+        assert restores(patch, fail="b", error=PermissionError) == []
+        report = attempt(ctx, registry, TRY_1)
+    assert [(r.module_id, r.status) for r in report.results] == [
+        ("demo.c", "completed"), ("demo.b", "failed"), ("demo.a", "completed")]
+    assert "no space left" in report.results[1].messages[0]
+    assert [(out / n).read_text() for n in "abc"] == ["a-original", "b-new", "c-original"]
+    assert load_run(ctx.paths, RUN_ID).partly_rolled_back_by == TRY_1
+    seen = restores(monkeypatch)
+    assert attempt(ctx, registry, TRY_2).ok and seen == ["b"]
+    assert load_run(ctx.paths, RUN_ID).rolled_back_by == TRY_2
+
+
 @pytest.mark.parametrize("error", [BackupError, KeyboardInterrupt])
 @pytest.mark.parametrize("name", ["c", "a"])  # restored by the first attempt · not reached by it
 def test_a_file_changed_between_two_attempts_is_kept_and_named(make_ctx, tmp_path, monkeypatch, console, error, name):

@@ -52,6 +52,8 @@ def test_family_comes_from_id_like_not_from_the_name():
     ({"ID": "ubuntu", "VERSION_ID": "22.04", "ID_LIKE": "debian"}, "experimental"),
     ({"ID": "ubuntu", "VERSION_ID": "25.10", "ID_LIKE": "debian"}, "experimental"),
     ({"ID": "fedora", "VERSION_ID": "41"}, "experimental"),
+    ({"ID": "fedora", "VERSION_ID": "42"}, "experimental"),  # the two releases at the limit (FEDORA_MIN)
+    ({"ID": "fedora", "VERSION_ID": "43"}, "supported"),
     ({"ID": "fedora", "VERSION_ID": "44"}, "supported"),
     ({"ID": "fedora", "VERSION_ID": "rawhide"}, "experimental"),
 ])

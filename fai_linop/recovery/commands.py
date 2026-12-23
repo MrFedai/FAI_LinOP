@@ -243,7 +243,7 @@ def run_reset(ctx: Context, ui: Interaction, *, confirm: str | None, interactive
                     result.messages.append(f"verify failed: {check.name} {check.detail}".strip())
         status = result.status if result.status in (COMPLETED, FAILED) else FAILED
         ctx.journal.record(module.id, "module", status, phase="verify", done=result.done, failed=result.failed,
-                           messages=result.messages)
+                           messages=result.messages, partial=True if result.status == "partial" else None)  # V5
         ctx.journal.record("", "run", status, phase="report")
     ui.show_report([result], ctx.dry_run)
     if result.status == COMPLETED:

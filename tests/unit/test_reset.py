@@ -13,6 +13,7 @@ from fai_linop.core.errors import ExitCode
 from fai_linop.core.journal import Journal, read_journal
 from fai_linop.recovery.commands import run_reset
 from fai_linop.recovery.reset import DCONF_DUMP_FILE, PACKAGES_FILE, WORD, ResetModule, ResetPlan, linop_installed
+from fai_linop.recovery.runs import load_run
 from fai_linop.ui.menu import ConsoleUI
 from helpers import output
 from m9kit import assert_no_broad, bare, m9_ctx, mutating_argvs
@@ -276,3 +277,15 @@ def test_package_removal_runs_listed_command_and_is_not_reinstalled_on_rollback(
     result = module.rollback(ctx, entries)
     assert any("NOT reinstalled" in m and "btop" in m for m in result.messages)
     assert not any(a[:2] == ("pacman", "-S") for a in mutating_argvs(runner))
+
+
+def test_a_partly_done_reset_is_journaled_as_partial(make_ctx, tmp_path):
+    """V35 (V5): the status stays "failed" for older readers, the extra field says part of the work was done."""
+    ctx, runner, home = reset_ctx(make_ctx, tmp_path)
+    runner.on(["pacman", "-Rs", "--noconfirm"], prefix=True, returncode=1, stderr="failed")
+    ui = ConsoleUI(ctx.log, stream=io.StringIO("y\ny\nn\nn\n"))
+    run_reset(ctx, ui, confirm=WORD, interactive=True, module=ResetModule(home=home))
+    assert not (home / ".config/btop").exists()
+    last = [e for e in read_journal(ctx.journal.path) if e["action"] == "module"][-1]
+    assert (last["status"], last.get("partial")) == ("failed", True)
+    assert load_run(ctx.paths, ctx.journal.run_id).partial

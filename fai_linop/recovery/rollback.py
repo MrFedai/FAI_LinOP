@@ -450,7 +450,7 @@ def rollback_run(ctx: Context, registry: Registry, run: RunInfo, runs: list[RunI
         journal.record(module_id, MODULE, STARTED, phase=ROLLBACK)
         try:
             result = undo(rb_ctx, registry.get(module_id), module_id, entries)
-        except LinopError as exc:
+        except (LinopError, OSError) as exc:  # V35: one unreadable file must not stop the other modules
             result = ModuleResult(module_id, status=FAILED, messages=[str(exc)])
         status = {COMPLETED: COMPLETED, SKIPPED: SKIPPED}.get(result.status, FAILED)
         journal.record(module_id, MODULE, status, phase=ROLLBACK, done=result.done, failed=result.failed,
