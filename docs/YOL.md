@@ -1,6 +1,6 @@
 # FAI_LinOP — yol haritası (v4.4.3 → v4.7.0)
 
-**Onaylı: V1–V25 kullanıcı tarafından onaylandı (23.12.2026). Açık kararlar A1–A3 sürüyor.**
+**Onaylı: V1–V25 (kullanıcı, 23.12.2026). A1–A3 cevaplandı (kullanıcı, 23.12.2026). V26–V36 öneri, onay bekliyor (yalnız v4.7.0).**
 
 Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonradan hepsini onayladı. Değiştirme: `/yol guncelle`. Yürütme: `/surum vX.Y.Z`. Yayın kullanıcıda.
 `/yol` v1.0.0 altı projeler için yazılmış; betiği burada "proje zaten ≥ v1.0.0, sonraki liste elle yazılır" diyor. Hedef bu yüzden ayrı karar (V1).
@@ -35,6 +35,22 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 | V24 | v4.7.0 | Kontrol listesi ≤ 30 dakikaya kısalır (tahmin) | uzun liste yapılmadan kalıyor | tam liste kalsın |
 | V25 | v4.7.0 | Sonuç dosyası varsa işlenir; yoksa NOT TESTED kalır, sürüm kapanır | koşu seni beklemesin | sonuç gelmeden kapanmasın |
 
+## Öneriler (11 · `/yol guncelle` · 23.12.2026 · onay bekliyor)
+
+| No | Sürüm | Karar | Neden | Öbür seçenekler |
+|---|---|---|---|---|
+| V26 | v4.7.0 | D20 metni Ubuntu 26.04 dizüstüne döner; Arch desteği kalır, native satırı NOT TESTED | A1; Arch makinesinde test yok | Arch'ı "experimental" yap |
+| V27 | v4.7.0 | "Pasif" = akışta, soruda, kurulumda yok; salt okunur algılama kalır. WinOP'tan kalıp alınmaz | WinOP'ta NVIDIA ayarları pasif değil, ★ önerilende | WinOP gibi seçilebilir bırak · algılamayı da sil |
+| V28 | v4.7.0 | Profilde elle yazılmış sürücü paketi de kurulmaz, raporlanır | D38'in açık kalan yolu | elle yazılan kurulsun |
+| V29 | v4.7.0 | Eksik ekran kartı bellenimi yalnız raporlanır; Wi-Fi, Bluetooth, ses aynı kalır | A1; D38 b'yi ekran kartında daraltır | bugünkü gibi evetle kurulsun |
+| V30 | v4.7.0 | Sistem yükseltmesi dağıtımın sürücü güncellemesini tutmaz | yarım yükseltme çekirdekle sürücüyü ayırır | sürücü paketlerini sabitle |
+| V31 | v4.7.0 | Rapor plan kurmaz; yalnız günlük ve yerel dosya okur | plan ağa çıkabilir (V23) | her modülün planı da yazılsın |
+| V32 | v4.7.0 | Raporda ekran kartı hata sayıları (kod + adet), ham satır yok | bozulmanın izi kalsın, kişisel bilgi sızmasın | hiç yazma · ham satırı yaz |
+| V33 | v4.7.0 | Sonuç dosyası `~/fai_notes/fai-linop/NATIVE_V470.md`; satır `N3 PASS` / `N3 FAIL: not` | elle doldurması kısa, betik okuyabilir | serbest metin |
+| V34 | v4.7.0 | LinOP ekran bozulmasını düzeltmez, sebep iddia etmez; ne yapılacağı belgede | sebep bulunmadı, D38 sürücüye dokunmaz | sürücü / çekirdek ayarı dene |
+| V35 | v4.7.0 | Dört devir düzelir: geri almada dosya hatası, kısmi reset kaydı, `update-grub` kilidi, Fedora alt sınırı | küçük, koruma tarafında | hepsi sonraya |
+| V36 | v4.7.0 | Koşu native sonucu beklemez; geç gelen sonuç v4.7.1 olur | V25; liste bu sürümde yazılıyor, sonuç çoğunlukla sonra gelir | sonuç gelene dek açık kalsın |
+
 ## Merdiven
 <!-- Tabloyu betikler okur (skills/yol/on.py): işaretler ve dört sütun adı değişmez. Durum: hazır | taslak | bitti.
      hazır = `/surum` soru sormadan başlar · taslak = kararlar tam, iş kaba; önce `/yol guncelle`.
@@ -56,8 +72,8 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 4. Kullanıcının onayladığı metin ile kurulan şey aynıdır ya da kurulum yapılmaz.
 5. Bir koşuda aynı soru iki kez sorulmaz, aynı kurulum satırı iki kez basılmaz.
 6. Birim testleri ana makinenin ayarlarından etkilenmez; beş konteyner yeşil.
-7. Uyumluluk tablosunda her masaüstü satırı ya kanıtlı ya da açıkça NOT TESTED.
-- v4.7.0'da yok: sürücü kurma, oyun, Hyprland, monitör kipi, güvenlik sertleştirme (D38) · üçüncü taraf Hyprland temaları (D24) · Windows / macOS (D31).
+7. Uyumluluk tablosunda her masaüstü satırı ya kanıtlı ya da açıkça NOT TESTED (KDE / Xfce NOT TESTED kalır, A2).
+- v4.7.0'da yok: sürücü kurma ve NVIDIA ayarı (A1), oyun, Hyprland, monitör kipi, güvenlik sertleştirme (D38) · üçüncü taraf Hyprland temaları (D24) · Windows / macOS (D31).
 
 ## Kararlar
 V1–V25 yukarıdaki tabloda (kullanıcı · 23.12.2026). Yazılı olanlar yeniden sorulmadı:
@@ -65,8 +81,11 @@ V1–V25 yukarıdaki tabloda (kullanıcı · 23.12.2026). Yazılı olanlar yenid
 | No | Karar | Bağladığı sürüm | Kim · tarih |
 |---|---|---|---|
 | K1 | D1–D41 aynen geçerli (`CLAUDE.md`) | hepsi | kullanıcı · 22.12.2026'ya dek |
-| K2 | Deferred modüller (D38) akışa dönmez | hepsi | kullanıcı · 11.12.2026 |
+| K2 | Deferred modüller (D38) akışa dönmez; oyun modülü ve Hyprland temaları (D24) hiç geri gelmez (A3) | hepsi | kullanıcı · 11.12.2026, 23.12.2026 |
 | K3 | main, etiket, yayın ve native test sahipte (D20, D33) | hepsi | kullanıcı · 28.11.2026 |
+| K4 | Native test makinesi: ~~Arch, NVIDIA~~ → Ubuntu 26.04 dizüstü (23.12.2026, A1; D20 metni v4.7.0 madde 1'de değişir) | v4.7.0 | kullanıcı · 23.12.2026 |
+| K5 | NVIDIA ayarları ve sürücü seçimi pasif (A1) | v4.7.0+ | kullanıcı · 23.12.2026 |
+| K6 | KDE / Xfce sanal makine testi ileride; satırlar NOT TESTED kalır, kapanışı bekletmez (A2) | v4.7.0 | kullanıcı · 23.12.2026 |
 
 ## Yetki sınırı
 **Orkestratör kendi karar verir** (sormaz, durum notuna tek satır yazar):
@@ -82,11 +101,12 @@ V1–V25 yukarıdaki tabloda (kullanıcı · 23.12.2026). Yazılı olanlar yenid
 - main, etiket, publish, gerçek makinede `linop` çalıştırma: her zaman kullanıcıda.
 
 ## Açık kararlar
-Önerilmedi; yalnız sahip bilir. v4.5.0 ve v4.6.0'ı bağlamaz.
-- **A1 (v4.7.0) · CEVAPLANDI (kullanıcı, 23.12.2026):** native test Ubuntu 26.04 dizüstünde yapılır (D20 buna göre güncellenir). NVIDIA ayarları ve sürücü seçimi pasif hale getirilir (kullanıcı: WinOP'ta öyle yapılmıştı "sanırım"; WinOP'ta doğrulanmadı). Ekran bozulması ara ara geliyor, sebebi bulunmadı. Kullanıcının sözü: "ubuntuda yapiilsin ancak nvidia ayalari driver secimleri vb surumler winopda pasif hale gelmisti sanirim bizde oyle yapalim ekran bozunmasi arada geliyor sebebi hala bulunmadi". Listeye işlenmesi: `/yol guncelle`.
+Açık kalan yok. Cevaplananlar (K2, K4–K6 ve V470 listesine işlendi, 23.12.2026):
+- **A1 (v4.7.0) · CEVAPLANDI (kullanıcı, 23.12.2026):** native test Ubuntu 26.04 dizüstünde yapılır (D20 buna göre güncellenir). NVIDIA ayarları ve sürücü seçimi pasif hale getirilir (kullanıcı: WinOP'ta öyle yapılmıştı "sanırım"; WinOP'ta doğrulanmadı). Ekran bozulması ara ara geliyor, sebebi bulunmadı. Kullanıcının sözü: "ubuntuda yapiilsin ancak nvidia ayalari driver secimleri vb surumler winopda pasif hale gelmisti sanirim bizde oyle yapalim ekran bozunmasi arada geliyor sebebi hala bulunmadi". WinOP bakıldı (23.12.2026, 1b2eca1): NVIDIA ayarları orada pasif değil; `graphics.nvidia-performance` ve `nvidia-control-panel` ★ önerilende. ★ dışına çıkan `graphics.amd-settings` (16.12.2026, açılış logosu bozulması şüphesi), katalogdan kalkan `nvidia-settings` ve `p0-state`. LinOP'ta sürücü modülü zaten akış dışı; kalan iki yolu V28 ve V29 kapatır.
 - **A2 (v4.7.0) · CEVAPLANDI (kullanıcı, 23.12.2026):** KDE / Xfce testi şimdi yapılmaz; ileride sanal makinede yapılır (Sonra bak). O satırlar v4.7.0'da NOT TESTED kalır, kapanışı bekletmez.
 - **A3 (v4.7.0 sonrası) · CEVAPLANDI (kullanıcı, 23.12.2026):** oyun modülü (D38) ve Hyprland temaları (D24) geri gelmez; merdivene konmaz.
 
 ## Geçmiş
 - 23.12.2026: ilk kurulum, insansız (0 soru, 25 varsayım, 3 açık karar).
 - 23.12.2026: kullanıcı 25 varsayımın hepsini onayladı ("Hepsi tamam").
+- 23.12.2026: `/yol guncelle`: v4.5.0 ve v4.6.0 bitti; A1–A3 işlendi, v4.7.0 8 maddeye ayrıntılandı, 11 yeni öneri (V26–V36).
