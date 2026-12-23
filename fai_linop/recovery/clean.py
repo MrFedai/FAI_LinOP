@@ -58,6 +58,8 @@ def protected_ids(runs: list[RunInfo]) -> set[str]:
     newest_undoable = pick_target(runs, None)
     if newest_undoable is not None:
         keep.add(newest_undoable.id)
+    # an unfinished rollback says what is left to undo and which files the user changed since (v4.5.0, V6)
+    keep |= {attempt.id for r in runs if not r.rolled_back_by for attempt in r.attempts}
     return keep
 
 

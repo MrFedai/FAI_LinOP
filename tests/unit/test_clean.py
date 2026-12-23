@@ -58,6 +58,18 @@ def test_the_newest_rollbackable_run_is_never_deleted(make_ctx, paths):
     assert ids[0] not in names and ids[1] in names
 
 
+def test_an_unfinished_rollback_is_kept_with_what_it_says(make_ctx, paths):
+    """v4.5.0 V6: deleting it would lose what is left to undo and the protection of files changed since."""
+    ids = [make_run(paths, n, changed=(n == 1)) for n in range(1, 26)]
+    entries = [
+        {"ts": "t", "module": "", "action": "run", "status": "started", "flow": "rollback", "target": ids[0]},
+        {"ts": "t", "module": "demo.x", "action": "module", "status": "failed", "phase": "rollback"},
+        {"ts": "t", "module": "", "action": "run", "status": "failed"}]
+    paths.journal_file(ids[2]).write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+    names = [s.id for s in find_stale(paths, make_ctx().journal.run_id)]
+    assert ids[0] not in names and ids[2] not in names and ids[1] in names
+
+
 def test_answering_no_deletes_nothing(make_ctx, paths):
     for n in range(1, 26):
         make_run(paths, n)
