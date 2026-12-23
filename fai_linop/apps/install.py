@@ -19,7 +19,7 @@ Package installs are never claimed to be rolled back (D6); rollback disables the
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from fai_linop.apps.catalog import PRESETS, AppCatalog, Selection, dedupe, read_custom_list
@@ -31,7 +31,15 @@ from fai_linop.core.runner import Result
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package import FLATHUB_YES, PackageManager
-from fai_linop.package.base import INSTALL_TIMEOUT, PackageProvider, human_size, progress_parser, run_actions
+from fai_linop.package.base import (
+    INSTALL_TIMEOUT,
+    PackageProvider,
+    close_status,
+    human_size,
+    left_out,
+    progress_parser,
+    run_actions,
+)
 from fai_linop.package.flatpak import UNREACHABLE_NOTE
 from fai_linop.security.blackarch import blackarch_active, cyber_skipped
 from fai_linop.ui.progress import Feed, follow
@@ -272,8 +280,7 @@ class AppsModule(Module):
         installed += sum(1 for d in result.done if ":" in d and d.split(":", 1)[0] in providers)
         if installed:
             result.note = f"would install {installed}" if ctx.dry_run else f"{installed} installed"
-        if result.failed:
-            result.status = FAILED if not result.done else "partial"
+        close_status(result)
         return result
 
     def _step(self, ctx: Context, action: Action, providers: dict[str, PackageProvider], result: ModuleResult,
@@ -295,7 +302,13 @@ class AppsModule(Module):
             return
         provider = providers.get(action.id)
         if provider is not None:
-            self._install(ctx, action, provider, result, failed_packages, bar)
+            names = install_names(action, provider)
+            nothing_left = left_out(ctx, self.id, action, result)  # V9: a PKGBUILD changed since its review
+            refused = set(names) - set(install_names(action, provider))
+            failed_packages.update(refused)  # a service that needs one of them is not enabled
+            bar.advance(len(refused))
+            if not nothing_left:
+                self._install(ctx, action, provider, result, failed_packages, bar)
             return
         sub = run_actions(ctx, self.id, [action])  # repository / AUR bootstrap / backed-up file steps
         result.done += sub.done
@@ -304,6 +317,8 @@ class AppsModule(Module):
             result.messages.append(f"{action.id}: failed")
             if source:
                 failed_sources.add(source)
+        else:
+            result.messages += sub.messages  # the helper's own build left out (its PKGBUILD changed, V9)
 
     @staticmethod
     def _source(action: Action) -> str:
@@ -343,6 +358,12 @@ class AppsModule(Module):
                     "retrying package by package")
         lost: list[str] = []
         for number, name in enumerate(names, start=1):
+            # the failed batch may have taken long: an AUR package's PKGBUILD is compared again (V9)
+            single = replace(action, id=f"{action.id}:{name}", argv=provider.install_argv([name]))
+            if left_out(ctx, self.id, single, result):
+                failed_packages.add(name)
+                bar.advance(1)
+                continue
             one = self._install_one(ctx, action, provider, name, "retry", bar)
             if one.ok:
                 result.done.append(f"{action.id}:{name}")

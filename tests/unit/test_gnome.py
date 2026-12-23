@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from fai_linop.core.flow import reviews
 from fai_linop.core.runner import Result
 from fai_linop.desktop import wallpaper
 from fai_linop.desktop.gnome import (
@@ -118,6 +119,8 @@ def run(module, ctx, answers=None):
     answers = module.default_answers(ctx) if answers is None else answers
     assert not [p for p in module.validate(ctx, answers) if p.blocking], module.validate(ctx, answers)
     plan = module.plan(ctx, answers)
+    for review in reviews(plan):
+        review.texts()  # as the flow does: an AUR build runs only with the PKGBUILD shown here (V9)
     return plan, module.apply(ctx, plan), module.verify(ctx, plan)
 
 

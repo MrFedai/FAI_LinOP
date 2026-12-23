@@ -167,6 +167,9 @@ class PackageManager:
             else:
                 report.unknown.append(f"{name}: not in the {self.column} repositories (custom list; not sent to the AUR)")
 
+        if self.aur and aur:  # installed ones need neither the helper nor the AUR (pacman's local database knows them)
+            aur = self.aur.missing(aur)
+
         # third-party / optional repositories: separate lines, only with approval (SYS-041)
         shared = set(self.approvals()) if self.approvals is not None else set()
         allowed = set(approved) | ({FLATHUB} & shared)
@@ -205,7 +208,7 @@ class PackageManager:
         ]
         plan.actions += [a for a in actions if a is not None]
         if self.aur and aur:
-            plan.aur_review = self.aur.missing(aur)
+            plan.aur_review = list(aur)
         self._review_aur(plan)
         lines = report.lines() + gated.messages + check_notes
         if FLATHUB in refused:  # one note says it ("Flatpak needs your yes to Flathub …"), not three (v4.1.1 406)
@@ -217,13 +220,14 @@ class PackageManager:
     def _review_aur(self, plan: PackagePlan) -> None:
         """K-201: every AUR step (helper bootstrap ``aur.*`` and ``aur.install``) carries one review: the staged
         flow prints the PKGBUILDs and asks ``AurProvider.review_question`` (default no); a "no" or a batch run
-        leaves these steps out and reports them."""
+        leaves these steps out and reports them. The PKGBUILD is compared again right before a build (V9)."""
         steps = [a for a in plan.actions if a.id.startswith("aur.")]
         if not steps or self.aur is None:
             return
         bootstrap = any(a.id == "aur.build" for a in steps)  # repos.enable_actions("aur") builds <helper>-bin
         helper_pkg = f"{self.aur.helper}-bin" if bootstrap else ""
-        review = self.aur.review(plan.aur_review, bootstrap=helper_pkg, commit=self.aur_commit if bootstrap else "")
+        review = self.aur.review(plan.aur_review, bootstrap=helper_pkg, commit=self.aur_commit if bootstrap else "",
+                                 owner=plan.module_id)
         for action in steps:
             action.review = review
 

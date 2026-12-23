@@ -35,6 +35,7 @@ from fai_linop.dotfiles.deploy import DeployPlan, sha256, write_changes
 from fai_linop.dotfiles.diff import SAME, UPDATE, FileChange, read_bytes
 from fai_linop.fonts import fallback
 from fai_linop.package import PackageManager
+from fai_linop.package.base import close_status, left_out
 from fai_linop.require.resolver import FONT_CHAINS, Requirement, RequirementTable, Resolver, dotfiles_for_profile, home_of
 
 FONTS_TOML = Path(__file__).resolve().parent.parent / "data" / "fonts.toml"
@@ -415,6 +416,8 @@ def apply_actions(ctx: Context, module_id: str, actions: Sequence[Action],
     handlers = handlers or {}
     result = ModuleResult(module_id)
     for index, action in enumerate(actions):
+        if left_out(ctx, module_id, action, result):
+            continue
         ctx.journal.record(module_id, action.id, STARTED, kind=action.kind, phase="apply",
                            reversible=action.reversible, one_way=action.one_way or None)
         if isinstance(action, FileAction) and action.change is not None:
@@ -442,8 +445,7 @@ def apply_actions(ctx: Context, module_id: str, actions: Sequence[Action],
         result.messages.append(f"{action.id}: {outcome.message or 'failed'}")
         result.messages += [f"{later.id}: not run because {action.id} failed" for later in actions[index + 1:]]
         break
-    if result.failed:
-        result.status = FAILED if not result.done else "partial"
+    close_status(result)
     return result
 
 

@@ -484,6 +484,32 @@ def long_running(action: Action) -> bool:
                                   or progress_parser(action.argv) is not None)
 
 
+def left_out(ctx: Context, module_id: str, action: Action, result: ModuleResult) -> bool:
+    """Every executor calls this right before a step: a step with an AUR build review is compared once more (V9).
+    What changed since the review leaves ``action.argv`` and is reported; True = nothing of the step is left, go on
+    with the next one. Dry run: nothing is read again."""
+    recheck = getattr(action.review, "recheck", None)
+    if recheck is None or ctx.dry_run:
+        return False
+    runs, messages = recheck(action)
+    for message in messages:
+        ctx.log.record("warning", f"{action.id}: {message}")  # the screen: on the module's row (result.messages)
+        ctx.journal.record(module_id, "review", SKIPPED, phase="apply", message=message)
+    result.messages += messages
+    if not runs:
+        ctx.journal.record(module_id, action.id, SKIPPED, kind=action.kind, phase="apply",
+                           message="; ".join(messages) or "its AUR build was left out")
+    return not runs
+
+
+def close_status(result: ModuleResult) -> None:
+    """The status of a finished sequence; nothing done and nothing failed, only steps left out: skipped."""
+    if result.failed:
+        result.status = FAILED if not result.done else "partial"
+    elif result.messages and not result.done:
+        result.status = SKIPPED
+
+
 def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> ModuleResult:
     """Execute package / repo / file Actions in order, journaling each step (used by package-installing modules).
 
@@ -496,6 +522,8 @@ def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> Modu
     for action in actions:
         if stopped_by and not getattr(action, "always", False):
             result.messages.append(f"{action.id}: not run because {stopped_by} failed")
+            continue
+        if left_out(ctx, module_id, action, result):
             continue
         ctx.journal.record(module_id, action.id, "started", kind=action.kind, phase="apply",
                            reversible=action.reversible, one_way=action.one_way or None)
@@ -537,8 +565,7 @@ def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> Modu
         result.messages.append(f"{action.id}: {reason}")
         result.failed.append(action.id)
         stopped_by = stopped_by or action.id
-    if result.failed:
-        result.status = FAILED if not result.done else "partial"
+    close_status(result)
     return result
 
 

@@ -33,7 +33,7 @@ from fai_linop.core.paths import sys_path as _sys_path
 from fai_linop.core.runner import CommandRunner
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import distribution, package_manager
-from fai_linop.package.base import INSTALL_TIMEOUT, stdin_install_argv
+from fai_linop.package.base import INSTALL_TIMEOUT, close_status, left_out, stdin_install_argv
 
 ROOT = "security.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
 CONFIRMED = "security.confirmed"  # ctx.facts: typed confirmations given in THIS run
@@ -183,6 +183,8 @@ class SecurityModule(Module):
         result = ModuleResult(self.id)
         steps = list(plan.actions)
         for index, action in enumerate(steps):
+            if left_out(ctx, self.id, action, result):
+                continue
             ctx.journal.record(self.id, action.id, STARTED, kind=action.kind, phase="apply",
                                reversible=action.reversible, one_way=action.one_way or None)
             try:
@@ -204,8 +206,7 @@ class SecurityModule(Module):
             break
         if any(a.kind == "package" for a in steps if a.id in result.done):
             result.messages.append("package installs are not rolled back automatically (D6)")
-        if result.failed:
-            result.status = FAILED if not result.done else "partial"
+        close_status(result)
         return result
 
     def rollback(self, ctx: Context, entries: list[dict[str, Any]]) -> ModuleResult:

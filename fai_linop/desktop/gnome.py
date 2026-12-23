@@ -490,6 +490,8 @@ class GnomeModule(DesktopModule):
                                     f"{len(left)} key(s) differ: {', '.join(left[:5])}" if left else
                                     f"{diff.total} keys read back"))
             elif isinstance(action, ExtensionAction):
+                if getattr(action.review, "nothing_built", False):  # its AUR build was left out: already reported (V9)
+                    continue
                 res = ctx.runner.run(EXTENSIONS_GET, mutating=False)
                 checks.append(Check(f"extension:{action.uuid}", res.ok and action.uuid in gvariant_strings(res.stdout),
                                     "in org.gnome.shell enabled-extensions"))

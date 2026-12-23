@@ -69,6 +69,7 @@ def runner_for(family="arch", *, installed=(), programs=None, fonts: Fonts | Non
     progs = {k: v for k, v in progs.items() if v}
     runner = package_fake(family, installed=installed, offered=offered_names(family), programs=progs)
     (fonts or Fonts(["DejaVu Sans", "DejaVu Sans Mono"])).attach(runner)
+    runner.on(["yay", "-Gp"], prefix=True, stdout="pkgname=x\n")
     runner.on(["getent", "passwd", USER], stdout=f"{USER}:x:1000:1000::/home/{USER}:{login}\n")
     return runner
 
