@@ -1,15 +1,13 @@
 # FAI_LinOP — yol haritası (v4.4.3 → v4.7.0)
 
-**TASLAK: kararlar kullanıcı onayı bekliyor (23.12.2026 09:00)**
+**Onaylı: V1–V25 kullanıcı tarafından onaylandı (23.12.2026). Açık kararlar A1–A3 sürüyor.**
 
-Kaynak: `/yol`, 23.12.2026, insansız: soru sorulmadı, her karar öneriyle dolduruldu. Değiştirme: `/yol guncelle`. Yürütme: `/surum vX.Y.Z`. Yayın kullanıcıda.
-`/yol` v1.0.0 altı projeler için yazılmış; betiği burada "proje zaten ≥ v1.0.0, sonraki liste elle yazılır" diyor. Hedef bu yüzden varsayım (V1).
-Tablodaki "hazır" = liste soru bırakmıyor demek, onaylı demek değil. Onaydan önce `/surum` başlatılmaz.
+Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonradan hepsini onayladı. Değiştirme: `/yol guncelle`. Yürütme: `/surum vX.Y.Z`. Yayın kullanıcıda.
+`/yol` v1.0.0 altı projeler için yazılmış; betiği burada "proje zaten ≥ v1.0.0, sonraki liste elle yazılır" diyor. Hedef bu yüzden ayrı karar (V1).
 
-## Onay için varsayımlar (25)
-Yapılacak: katılmadığın numarayı yaz ("V6 öbürü"); gerisi onaylı sayılması için "kalanı tamam".
+## Onaylanan kararlar (25 · kullanıcı · 23.12.2026)
 
-| No | Sürüm | Seçilen öneri | Neden | Öbür seçenekler |
+| No | Sürüm | Karar | Neden | Öbür seçenekler |
 |---|---|---|---|---|
 | V1 | hepsi | Hedef v4.7.0: gerçek makinede kanıtlı, kararlı 4.x | v1.0.0 geçildi; eksik olan özellik değil kanıt | v5.0 yeni özellik hedefi · hedefsiz, yalnız sıradaki sürüm |
 | V2 | v4.5.0 | Önce geri alma / devam / zaman aşımı açıkları | sahibin öncelik 1'i: ayarları korumak | önce ekran işleri · önce native test |
@@ -51,7 +49,7 @@ Yapılacak: katılmadığın numarayı yaz ("V6 öbürü"); gerisi onaylı sayı
 | v4.7.0 | `~/fai_notes/fai-linop/V470_LISTE.md` | taslak | gerçek makine kanıtı |
 <!-- /yol:tablo -->
 
-## Hedef tanımı (v4.7.0, varsayım V1)
+## Hedef tanımı (v4.7.0, V1)
 1. Yarıda kesilen koşu kaç kez sürdürülürse sürdürülsün, tamamlanmış adım yeniden yapılmaz (birim testi).
 2. Yarım kalan geri alma ikinci denemede tamamlanır; arada değiştirilen dosyanın üstüne yazılmaz (birim testi).
 3. Zaman aşımından sonra linop'un başlattığı süreç ya durur ya da adıyla raporlanır.
@@ -62,7 +60,7 @@ Yapılacak: katılmadığın numarayı yaz ("V6 öbürü"); gerisi onaylı sayı
 - v4.7.0'da yok: sürücü kurma, oyun, Hyprland, monitör kipi, güvenlik sertleştirme (D38) · üçüncü taraf Hyprland temaları (D24) · Windows / macOS (D31).
 
 ## Kararlar
-V1–V25 yukarıdaki tabloda (varsayım · 23.12.2026). Yazılı olanlar yeniden sorulmadı:
+V1–V25 yukarıdaki tabloda (kullanıcı · 23.12.2026). Yazılı olanlar yeniden sorulmadı:
 
 | No | Karar | Bağladığı sürüm | Kim · tarih |
 |---|---|---|---|
@@ -91,3 +89,4 @@ V1–V25 yukarıdaki tabloda (varsayım · 23.12.2026). Yazılı olanlar yeniden
 
 ## Geçmiş
 - 23.12.2026: ilk kurulum, insansız (0 soru, 25 varsayım, 3 açık karar).
+- 23.12.2026: kullanıcı 25 varsayımın hepsini onayladı ("Hepsi tamam").
