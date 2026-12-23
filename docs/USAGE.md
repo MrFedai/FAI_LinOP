@@ -91,7 +91,7 @@ Fastfetch, Proton VPN (Timeshift stays in the catalog, unstarred). Every other a
 | `linop check` (or `linop --check`) | read-only compatibility report |
 | `linop dotfiles deploy\|diff\|capture [NAME ...]` | dotfile manager: repo → home with diff + backup; read-only diff; live → repo (never automatic); `deploy` and `capture` take `-y` |
 | `linop runs` | list journaled runs |
-| `linop rollback [RUN] [-y]` | undo a run (default: the newest that changed something) |
+| `linop rollback [RUN] [-y]` | undo a run (default: the newest that changed something); again after a failed or interrupted rollback: only the steps that are left |
 | `linop resume [RUN] [-y]` | continue an interrupted run |
 | `linop clean [-y]` | delete old run folders: the last 20 runs stay, a run that rollback / resume still needs is never deleted; prints the list, one `[y/N]` |
 | `linop reset [--confirm CLEAN]` | Smart Factory Reset (D19): explicit plan, verified backup first, typed confirmation |

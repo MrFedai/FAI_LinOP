@@ -22,6 +22,11 @@ First look at the log of the failing run: `~/.local/state/linop/logs/<run-id>.js
 | `Live system detected: every change is lost at the next reboot.` | live USB / ISO | install first |
 | no snapshot taken | no Snapper / Timeshift / Btrfs `/.snapshots` (the reason is printed) | nothing to fix: every changed file has a per-file backup in `runs/<run-id>/backup/`, and the journal drives rollback (D6) |
 | `The newest run <id> was interrupted: linop resume continues it.` | the previous run did not finish | `linop resume` (menu 9); a plain `linop apply` also continues it |
+| ``The newest run <id> was interrupted: `linop rollback` continues it.`` / `partly rolled back by <run>` in `linop runs` | a rollback failed or was interrupted half-way | run `linop rollback` again: it undoes only the steps that are left |
+| `<file>: changed since the earlier rollback — kept` | you changed the file between two rollback attempts | nothing was overwritten; the original is in `runs/<run-id>/backup/` when you want it back by hand |
+| `PKGBUILD changed since the review — run again` | the AUR text is not the one you read (or it could not be shown / read; the reason follows in brackets); that package was not built, everything else went on | run `linop` again, read the new PKGBUILD and answer |
+| `still running after its timeout, could not be stopped: process …` | a command ran into its time limit and one of its processes could not be stopped | look at it with `ps -p <number>`; end it by hand or restart before the next run |
+| `dconf dump / is empty: no backup of your settings, nothing loaded` / `… does not read back as written: no backup, nothing loaded` | the GNOME settings could not be backed up | nothing was changed; run it inside your desktop session and check the free disk space, then run again |
 | `run <id> not found (see linop runs)` | wrong id | `linop runs` |
 | `rollback refused: …` / `restored copy of … does not match its backup; original left untouched` | a backup failed its sha256 check | nothing was overwritten; restore that file by hand from `runs/<id>/backup/` |
 | `N package install(s) were NOT rolled back (D6): remove them by hand …` | expected: rollback never claims package removal | remove them with your package manager |

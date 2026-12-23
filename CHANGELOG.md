@@ -3,6 +3,27 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## 4.5.0 — 2026-12-23
+
+Safer runs and a safer way back: rollback, resume and command timeouts finish what they start. No new feature. Evidence: unit tests (FakeRunner, `tmp_path`; the timeout tests stop real child processes), `ci` job 2720 passed. NATIVE NOT TESTED: every change below on a real system.
+
+### Changed
+- **An unfinished rollback can be continued:** when `linop rollback` fails or is interrupted, running it again undoes only the steps that are left. A file you changed since the first attempt is kept and named. `linop runs` shows such a run as "partly rolled back by …", and `linop clean` keeps the unfinished attempt.
+- **One snapshot instead of two:** when `optimize.snapshot` is the only module that changes something, the start-of-run snapshot is skipped (the reason is in the journal).
+- **`linop runs` shows `partial`** for a run whose failed modules did part of their work.
+
+### Fixed
+- **AUR builds use the PKGBUILD you reviewed:** the text is read again right before the build (the clone's file for the helper itself). A package whose PKGBUILD changed, cannot be read or was never shown is left out and reported; the other packages and steps go on. With yay / paru this narrows the gap, it does not close it: the helper downloads the file once more itself. Only the PKGBUILD is compared, not the other files of the AUR repository.
+- **Installed AUR packages no longer plan an AUR helper:** the helper was planned (and its build reviewed) even when every AUR package was already installed.
+- **A timeout stops the whole command:** the processes a command started are stopped with it (TERM, then KILL after 5 seconds; those started through sudo while sudo still remembers the password). One that cannot be stopped is named in a warning.
+- **Resuming a resumed run:** `linop resume` knows the finished steps of every earlier run in the chain, not only of the last one.
+- **GNOME settings are loaded only after a verified backup:** when the `dconf` dump is empty or does not read back as written, nothing is reset or loaded and the module says why.
+- **A failed mirror ranking no longer stops the upgrade** when a stale pacman lock is removed in the same run (Arch); the old mirrorlist comes back.
+- **Desktop metapackages are protected on every desktop** (`gnome`, `plasma-meta`, `kde-standard`, `xfce4`, …), not only those of the running one.
+
+### Security
+- **Firmware lock (D41):** `grub-mkconfig -o` into `/boot` or `/efi` and `timedatectl set-time` are refused too; FAI_LinOP runs neither. `grub-mkconfig` that only prints stays free.
+
 ## 4.4.3 — 2026-12-22
 
 Firmware lock, after the owner's audit question whether FAI_LinOP runs anything that could damage the BIOS: no command did, and the lock keeps it that way. Evidence: unit tests (FakeRunner; `tests/unit/test_firmware_lock.py`); dry run on Ubuntu 26.04 + GNOME (`linop plan` and the owner's `linop --dry-run`: no command refused). A real (non-dry) run with the lock: NATIVE NOT TESTED.

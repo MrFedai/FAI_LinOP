@@ -2563,3 +2563,52 @@ No row dropped.
 ### Questions for the owner
 
 - None.
+
+## v4.5.0 — Safe runs and a safe way back (2026-12-23)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.5.0 |
+| Milestone | Closing of v4.5.0 (`docs/YOL.md`; decisions V1 – V14) |
+| Features | No new feature; rollback, resume, timeouts, AUR review, backup check and protection gaps closed |
+| Files | `fai_linop/core/` (runner, process_tree, flow, firmware_lock), `fai_linop/recovery/`, `fai_linop/package/`, `fai_linop/desktop/gnome.py`, `fai_linop/debloat/protected.py`, `tests/unit/`, `docs/`, `CHANGELOG.md` |
+| Tests run | `ci` job: 2720 passed (UNIT TESTED) |
+| Result | Green |
+| Carried over | v4.6.0 (consistent screen, documents, isolated tests) and v4.7.0 (evidence from the real machine) |
+| Known issues | With an AUR helper a short gap stays between the check and the helper's own download (see Risks) |
+| Next | Tag and `dev` → `main` are the owner's |
+
+### What was done
+
+- Timeout (V3): the whole process tree of a command is stopped, root processes through `sudo -n kill`.
+- Resume (V4, V5): the chain of resumed runs is read; `linop runs` prints `partial`.
+- Rollback (V6): an unfinished rollback goes on where it stopped; files changed in between are kept; `linop clean` keeps the attempt.
+- GNOME (V7): nothing is loaded before the dconf backup is read back.
+- Snapshot (V8): one snapshot when only `optimize.snapshot` changes something.
+- AUR (V9): only the PKGBUILD that was shown is built; a changed or unreadable one is left out and reported; installed AUR packages no longer plan the helper.
+- Mirrors (V10), desktop metapackages (V11), firmware lock additions (V12).
+
+### Evidence
+
+- `ci` job on `dev`: 2720 passed, lint green. The new AUR tests were run without the fix first: 14 red.
+
+### What is NOT tested
+
+- NATIVE NOT TESTED: all of the above on a real system, above all a real interrupted rollback, a timeout of a command started through sudo, a real AUR build and a real GNOME session.
+
+### Risks
+
+- yay / paru download the PKGBUILD once more themselves, moments after the check; `.install` files, patches and AUR dependencies are not compared.
+- A root process can be stopped after a timeout only while sudo still remembers the password; otherwise it is named in a warning.
+
+### Deviations from the rules
+
+- None.
+
+### Registry comparison
+
+No row dropped, none added (230).
+
+### Questions for the owner
+
+- None.

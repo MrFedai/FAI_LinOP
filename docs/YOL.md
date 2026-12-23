@@ -44,7 +44,7 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 | Sürüm | Liste | Durum | Tema |
 |---|---|---|---|
 | v1.0.0 | — | bitti | numara geçildi (proje v4.4.3'te); yalnız betik için |
-| v4.5.0 | `~/fai_notes/fai-linop/V450_LISTE.md` | hazır | sağlam koşu ve geri dönüş |
+| v4.5.0 | `~/fai_notes/fai-linop/V450_LISTE.md` | bitti | sağlam koşu ve geri dönüş |
 | v4.6.0 | `~/fai_notes/fai-linop/V460_LISTE.md` | hazır | tutarlı ekran, doğru belge, yalıtılmış test |
 | v4.7.0 | `~/fai_notes/fai-linop/V470_LISTE.md` | taslak | gerçek makine kanıtı |
 <!-- /yol:tablo -->

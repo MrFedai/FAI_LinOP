@@ -200,8 +200,8 @@ Read-only compatibility report: detection, providers, per-module `validate()`, D
 | Journal | `~/.local/state/linop/runs/<run-id>/journal.jsonl` | one JSON object per step: `{ts, module, action, kind, status, before, after, backup, reversible}`; always written (except dry run) |
 | File backup | `~/.local/state/linop/runs/<run-id>/backup/<abs path>` | before any write; first backup of a path in a run is never overwritten; root files copied via sudo; mode / owner preserved |
 | Snapshot | `recovery/snapshot.py` | Btrfs / Snapper / Timeshift when available, once before the first mutating module |
-| Rollback | `linop rollback [run-id]` | snapshot restore if one exists, else per-file restore + module `rollback()` in reverse order; package installs reported as "not rolled back" unless verified |
-| Resume | `linop resume` | replays the journal: completed actions skipped, the interrupted module re-planned (no line-number resume) |
+| Rollback | `linop rollback [run-id]` | snapshot restore if one exists, else per-file restore + module `rollback()` in reverse order; package installs reported as "not rolled back" unless verified; a rollback that failed or was interrupted is continued by the next one (finished undo steps are journaled, v4.5.0) |
+| Resume | `linop resume` | replays the journal: completed actions skipped, the interrupted module re-planned (no line-number resume); a resume of a resume reads the whole chain (v4.5.0) |
 | Reset | `linop reset` (D19) | explicit path / package list in the plan, protected list, verified backup incl. `dconf dump /`, typed `CLEAN` |
 
 ## 6. Dotfile pipeline (D8, D10, D11, D18) [CFG-001…CFG-004]
