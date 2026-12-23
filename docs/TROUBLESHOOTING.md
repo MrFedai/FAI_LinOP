@@ -38,3 +38,37 @@ First look at the log of the failing run: `~/.local/state/linop/logs/<run-id>.js
 Monitors, GPU, desktop settings and gaming are NOT TESTED outside the owner's machine ([`COMPATIBILITY_MATRIX.md`](COMPATIBILITY_MATRIX.md));
 if one misbehaves, `linop rollback` restores the files and `linop check -v` shows what was detected. Report with the run id and the log file.
 Gaming, monitor setup, Hyprland and the security modules (firewall, hardening, SSH, scans) are Deferred (D38): `linop` does not run them.
+
+## The screen is corrupted now and then
+
+What is known:
+
+- A read-only inventory of 2026-12-11 found no display, driver, kernel or sysctl change made by FAI_LinOP on the
+  machine that shows it ([`PROGRESS.md`](PROGRESS.md), "v4.1.0 — 1.1").
+- The cause was not found. FAI_LinOP names none and does not try to repair it: it does not install, change or remove
+  graphics drivers (D38).
+
+When it happens:
+
+1. Note the time.
+2. Save a report. It reads only, and writes nothing but its own file:
+
+   ```bash
+   linop check --report
+   ```
+
+3. Do the same at a time when the screen is fine.
+4. Compare the section "Display errors in the kernel log" of the two files. It counts the known kinds of kernel
+   messages (NVIDIA Xid numbers, NVIDIA memory errors, amdgpu ring timeouts and resets, flip timeouts) for this boot and
+   the four before it:
+
+   ```bash
+   grep -A 6 "Display errors" ~/.local/state/linop/reports/*.txt
+   ```
+
+A count next to the time you noted is a lead for a bug report to the driver's or the distribution's own tracker, not a
+proof of the cause. `none` means that no known kind was logged, not that nothing is wrong. `not readable` means that
+your user may not read the kernel log; FAI_LinOP does not ask for sudo to read it.
+
+The report holds no user name, host name, home path, serial number or network address, and no kernel line itself. Read
+it once before you share it.
