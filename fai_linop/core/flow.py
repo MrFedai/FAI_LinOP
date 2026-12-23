@@ -263,8 +263,9 @@ class _Base:
             except (LinopError, OSError) as exc:
                 checks = [Check("verify", False, os_reason(exc))]
             self._report_checks(module, checks, result)
-        ctx.journal.record(module.id, MODULE, result.status if result.status != "partial" else FAILED,
-                           phase="verify", done=result.done, failed=result.failed, messages=result.messages)
+        partial = result.status == "partial"  # V5: the status stays FAILED (older readers), the extra field says more
+        ctx.journal.record(module.id, MODULE, FAILED if partial else result.status, phase="verify", done=result.done,
+                           failed=result.failed, messages=result.messages, partial=True if partial else None)
         if result.status == COMPLETED and ctx.dry_run and not result.note:  # nothing was changed: "done" would be a
             count = len(plan.actions)                                         # lie (v4.1.2 9)
             result.note = f"planned, would change {count} item{'s' if count != 1 else ''}"

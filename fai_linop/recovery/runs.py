@@ -3,6 +3,8 @@
 A run is ``completed`` / ``failed`` when its final run entry exists, ``aborted`` when it was not confirmed,
 ``interrupted`` when the journal stops before the end (killed, power loss) — the case `linop resume` continues.
 A run whose journal cannot be read at all is ``unreadable``: listed, never resumed.
+A failed run whose failed modules all did part of their work is shown as ``partial`` (journal field ``partial``,
+v4.5.0; an older journal does not have it and reads ``failed``).
 Rollback runs say which run they undid; a run that was rolled back says by which run.
 """
 
@@ -31,6 +33,7 @@ class RunInfo:
     target: str = ""  # rollback: the run it undid; resume: the run it continued
     rolled_back_by: str = ""
     entries: list[dict[str, Any]] = field(default_factory=list, repr=False)
+    partial: bool = False  # failed, but every failed module did part of its work (V5); ``status`` stays "failed"
 
     @property
     def changed(self) -> bool:
@@ -57,6 +60,9 @@ def run_info(run_id: str, entries: list[dict[str, Any]]) -> RunInfo:
     info.modules = state.planned or sorted({str(e["module"]) for e in entries if e.get("module")})
     if end is not None:
         info.status = {COMPLETED: COMPLETED, SKIPPED: ABORTED}.get(str(end.get("status")), FAILED)
+        last = {e.get("module"): e for e in entries if e.get("action") == MODULE}
+        info.partial = info.status == FAILED and bool(state.failed) and all(
+            last[m].get("partial") is True for m in state.failed)
     elif start is not None or open_steps(entries):
         info.status = INTERRUPTED
     else:  # a command without run entries (`linop dotfiles deploy`) whose every step closed

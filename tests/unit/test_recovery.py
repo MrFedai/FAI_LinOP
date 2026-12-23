@@ -18,17 +18,17 @@ from fai_linop.core.backup import BackupStore, sha256_file
 from fai_linop.core.errors import BackupError, ExitCode, PreflightFailed
 from fai_linop.core.flow import RUN_PLANS_FACT, BatchFlow, StagedFlow
 from fai_linop.core.journal import Journal, read_journal
-from fai_linop.core.module import Action, Module, ModuleResult, Plan
+from fai_linop.core.module import Action, Check, Module, ModuleResult, Plan
 from fai_linop.core.preflight import CheckResult, Preflight
 from fai_linop.core.registry import DEFERRED, Registry, default_registry
 from fai_linop.core.runner import FakeRunner, Result
 from fai_linop.core.state import COMPLETED, STARTED, Paths
 from fai_linop.recovery import runs as runs_module
 from fai_linop.recovery import snapshot as snap
-from fai_linop.recovery.commands import run_resume
+from fai_linop.recovery.commands import interrupted_point, run_resume
 from fai_linop.recovery.resume import find_interrupted, resume_point
 from fai_linop.recovery.rollback import one_way_steps, packages_installed, rollback_files, rollback_run
-from fai_linop.recovery.runs import INTERRUPTED, list_runs, load_run, run_info
+from fai_linop.recovery.runs import INTERRUPTED, RunInfo, list_runs, load_run, run_info
 from fai_linop.ui.menu import MENU, ConsoleUI, entry_modules
 from helpers import DemoModule, output
 from test_flow import ok_preflight
@@ -446,6 +446,134 @@ def test_failed_step_is_tried_again_on_resume():
     point = resume_point(run_info("r1", entries))
     plan = point.trim(Plan("m", [Action("s1", "1"), Action("s2", "2"), Action("s3", "3")]))
     assert [a.id for a in plan.actions] == ["s2", "s3"] and "1 completed step(s) skipped" in plan.notes[-1]
+
+
+# --------------------------------------------------------------- resume of a resume (v4.5.0, V4)
+def resumed(ctx, run_id: str, kill: str, resume=None):
+    """One run of ``Commands`` killed while step ``kill`` runs ("" = it finishes); returns the steps that ran."""
+    run = new_run(ctx, run_id)
+    run.runner.calls.clear()
+    run.runner.on(["echo"], prefix=True, respond=killed_on(kill))
+    try:
+        batch(run, [Commands()], resume=resume)
+    except KeyboardInterrupt:
+        run.journal.close()
+    return [c.argv[-1] for c in run.runner.executed_mutating]
+
+
+def test_resume_of_a_resume_keeps_the_steps_of_every_run(make_ctx):
+    ctx = make_ctx()
+    enable(ctx, "demo.commands")
+    assert resumed(ctx, "20261129-100000-0001", "two") == ["one", "two"]
+    assert resumed(ctx, "20261129-101000-0002", "three", interrupted_point(ctx)) == ["two", "three"]
+    point = interrupted_point(ctx)  # the second journal does not name "one": only the first run knows it
+    assert point.run_id == "20261129-101000-0002" and point.done_actions == {"demo.commands": {"one", "two"}}
+    assert (point.current, point.step) == ("demo.commands", "three")
+    assert resumed(ctx, "20261129-102000-0003", "three", point) == ["three"]
+    assert resumed(ctx, "20261129-103000-0004", "", interrupted_point(ctx)) == ["three"]
+    assert find_interrupted(ctx.paths) is None
+
+
+def test_linop_resume_reads_the_whole_chain(make_ctx):
+    ctx = make_ctx()
+    enable(ctx, "demo.commands")
+    resumed(ctx, "20261129-100000-0001", "two")
+    resumed(ctx, "20261129-101000-0002", "three", interrupted_point(ctx))
+    third = new_run(ctx, "20261129-102000-0003")
+    third.runner.calls.clear()
+    third.runner.on(["echo"], prefix=True, stdout="")
+    ui = ConsoleUI(third.log, stream=io.StringIO(""))
+    assert run_resume(third, registry_of(Commands()), ui, ok_preflight(third), None, yes=True) == 0
+    third.journal.close()
+    assert [c.argv[-1] for c in third.runner.executed_mutating] == ["three"]
+
+
+def link(run_id: str, *steps: tuple[str, str], resumes: str = "", done=()):
+    """A run's journal: ``steps`` of module m (action, status), then the modules it completed."""
+    start = {"module": "", "action": "run", "status": "started", "phase": "start", "flow": "batch",
+             "modules": ["m", "n"]}
+    if resumes:
+        start["resumes"] = resumes
+    entries = [start]
+    entries += [{"module": "m", "action": a, "status": s, "phase": "apply"} for a, s in steps]
+    entries += [{"module": m, "action": "module", "status": "completed", "phase": "verify"} for m in done]
+    return run_info(run_id, entries)
+
+
+def test_chain_stops_at_a_deleted_run():
+    newest = link("r3", ("s3", "completed"), resumes="r2")
+    oldest = link("r1", ("s1", "completed"))
+    assert resume_point(newest, [newest, oldest]).done_actions == {"m": {"s3"}}  # r2 is gone: r1 is not reached
+    middle = link("r2", ("s2", "completed"), resumes="r1", done=["n"])
+    point = resume_point(newest, [newest, middle, oldest])
+    assert point.done_actions == {"m": {"s1", "s2", "s3"}} and point.completed == {"n"}
+
+
+def test_chain_stops_at_an_unreadable_run():
+    newest = link("r3", ("s3", "completed"), resumes="r2")
+    assert resume_point(newest, [newest, RunInfo("r2", status="unreadable")]).done_actions == {"m": {"s3"}}
+
+
+def test_chain_with_a_loop_ends():
+    one = link("r1", ("s1", "completed"), resumes="r2")
+    two = link("r2", ("s2", "completed"), resumes="r1")
+    assert resume_point(two, [two, one]).done_actions == {"m": {"s1", "s2"}}
+    itself = link("r9", ("s9", "completed"), resumes="r9")
+    assert resume_point(itself, [itself]).done_actions == {"m": {"s9"}}
+
+
+def test_a_step_that_failed_or_started_again_later_is_not_done():
+    one = link("r1", ("s1", "completed"), ("s2", "completed"), ("s3", "completed"), done=["m"])
+    two = link("r2", ("s1", "started"), ("s1", "failed"), ("s2", "started"), resumes="r1")
+    two.entries.append({"module": "m", "action": "module", "status": "failed", "phase": "verify"})
+    point = resume_point(two, [two, one])
+    assert point.done_actions == {"m": {"s3"}} and point.completed == set()
+
+
+def test_a_rolled_back_run_of_the_chain_counts_for_nothing():
+    one = link("r1", ("s1", "completed"), done=["n"])
+    two = link("r2", ("s2", "completed"), resumes="r1")
+    one.rolled_back_by = "r0"
+    point = resume_point(two, [two, one])
+    assert point.done_actions == {"m": {"s2"}} and point.completed == set() and point.modules == ["m", "n"]
+
+
+# --------------------------------------------------------------- partial runs (v4.5.0, V5)
+class Unverified(Commands):
+    id = "demo.unverified"
+
+    def verify(self, ctx, plan):
+        return [Check("three", False, "not there")]
+
+
+def test_linop_runs_says_partial_and_the_journal_status_stays_failed(make_ctx, console):
+    ctx = make_ctx()
+    enable(ctx, "demo.unverified", "demo.commands")
+    run = new_run(ctx, "20261129-100000-0001")
+    batch(run, [Commands(), Unverified()])
+    closed = {e["module"]: e for e in read_journal(run.journal.path)
+              if e["action"] == "module" and e["phase"] == "verify"}
+    assert closed["demo.unverified"]["status"] == "failed" and closed["demo.unverified"]["partial"] is True
+    assert "partial" not in closed["demo.commands"]  # written only when it is partial
+    (listed,) = list_runs(ctx.paths)
+    assert listed.status == "failed" and listed.partial
+    assert cli(["runs"], console) == 0
+    row = next(line for line in output(console).splitlines() if "20261129-100000-0001" in line)
+    assert "partial" in row and "failed" not in row
+
+
+def test_a_journal_without_the_partial_field_reads_failed():
+    entries = [
+        {"module": "", "action": "run", "status": "started", "flow": "batch", "modules": ["m", "n"]},
+        {"module": "m", "action": "module", "status": "failed", "phase": "verify", "done": ["s1"], "failed": ["s2"]},
+        {"module": "", "action": "run", "status": "failed", "phase": "report"},
+    ]
+    old = run_info("r1", entries)
+    assert old.status == "failed" and not old.partial
+    entries[1]["partial"] = True
+    assert run_info("r1", entries).partial
+    entries.insert(2, {"module": "n", "action": "module", "status": "failed", "phase": "plan"})
+    assert not run_info("r1", entries).partial  # another module failed outright
 
 
 def test_idempotent_second_run_changes_nothing(make_ctx, tmp_path):

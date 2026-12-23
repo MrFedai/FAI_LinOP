@@ -6,12 +6,17 @@ others again and drops the steps that already completed, so it starts at the fir
 without being DONE. Planning again is what keeps resume safe: a module's plan only lists what still differs
 from the wanted state, so a repeated run does not duplicate configuration or reinstall software.
 
+The interrupted run may itself be a resume (v4.5.0, V4): its journal does not repeat the steps it skipped, so the
+chain of runs it continues is read back (``resumes``) and their finished steps and modules are merged, oldest first.
+No journal is rewritten. A missing or unreadable run, or a loop, ends the chain there.
+
 v2.5 read ``~/.arcon_progress.log``, which nothing ever wrote — that bug is not ported (rule 2).
 """
 
 from __future__ import annotations
 
 import copy
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -58,44 +63,78 @@ class ResumePoint:
         return [m for m in self.modules if m not in self.completed]
 
     @classmethod
-    def from_entries(cls, run_id: str, flow: str, entries: list[dict[str, Any]]) -> ResumePoint:
-        state = RunState.from_entries(entries)
-        point = cls(run_id, flow, modules=list(state.planned), completed=set(state.completed))
-        open_steps: dict[str, list[str]] = {}
-        for e in entries:
-            module, action, status = str(e.get("module") or ""), str(e.get("action") or ""), e.get("status")
-            if not module:
-                continue
-            if action == MODULE:
-                if status == STARTED and e.get("phase") == "apply":
-                    point.current = module
-                elif status in (COMPLETED, FAILED) and point.current == module:
-                    point.current = ""
-                continue
-            if e.get("phase") != "apply" or action.startswith("verify:") or e.get("dry_run"):
-                continue
+    def from_chain(cls, links: Sequence[RunInfo]) -> ResumePoint:
+        """``links``: the interrupted run last, the runs it continued before it (``resume_chain``).
+
+        Where it stopped and what it set out to do come from the last run; what is done comes from all of them, a
+        later run winning: a step it started again counts only when it completed there. A run that was rolled back
+        counts for nothing."""
+        run = links[-1]
+        entries = [e for link in links if not link.rolled_back_by for e in link.entries]
+        modules = list(RunState.from_entries(run.entries).planned)
+        completed = set(RunState.from_entries(entries).completed) & set(modules)
+        current, step = _stopped_at(run.entries)
+        return cls(run.id, run.flow, modules, completed, _done_actions(entries), current, step)
+
+
+def _is_step(entry: dict[str, Any]) -> bool:
+    """An apply step of a module (not the module's own entry, a verify check or a dry-run step)."""
+    action = str(entry.get("action") or "")
+    return bool(entry.get("module")) and action != MODULE and entry.get("phase") == "apply" \
+        and not action.startswith("verify:") and not entry.get("dry_run")
+
+
+def _done_actions(entries: list[dict[str, Any]]) -> dict[str, set[str]]:
+    """module -> steps whose last word in ``entries`` is COMPLETED; one that failed or started after is tried again."""
+    done: dict[str, set[str]] = {}
+    for e in entries:
+        if _is_step(e):
+            steps = done.setdefault(str(e["module"]), set())
+            (steps.add if e.get("status") == COMPLETED else steps.discard)(str(e.get("action") or ""))
+    return done
+
+
+def _stopped_at(entries: list[dict[str, Any]]) -> tuple[str, str]:
+    """(module that was applying when the run stopped, its first step STARTED without an end); "" = none."""
+    current = ""
+    open_steps: dict[str, list[str]] = {}
+    for e in entries:
+        module, action, status = str(e.get("module") or ""), str(e.get("action") or ""), e.get("status")
+        if module and action == MODULE:
+            if status == STARTED and e.get("phase") == "apply":
+                current = module
+            elif status in (COMPLETED, FAILED) and current == module:
+                current = ""
+        elif _is_step(e):
             steps = open_steps.setdefault(module, [])
-            if status == STARTED:
-                if action not in steps:
-                    steps.append(action)
-            else:
+            if status != STARTED:
                 if action in steps:
                     steps.remove(action)
-                if status == COMPLETED:
-                    point.done_actions.setdefault(module, set()).add(action)
-                else:  # a failed step is tried again
-                    point.done_actions.get(module, set()).discard(action)
-        if point.current:
-            point.step = next(iter(open_steps.get(point.current, [])), "")
-        return point
+            elif action not in steps:
+                steps.append(action)
+    return current, next(iter(open_steps.get(current, [])), "")
 
 
-def find_interrupted(paths: Paths, run_id: str | None = None) -> RunInfo | None:
+def resume_chain(run: RunInfo, runs: Sequence[RunInfo]) -> list[RunInfo]:
+    """``run`` and every run it continued, oldest first; ends at a missing / unreadable run or at a loop."""
+    by_id = {r.id: r for r in runs}
+    links, seen = [run], {run.id}
+    while links[-1].target:
+        previous = by_id.get(links[-1].target)
+        if previous is None or previous.id in seen or previous.flow not in RESUMABLE_FLOWS:  # unreadable: no flow
+            break
+        seen.add(previous.id)
+        links.append(previous)
+    return links[::-1]
+
+
+def find_interrupted(paths: Paths, run_id: str | None = None,
+                     runs: Sequence[RunInfo] | None = None) -> RunInfo | None:
     """The run to resume: ``run_id`` when given and interrupted; otherwise the newest staged / batch run, but
     only when that one is interrupted (an older interruption followed by a finished run is stale). Nothing older
     than an unreadable run is resumed. A resume attempt that preflight refused changed nothing, so it does not make
-    the run it tried to continue stale."""
-    runs = [r for r in list_runs(paths)
+    the run it tried to continue stale. ``runs``: the list when the caller already read it."""
+    runs = [r for r in (list_runs(paths) if runs is None else runs)
             if (r.flow in RESUMABLE_FLOWS or r.status == UNREADABLE) and not _refused_resume(r)]
     if run_id:
         run = next((r for r in runs if r.id == run_id), None)
@@ -107,5 +146,6 @@ def _refused_resume(run: RunInfo) -> bool:
     return bool(run.target) and any(e.get("action") == "preflight" and e.get("status") == FAILED for e in run.entries)
 
 
-def resume_point(run: RunInfo) -> ResumePoint:
-    return ResumePoint.from_entries(run.id, run.flow, run.entries)
+def resume_point(run: RunInfo, runs: Sequence[RunInfo] = ()) -> ResumePoint:
+    """Where to go on with ``run``; ``runs`` (every journaled run) lets a resume of a resume see the whole chain."""
+    return ResumePoint.from_chain(resume_chain(run, runs))

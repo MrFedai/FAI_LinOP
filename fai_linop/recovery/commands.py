@@ -51,7 +51,7 @@ def show_runs(ctx: Context, limit: int = 20) -> int:
     for run in shown:
         table.add_row(run.id, run.date, run.flow or "-", modules_cell(run.modules, ctx.verbose), status_cell(run))
     log.console.print(table)
-    log.record("info", "runs", runs=[{"id": r.id, "status": r.status} for r in shown])
+    log.record("info", "runs", runs=[{"id": r.id, "status": shown_status(r)} for r in shown])
     if any(r.status == "interrupted" for r in runs[:1]):
         log.warning(f"The newest run {runs[0].id} was interrupted: `linop resume` continues it.")
     return int(ExitCode.OK)
@@ -63,6 +63,10 @@ def modules_cell(modules: Sequence[str], verbose: bool) -> str:
     return f"{', '.join(modules[:3])} … (+{len(modules) - 3})"
 
 
+def shown_status(run: RunInfo) -> str:
+    return "partial" if run.partial else run.status
+
+
 def status_cell(run: RunInfo) -> str:
     extra = []
     if run.flow == ROLLBACK and run.target:
@@ -71,7 +75,7 @@ def status_cell(run: RunInfo) -> str:
         extra.append(f"resumed {run.target}")
     if run.rolled_back_by:
         extra.append(f"rolled back by {run.rolled_back_by}")
-    return run.status + (f" ({'; '.join(extra)})" if extra else "")
+    return shown_status(run) + (f" ({'; '.join(extra)})" if extra else "")
 
 
 # ===================================================================== linop rollback
@@ -159,8 +163,9 @@ def show_rollback(ctx: Context, report: RollbackReport) -> None:
 
 # ===================================================================== linop resume / apply
 def interrupted_point(ctx: Context, run_id: str | None = None) -> ResumePoint | None:
-    run = find_interrupted(ctx.paths, run_id)
-    return resume_point(run) if run is not None else None
+    runs = list_runs(ctx.paths)
+    run = find_interrupted(ctx.paths, run_id, runs)
+    return resume_point(run, runs) if run is not None else None
 
 
 def run_resume(ctx: Context, registry: Registry, ui: Interaction, preflight: Preflight, run_id: str | None, *,
