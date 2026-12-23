@@ -53,7 +53,7 @@ def system_facts(info: SystemInfo) -> list[tuple[str, str, str]]:
     mon_value = "; ".join(m.label for m in connected) or "none detected"
     mon_status = f"{len(connected)} connected" if connected else ""
     return [
-        ("Operating System", d.display_name, f"{d.tier}: {d.reason}"),
+        ("Operating System", d.display_name, d.tier if d.tier == "supported" else f"{d.tier}: {d.reason}"),
         ("Version", d.version or "unknown", ""),
         ("Desktop", s.desktop_name, s.desktop_support if s.desktop else ""),
         ("Session", session, ""),

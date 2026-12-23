@@ -75,6 +75,10 @@ class Paths:
         return self.state_dir / "logs"
 
     @property
+    def reports_dir(self) -> Path:
+        return self.state_dir / "reports"  # `linop check --report`
+
+    @property
     def lock_file(self) -> Path:
         return self.state_dir / "linop.lock"
 
@@ -96,7 +100,7 @@ class Paths:
         Only ``~/.config/linop`` and ``~/.local/state/linop`` with its runs, run folders, backups and logs
         (earlier versions created them 0755 through the umask). Nothing is created here.
         """
-        dirs = [self.config_dir, self.state_dir, self.runs_dir, self.logs_dir]
+        dirs = [self.config_dir, self.state_dir, self.runs_dir, self.logs_dir, self.reports_dir]
         if self.runs_dir.is_dir():
             for run in sorted(self.runs_dir.iterdir()):
                 if run.is_dir() and not run.is_symlink():

@@ -44,6 +44,7 @@ from fai_linop.core.state import Paths, RunLock, new_run_id
 from fai_linop.detect.system import SystemInfo, detect_system
 from fai_linop.dotfiles import capture as dot_capture
 from fai_linop.dotfiles import deploy as dot_deploy
+from fai_linop.dotfiles.diff import home_path
 from fai_linop.package.mapping import Catalog
 from fai_linop.recovery import commands as recovery
 from fai_linop.recovery.clean import hint as clean_hint
@@ -53,6 +54,7 @@ from fai_linop.recovery.snapshot import take_snapshot
 from fai_linop.require.resolver import FONT_CHAINS, Resolver, SystemProbe, dotfiles_for_profile, home_of, summary
 from fai_linop.security.dashboard import show_dashboard, show_summary
 from fai_linop.security.tools import load_categories
+from fai_linop.ui.evidence import report_text, write_report
 from fai_linop.ui.menu import ConsoleUI, run_menu
 from fai_linop.ui.overview import overview
 from fai_linop.ui.report import Reporter
@@ -86,7 +88,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("plan", parents=[common], help="dry run of the saved profile")
     apply = sub.add_parser("apply", parents=[common], help="apply the saved profile (one confirmation)")
     apply.add_argument("-y", "--yes", action="store_true", help="do not ask for the confirmation")
-    sub.add_parser("check", parents=[common], help="read-only compatibility report")
+    check = sub.add_parser("check", parents=[common], help="read-only compatibility report")
+    check.add_argument("--report", action="store_true", help="also save a text report without personal data "
+                       "(~/.local/state/linop/reports; with --dry-run it is only printed)")
     dot = sub.add_parser("dotfiles", parents=[common], help="dotfile manager: deploy, diff, capture (D10, D11)")
     actions = dot.add_subparsers(dest="dotfiles_action", metavar="action", required=True)
     names_help = f"dotfiles ({', '.join(dot_deploy.FILE_DOTFILES)}); default: the ones your profile selects"
@@ -194,7 +198,8 @@ def main(
         preflight = preflight or Preflight(
             runner, log, hosts=network_hosts(info.distribution.package_id, info.distribution.family))
         if command == "check":
-            return run_check(ctx, registry)
+            code = run_check(ctx, registry)
+            return save_report(ctx, registry, write=not args.dry_run) if getattr(args, "report", False) else code
         if command == "dotfiles":
             return run_dotfiles(ctx, args, ui)
         if command == "runs":
@@ -363,6 +368,21 @@ def run_check(ctx: Context, registry: Registry) -> int:
     deferred = ", ".join(m.id for m, _ in registry.deferred())
     if deferred:
         log.info(f"Deferred (D38), out of the flow: {deferred}")
+    return int(ExitCode.OK)
+
+
+def save_report(ctx: Context, registry: Registry, *, write: bool) -> int:
+    """`linop check --report` (V23): the report file is the only thing written; a dry run prints the text."""
+    text = report_text(ctx, registry, root=Path(ctx.facts.get("system.root", SYSTEM_ROOT)))
+    if not write:
+        ctx.log.console.print(text, markup=False, highlight=False, soft_wrap=True, end="")
+        return int(ExitCode.OK)
+    try:
+        path = write_report(text, ctx.paths.reports_dir)
+    except OSError as exc:
+        ctx.log.error(f"the report could not be written: {os_reason(exc)}")
+        return int(ExitCode.FAILURE)
+    ctx.log.info(f"Report: {home_path(path)}")
     return int(ExitCode.OK)
 
 
