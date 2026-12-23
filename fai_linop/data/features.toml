@@ -1155,6 +1155,26 @@ module = "core/firmware_lock.py + core/runner.py"
 tests = "unit (FakeRunner)"
 notes = "Decided from the argv alone (a wrong mutating flag does not open it), before a real run, a dry run and FakeRunner; ForbiddenCommand (LinopError), one line, the command is neither run nor recorded. sudo / env / timeout … and sh -c are looked through; forms that only read stay free. Package managers and mkinitcpio / dracut / update-initramfs are free on purpose. Not seen: the content of a script file, symbolic links, shell variables. UNIT TESTED: tests/unit/test_firmware_lock.py. NATIVE NOT TESTED. v4.5.0 (V12): grub-mkconfig / grub2-mkconfig -o into /boot or /efi and timedatectl set-time refused; output to the screen or elsewhere stays free. v4.7.0 (V35): update-grub / update-grub2 refused in every form. UNIT TESTED; NATIVE NOT TESTED"
 
+[[feature]]
+id = "SYS-056"
+name = "Evidence report (`linop check --report`)"
+status = "Tested"
+milestone = "M1"
+arcon = "new"
+original_file = "docs/YOL.md V23, V31, V32 (owner 2026-12-23)"
+purpose = "One text file that says what the machine is and how the last real runs ended, free of personal data, so that a native result or a bug report has evidence"
+dependencies = "journalctl and git, each optional: a missing one is reported"
+distro = "Arch, Debian, Ubuntu, Fedora (D4, D34j); derivatives experimental (D31)"
+desktop = "none"
+hardware = "none"
+portability = "portable"
+safety = "low: read-only, no network, no sudo; the only thing written is the report (0600, folder 0700)"
+migration = "new"
+reversible = "n/a"
+module = "ui/evidence.py + cli.py"
+tests = "unit (FakeRunner, tmp_path)"
+notes = "v4.7.0: version + commit, distribution, kernel, session, package manager, graphics cards + driver version, connected monitors (brand / model), known display errors of the last five boots as kind, code and count (never a kernel line), last real result of every flow module with its reason, dotfile difference as a line count. User name, host name, home paths, serial numbers, MAC / IP addresses and UUIDs are taken out. No plan is built. `--dry-run check --report` prints the text and writes no file; old reports are kept. UNIT TESTED: tests/unit/test_evidence.py. NATIVE NOT TESTED"
+
 # ---------------------------------------------------------------------- CFG
 
 [[feature]]

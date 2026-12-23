@@ -1,4 +1,4 @@
-# Troubleshooting — FAI_LinOP 4.0
+# Troubleshooting — FAI_LinOP 4.7
 
 First look at the log of the failing run: `~/.local/state/linop/logs/<run-id>.jsonl` (newest file; JSON lines, secrets masked).
 `linop runs` lists journaled runs; `-v` adds package names and full tables. State lives in `~/.local/state/linop/`; `linop clean` frees the space of old runs (the 20 newest and any run `rollback` / `resume` needs stay). Exit codes: 0 ok · 1 failure · 2 usage ·
@@ -11,6 +11,8 @@ First look at the log of the failing run: `~/.local/state/linop/logs/<run-id>.js
 | `Support level: … — <reason>` / `Unknown distribution: modules that install packages are unavailable here; …` | distro not in the target list | `linop check` gives the compatibility report; derivatives run as experimental; unknown families get no package mapping (never a crash) |
 | `<id>: no mapping for <distro> (write the name or an explicit unavailable)` / package shown as `unavailable` with a reason | the catalog has no name for that package on your distro | it is reported, never guessed; install it by hand with your package manager |
 | package marked Flatpak in the summary | not in the distro repos, Flathub fallback (D22) | needs `flatpak`; set `flatpak_fallback = false` in `[packages]` to refuse it |
+| `<name>: graphics drivers are not installed` | your profile's `extra` list or custom file names a graphics driver (D38) | nothing to do: the line in your profile stays; install the driver with your distribution's own tool if you want it |
+| `<card>: … reported, not installed` (missing drivers) | the kernel could not load a graphics firmware file | FAI_LinOP installs no graphics firmware; look at your distribution's firmware package |
 | `Flathub not allowed in this run: … will be reported and skipped` | you said no to Flathub earlier in this run | nothing is saved: run again and say yes, or untick the apps |
 | AUR helper prompts (Arch) | AUR packages need `yay` (default `aur_helper = "yay"`); the PKGBUILD is shown for review | read it, answer; non-Arch distros never use the AUR |
 | `preflight failed: …` / `preflight disk: … (need 10 GB)` / `no network: none of the probe hosts answered` | a fatal preflight check failed (the network check tries your distribution's own server, then `cloudflare.com`) | free space or restore the network; `preflight speed: slow connection` is only a warning |

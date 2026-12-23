@@ -3,6 +3,27 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## 4.7.0 — 2026-12-23
+
+Evidence from the real machine: a report file, a short native checklist, and graphics drivers left completely alone. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2808 passed. NATIVE NOT TESTED: every change below; the owner's checklist (`docs/TESTING.md` 3) has no result yet.
+
+### Added
+- **`linop check --report`:** saves one text file with the system, the graphics cards and their driver version, known display errors in the kernel log (kind, code and count of the last five boots), the last real result of each module with its reason, and how far your dotfiles differ. No user name, host name, home path, serial number or network address; nothing is sent. With `--dry-run` it is only printed.
+- **"The screen is corrupted now and then"** in `docs/TROUBLESHOOTING.md`: what is known, and how to compare two reports.
+
+### Changed
+- **Graphics drivers are never installed, whatever the profile says:** a driver named in `packages.extra` or in the custom list (for example `nvidia-open`) is reported in one line and left out; the profile line stays. Before, it was queued like any other package.
+- **Graphics firmware is only reported.** Wi-Fi, Bluetooth and audio firmware is offered as before.
+- **The native checklist is one pass of 15 steps** for Ubuntu 26.04 with one command and one expected result each; the rest moved to "Extra checks". The KDE Plasma / Xfce virtual machine list is postponed.
+
+### Fixed
+- **A file error no longer stops a rollback:** the module it happens in is marked failed, the others are still undone, and running `linop rollback` again does the rest.
+- **A factory reset that did part of its work is recorded as partial.**
+- **`linop check` no longer says "supported: supported distribution".**
+
+### Security
+- **Firmware lock (D41):** `update-grub` and `update-grub2` are refused in every form; FAI_LinOP runs neither.
+
 ## 4.6.0 — 2026-12-23
 
 A consistent screen, documents that match it, isolated tests. No new feature, no new question. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2741 passed. NATIVE NOT TESTED: the changes below in a real terminal run.

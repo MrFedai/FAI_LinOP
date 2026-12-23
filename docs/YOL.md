@@ -62,7 +62,7 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 | v1.0.0 | — | bitti | numara geçildi (proje v4.4.3'te); yalnız betik için |
 | v4.5.0 | `~/fai_notes/fai-linop/V450_LISTE.md` | bitti | sağlam koşu ve geri dönüş |
 | v4.6.0 | `~/fai_notes/fai-linop/V460_LISTE.md` | bitti | tutarlı ekran, doğru belge, yalıtılmış test |
-| v4.7.0 | `~/fai_notes/fai-linop/V470_LISTE.md` | hazır | gerçek makine kanıtı |
+| v4.7.0 | `~/fai_notes/fai-linop/V470_LISTE.md` | bitti | gerçek makine kanıtı |
 <!-- /yol:tablo -->
 
 ## Hedef tanımı (v4.7.0, V1)

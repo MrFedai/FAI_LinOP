@@ -89,6 +89,7 @@ Fastfetch, Proton VPN (Timeshift stays in the catalog, unstarred). Every other a
 | `linop plan` | dry run of the saved profile, no questions; nothing is written |
 | `linop apply [-y]` | apply the saved profile, one confirmation (`-y` / `--yes` skips it) |
 | `linop check` (or `linop --check`) | read-only compatibility report |
+| `linop check --report` | the same, and saves a text report without personal data in `~/.local/state/linop/reports/` (system, graphics, known display errors in the kernel log, last result of each module, dotfile differences); with `--dry-run` the text is only printed |
 | `linop dotfiles deploy\|diff\|capture [NAME ...]` | dotfile manager: repo → home with diff + backup; read-only diff; live → repo (never automatic); `deploy` and `capture` take `-y` |
 | `linop runs` | list journaled runs |
 | `linop rollback [RUN] [-y]` | undo a run (default: the newest that changed something); again after a failed or interrupted rollback: only the steps that are left |

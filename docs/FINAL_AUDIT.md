@@ -1,11 +1,41 @@
-# Final audit — FAI_LinOP 4.0.0 (M12, 2026-11-29)
+# Final audit — FAI_LinOP 4.7.0 (2026-12-23)
+
+The 12 "Before declaring stable" items of brief `docs/SPEC.md` (PHASE 12), looked at again for 4.7.0. Labels per rule 3 / 7:
+**PASS** (evidence run), **PARTIAL** (part run, part NOT TESTED), **FAIL**, **NOT TESTED**. The audit of 4.0.0 is kept below
+as history.
+
+| # | Item | Result | Evidence |
+|---|---|---|---|
+| 1 | All required features have registry entries | PASS | `features.toml`: 231 rows; `tests/unit/test_features.py`, `test_m11_rows.py` (no ArCoN or v3.1.0 row dropped) |
+| 2 | Planned features are implemented | PARTIAL | Tested 159, Implemented 6, Partially Supported 5 (SYS-016, SYS-019, SYS-030, TRM-008, TRM-016, each with its reason), Deferred 52 (D38: drivers, gaming, Hyprland, monitors, security modules), Removed 9, Planned 0. "Tested" = UNIT TESTED |
+| 3 | No known critical bugs | PARTIAL | None recorded in `docs/PROGRESS.md`. The owner's display corruption has no found cause and no FAI_LinOP change behind it (`docs/TROUBLESHOOTING.md`). Hardware and desktop behaviour is NOT TESTED, so bugs there cannot be excluded |
+| 4 | Safety tests pass | PASS (unit / container level) | protected packages, backups, dotfiles (D8 / D18), one runner for every command, firmware lock (D41), graphics drivers passive (`test_passive_drivers.py`), reset (D19) |
+| 5 | Supported distributions are documented | PASS | README, `docs/INSTALL.md`, `docs/COMPATIBILITY_MATRIX.md` |
+| 6 | Installation is documented | PASS | `docs/INSTALL.md`; `setup.sh` runs in all five CI containers |
+| 7 | Recovery is documented | PASS | `docs/INSTALL.md` "Undo", `docs/TROUBLESHOOTING.md`; unfinished rollback and resume chain UNIT TESTED (v4.5.0, v4.7.0), on a real system NOT TESTED |
+| 8 | Dry run is functional | PASS | `test_flow.py`, `test_cli.py`, `test_overview_flow.py`, `test_evidence.py`; container stage `plan` |
+| 9 | Configuration backups work | PASS (unit / container level) | `test_backup.py`, `test_recovery.py`; container stage `rollback`. The GNOME settings backup on a real session: NOT TESTED |
+| 10 | Feature registry is complete | PASS | `docs/FEATURE_REGISTRY.md` generated from `features.toml` and compared by a test |
+| 11 | README is accurate | PASS (reviewed at 4.6.0) | commands: `docs/USAGE.md`, `check --report` added |
+| 12 | No placeholder features | PASS | `TODO`, `NotImplementedError`, `FIXME` in `fai_linop/`, `main.py`, `setup.sh`: 0 hits |
+
+**Tests:** 2808 unit tests (FakeRunner, `tmp_path`); GitHub Actions: lint, unit on Python 3.11 / 3.12 / 3.13, and the container
+stages on Arch, Debian 13, Ubuntu 24.04, Ubuntu 26.04 and Fedora.
+
+**NOT TESTED:** every native row (the owner's checklist, `docs/TESTING.md` 3, has no result yet) · KDE Plasma and Xfce sessions
+(postponed, owner 2026-12-23) · resume and rollback after a real interruption · snapshot tools · debloat on a real system ·
+derivatives.
+
+**Verdict:** UNIT TESTED everywhere, INTEGRATION TESTED (container) for the container-safe modules. Not "stable" in the NATIVE
+sense until the owner's checklist is run and recorded.
+
+## History: 4.0.0 (M12, 2026-11-29)
 
 Checklist of brief `docs/SPEC.md` "PHASE 12 — STABLE RELEASE" (line 1150): the 12 "Before declaring stable" items and the 6
 "Create" items. Labels per rule 3 / 7: **PASS** (evidence run), **PARTIAL** (part run, part NOT TESTED), **FAIL**,
 **NOT TESTED**. Nothing is upgraded: a UNIT TESTED area is not claimed as tested on hardware, desktop or any distribution.
 
-**All counts and results below are the state at 4.0.0 (2026-11-29).** Later changes (D38: Deferred modules) are not
-reflected here; current feature statuses: [`FEATURE_REGISTRY.md`](FEATURE_REGISTRY.md).
+**All counts and results below are the state at 4.0.0 (2026-11-29).**
 
 CI evidence: GitHub Actions run **46255446750** (commit 0f2dd73): lint success; unit 3.11 / 3.12 / 3.13 failed on one
 host-dependent `--check` test (fixed in f991dc0); containers: every stage green on Arch, Debian 13, Ubuntu 24.04, Ubuntu 26.04,
@@ -13,7 +43,7 @@ Fedora; `verify_catalog` green on Arch, red elsewhere (mapping fixed in ed4c97e)
 fixes): conclusion success, all 9 jobs success (`gh run view 46262262007 --json conclusion,jobs`) - lint; unit 3.11 / 3.12 / 3.13;
 container arch, debian-13, ubuntu-24.04, ubuntu-26.04, fedora with every stage incl. `verify_catalog` (INTEGRATION TESTED, container).
 
-## A. Before declaring stable
+### A. Before declaring stable
 
 | # | Brief item | Result | Evidence |
 |---|---|---|---|
@@ -30,7 +60,7 @@ container arch, debian-13, ubuntu-24.04, ubuntu-26.04, fedora with every stage i
 | 11 | README is accurate | PASS (reviewed) | README commands and flags (the full table is in `docs/USAGE.md`) copied from `fai_linop/cli.py` (`build_parser`): `menu`, `plan`, `apply [-y]`, `check`, `dotfiles deploy|diff|capture [NAME ...] [-y]`, `runs`, `rollback [RUN] [-y]`, `resume [RUN] [-y]`, `reset [--confirm WORD]`; global `--dry-run`, `--check`, `-v`, `--profile`, `--version`. No "rebuild in progress" text left |
 | 12 | No fake or placeholder features remain | PASS | `grep -rn "TODO\|NotImplementedError\|FIXME" fai_linop/ main.py setup.sh` → **0 hits**; no module registered without `plan()` / `apply()`; Partially Supported rows state what is missing. SYS-047 (screenshots) is Deferred, not faked |
 
-## B. Create
+### B. Create
 
 | # | Brief item | Result | Evidence |
 |---|---|---|---|
@@ -41,20 +71,20 @@ container arch, debian-13, ubuntu-24.04, ubuntu-26.04, fedora with every stage i
 | 17 | Compatibility matrix | PASS (content as labelled) | `docs/COMPATIBILITY_MATRIX.md`, checked by `tests/unit/test_m11_rows.py` (no empty cell, rule-3 labels only). Cells say what ran (container runs 46255446750 / 46262262007, catalog check PASS in the latter) and what is NOT TESTED |
 | 18 | Architecture documentation | PASS | `docs/ARCHITECTURE.md` (every path in the tree verified with `ls` in M12; drift fixed: `ui/checklist.py` → `apps/checklist.py`, added `detect/system.py`, `desktop/wallpaper.py`, `display/monitors.py`, `gaming/*`, `security/*`, `optimize/*`, `recovery/*`, `data/shortcuts.toml`, error classes) |
 
-## C. Checks
+### C. Checks
 
 - **Placeholder scan:** `grep -rn "TODO\|NotImplementedError\|FIXME" fai_linop/` → 0 hits (also 0 in `main.py`, `setup.sh`).
 - **Registry status counts** (224 rows): Tested 204 · Implemented 6 (SYS-026, SYS-027, SYS-048, SYS-049, SYS-050, SYS-051) ·
   Partially Supported 5 · Removed 7 (DSK-025, APP-008…APP-013) · Deferred 2 (DSK-005, SYS-047) · Planned 0.
 - **Not decided by this audit (owner):** version bump, tag `v4.0.0`, merge `dev` → `main` (D33).
 
-## D. NOT TESTED (explicit)
+### D. NOT TESTED (explicit)
 
 GPU / NVIDIA paths · monitor detection and mode application · GNOME, Hyprland, KDE, XFCE sessions · gaming · security
 services (firewall, sysctl, sshd, OpenSnitch, USBGuard) · snapshot tools · resume after a real interruption · Debloat on a real
 system · derivatives · any VM run. The owner's checklist: `docs/TESTING.md` §3 (D20).
 
-## Verdict
+### Verdict at 4.0.0
 
 Documentation and registry: complete. Software: UNIT TESTED everywhere, INTEGRATION TESTED (container) for the container-safe
 module set on five images. Not "stable" in the NATIVE sense until the owner's checklist is run and recorded.

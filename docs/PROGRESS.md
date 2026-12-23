@@ -2659,3 +2659,57 @@ No row dropped, none added (230).
 ### Questions for the owner
 
 - None.
+
+## v4.7.0 — Evidence from the real machine (2026-12-23)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.7.0 |
+| Milestone | Closing of v4.7.0 (`docs/YOL.md`; decisions V22 – V36) |
+| Features | `linop check --report` (SYS-056); no new question or screen |
+| Files | `fai_linop/ui/evidence.py`, `fai_linop/cli.py`, `fai_linop/package/drivers.py`, `fai_linop/package/mapping.py`, `fai_linop/apps/`, `fai_linop/data/drivers.toml`, `fai_linop/core/` (flow, module, state, firmware lock), `fai_linop/recovery/`, `tests/unit/`, `docs/`, `CLAUDE.md`, `CHANGELOG.md` |
+| Tests run | 2808 passed (UNIT TESTED) |
+| Result | Green |
+| Carried over | The owner's native checklist |
+| Known issues | None new |
+| Next | Tag and `dev` → `main` are the owner's |
+
+### What was done
+
+- Owner decisions recorded: the owner's machine is an Ubuntu 26.04 laptop; gaming and Hyprland themes do not come back (D20, D24, D38).
+- Graphics drivers passive (V27 – V30): names in the owner's own lists and graphics firmware are reported, never installed. The old code queued `nvidia-open` from `packages.extra`.
+- Evidence report (V23, V31, V32) and the repeated status text of `linop check`.
+- Native checklist (V24, V33): 15 steps, one command and one expected result each; Deferred and Arch-only steps left the list.
+- Screen corruption guide (V34): what is known, no cause claimed.
+- Rollback, reset record, firmware lock (V35). `FEDORA_MIN` stays 43: Fedora's release page could not be read.
+
+### Evidence
+
+- 2808 unit tests on `dev`, lint green.
+- The report was also run once on the owner's laptop against a copy of its state folder (read-only): user name and host name appear 0 times, the file is 0600. This was the development session, not the owner's checklist, so the row stays UNIT TESTED.
+
+### Native test (owner)
+
+- Result file looked at once, on 2026-12-23: no step filled in. Every row stays NOT TESTED (V25, V36).
+
+### What is NOT tested
+
+- NATIVE NOT TESTED: every change of this version in a run by the owner, and what 4.5.0 and 4.6.0 left open.
+- KDE Plasma and Xfce sessions: postponed.
+
+### Risks
+
+- The report takes out what it knows how to recognise (names, home paths, serial numbers, addresses). A private word inside an error text of another kind would stay: read the file once before sharing it.
+- A package that is not a graphics driver by name but pulls one in as a dependency is not recognised.
+
+### Deviations from the rules
+
+- None.
+
+### Registry comparison
+
+No row dropped, one added: SYS-056 (231).
+
+### Questions for the owner
+
+- None.
