@@ -83,9 +83,9 @@ V1–V25 yukarıdaki tabloda (kullanıcı · 23.12.2026). Yazılı olanlar yenid
 
 ## Açık kararlar
 Önerilmedi; yalnız sahip bilir. v4.5.0 ve v4.6.0'ı bağlamaz.
-- **A1 (v4.7.0):** native testin makinesi. D20 Arch + NVIDIA diyor; v4.4.1–v4.4.3 ölçümleri Ubuntu 26.04 dizüstünde. Arch, Ubuntu ya da ikisi.
-- **A2 (v4.7.0):** KDE / Xfce sanal makine testini kim, nerede yapacak; yapılmazsa o satırlar NOT TESTED kalır.
-- **A3 (v4.7.0 sonrası):** oyun modülü (D38 "for now") ve Hyprland temaları (D24) geri gelecek mi. Merdivene konmadı.
+- **A1 (v4.7.0) · CEVAPLANDI (kullanıcı, 23.12.2026):** native test Ubuntu 26.04 dizüstünde yapılır (D20 buna göre güncellenir). NVIDIA ayarları ve sürücü seçimi pasif hale getirilir (kullanıcı: WinOP'ta öyle yapılmıştı "sanırım"; WinOP'ta doğrulanmadı). Ekran bozulması ara ara geliyor, sebebi bulunmadı. Kullanıcının sözü: "ubuntuda yapiilsin ancak nvidia ayalari driver secimleri vb surumler winopda pasif hale gelmisti sanirim bizde oyle yapalim ekran bozunmasi arada geliyor sebebi hala bulunmadi". Listeye işlenmesi: `/yol guncelle`.
+- **A2 (v4.7.0) · CEVAPLANDI (kullanıcı, 23.12.2026):** KDE / Xfce testi şimdi yapılmaz; ileride sanal makinede yapılır (Sonra bak). O satırlar v4.7.0'da NOT TESTED kalır, kapanışı bekletmez.
+- **A3 (v4.7.0 sonrası) · CEVAPLANDI (kullanıcı, 23.12.2026):** oyun modülü (D38) ve Hyprland temaları (D24) geri gelmez; merdivene konmaz.
 
 ## Geçmiş
 - 23.12.2026: ilk kurulum, insansız (0 soru, 25 varsayım, 3 açık karar).
