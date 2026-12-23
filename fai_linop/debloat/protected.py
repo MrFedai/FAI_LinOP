@@ -4,7 +4,8 @@ A package removal planned by FAI_LinOP (GNOME debloat, orphan cleanup) never con
 removal whose dependency impact would take a protected package with it is refused as a whole. The set is built from
 
 - a static per-family table: package manager, network stack, base system + essential services, bootloader, core
-  system libraries, kernels (+ name prefixes for versioned kernel packages), CPU microcode, firmware updates;
+  system libraries, kernels (+ name prefixes for versioned kernel packages), CPU microcode, firmware updates,
+  desktop metapackages (every desktop's, not only the active one's);
 - the D19 list (the v2.5 ``PROTECTED_PKGS`` whitelist, setup.sh:185-198), on every family;
 - what is detected on THIS machine: the package owning the running kernel, the active desktop's core packages, the
   display manager (``display-manager.service``), the login shell and the processes this run descends from (the
@@ -45,6 +46,10 @@ COMMON: dict[str, tuple[str, ...]] = {
     "rescue editor": ("vim", "nano", "neovim"),
     "bootloader": ("efibootmgr", "os-prober"),
     "firmware updates": ("fwupd",),
+    # protected whatever session runs linop (D37; v4.5.0, V11): removing one leaves the whole desktop to a later
+    # orphan cleanup. Single packages of a desktop (nautilus …) are protected only while it is active (DESKTOP).
+    "desktop metapackage": ("gnome", "gnome-core", "plasma-meta", "kde-applications-meta", "kde-plasma-desktop",
+                            "kde-standard", "kde-full", "xfce4"),
 }
 FAMILY: dict[str, dict[str, tuple[str, ...]]] = {
     "arch": {
@@ -70,7 +75,7 @@ FAMILY: dict[str, dict[str, tuple[str, ...]]] = {
                        "shim-signed", "systemd-boot"),
         "base system / essential service": ("base-files", "systemd-sysv", "login", "passwd", "ubuntu-minimal",
                                             "ubuntu-standard", "bluez"),
-        # desktop metapackages: protected whatever session runs linop (SSH / TTY too), owner 2026-11-30
+        # the Ubuntu flavours; the names every distribution shares are in COMMON (owner 2026-11-30)
         "desktop metapackage": ("ubuntu-desktop", "ubuntu-desktop-minimal", "ubuntu-session", "kubuntu-desktop",
                                 "xubuntu-desktop", "ubuntu-mate-desktop", "lubuntu-desktop", "task-desktop"),
         "GPU driver": ("ubuntu-drivers-common", "dkms", "mokutil"),
