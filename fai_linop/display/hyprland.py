@@ -19,7 +19,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from fai_linop.core.runner import CommandRunner
+from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.display import DisplayError, DisplayState, Output, OutputMode, Target
 
 READ_ARGV = ("hyprctl", "monitors", "all", "-j")
@@ -129,7 +129,7 @@ class HyprlandBackend:
     def read(self, runner: CommandRunner) -> DisplayState:
         res = runner.run(READ_ARGV, mutating=False, timeout=TIMEOUT)
         if not res.ok:
-            raise DisplayError(f"hyprctl monitors failed (exit code {res.returncode}): {res.stderr.strip()[:200]}")
+            raise DisplayError(f"hyprctl monitors failed ({failure_reason(res)})")
         return parse_state(res.stdout)
 
     def apply(self, runner: CommandRunner, state: DisplayState, targets: Sequence[Target], *,
@@ -141,5 +141,5 @@ class HyprlandBackend:
             res = runner.run(["hyprctl", "keyword", "monitor", rule(t)], timeout=TIMEOUT)
             answer = res.stdout.strip()
             if not res.ok or (answer and answer != "ok" and not res.dry_run):
-                errors.append(f"{t.connector}: {answer or res.stderr.strip() or f'exit code {res.returncode}'}")
+                errors.append(f"{t.connector}: {answer or res.stderr.strip() or failure_reason(res)}")
         return "; ".join(errors)

@@ -261,9 +261,10 @@ class RunLog:
         else:
             self._print(f"! {message}", "yellow")
 
-    def error(self, message: str, **fields: Any) -> None:
+    def error(self, message: str, *, one_line: bool = False, **fields: Any) -> None:
+        """``one_line``: a failed step with its reason, ONE terminal line without -v (D30); the file keeps it whole."""
         self.record("error", message, **fields)
-        self._print(f"✗ {message}", "bold red")
+        self._print(f"✗ {message}", "bold red", one_line)
 
     # ------------------------------------------------------------- lifetime
     def close(self) -> None:

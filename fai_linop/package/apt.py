@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+from fai_linop.core.runner import failure_reason
 from fai_linop.package.base import (
     Impact,
     PackageInfo,
@@ -191,7 +192,7 @@ class AptProvider(PackageProvider):
         requested = tuple(names)
         res = self._query(["apt-get", "-s", "remove", *names])  # same command as the removal itself
         if not res.ok:
-            last = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else f"apt-get exit code {res.returncode}"
+            last = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else f"apt-get: {failure_reason(res)}"
             return Impact(requested, ok=False, message=last)
         removed, freed = parse_simulation(res.stdout)
         return Impact(requested, removed, freed)

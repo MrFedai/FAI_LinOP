@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan, Problem, Question
+from fai_linop.core.runner import failure_reason
 from fai_linop.fonts.manager import unsupported_family
 from fai_linop.security.base import (
     UNATTENDED,
@@ -135,7 +136,7 @@ class HardenedModule(SecurityModule):
         res = ctx.runner.run(["usbguard", "generate-policy"], sudo=True, mutating=False)
         rules = policy_rules(res.stdout) if res.ok else []
         if not rules:
-            why = f"exit code {res.returncode}" if not res.ok else "no device in the generated policy"
+            why = failure_reason(res) if not res.ok else "no device in the generated policy"
             return Outcome(False, f"usbguard generate-policy: {why} — USBGuard NOT enabled (it would block the "
                                   "keyboard / mouse)")
         ctx.log.info(f"USBGuard: {len(rules)} connected device(s) allowed")

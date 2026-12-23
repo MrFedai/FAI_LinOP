@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from fai_linop.core.runner import CommandRunner
+from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.detect.monitor import parse_edid
 from fai_linop.display import DisplayError, DisplayState, Identity, Target
 from fai_linop.display import Output as StateOutput
@@ -251,7 +251,7 @@ class XrandrBackend:
     def read(self, runner: CommandRunner) -> DisplayState:
         res = runner.run(query_argv(), mutating=False, timeout=TIMEOUT)
         if not res.ok:
-            raise DisplayError(f"xrandr --verbose failed (exit code {res.returncode}): {res.stderr.strip()[:200]}")
+            raise DisplayError(f"xrandr --verbose failed ({failure_reason(res)})")
         state = to_state(parse_verbose(res.stdout))
         if not state.outputs:
             raise DisplayError("xrandr --verbose lists no connected output")
@@ -267,4 +267,4 @@ class XrandrBackend:
         if err or not argv:
             return err
         res = runner.run(argv, timeout=TIMEOUT)
-        return "" if res.ok else (res.stderr.strip()[:200] or f"xrandr failed (exit code {res.returncode})")
+        return "" if res.ok else (res.stderr.strip()[:200] or f"xrandr failed ({failure_reason(res)})")

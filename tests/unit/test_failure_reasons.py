@@ -11,9 +11,12 @@ import os
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 
+from fai_linop.core import flow as flow_module
 from fai_linop.core.flow import SNAPSHOT_FAILED, SNAPSHOT_NONE, BatchFlow
 from fai_linop.core.journal import read_journal
+from fai_linop.core.log import RunLog, read_log
 from fai_linop.core.module import Action, Module, Plan
 from fai_linop.core.preflight import CheckResult, Preflight, check_sudo
 from fai_linop.core.runner import FakeRunner, Result, failure_reason, os_reason
@@ -317,3 +320,27 @@ def test_clone_rename_oserror_fails_the_module_and_the_next_runs(make_ctx, tmp_p
     assert any("not created" in m for m in clone.messages)
     assert not (tmp_path / ".dest.linop-tmp").exists() and (dest / "foreign").read_text() == "y"
     assert open_started(read_journal(ctx.journal.path)) == []
+
+
+# ------------------------------------------------------------------ V19: the reason everywhere, on one line
+def test_no_module_prints_a_bare_exit_code():
+    """Only ``core/runner.py`` (``failure_reason``) words an exit code; every other file says why through it."""
+    package = Path(flow_module.__file__).parents[1]
+    bare = [f"{p.relative_to(package)}:{n}" for p in sorted(package.rglob("*.py"))
+            if p != package / "core" / "runner.py"
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), start=1) if "exit code {" in line]
+    assert bare == []
+
+
+@pytest.mark.parametrize("verbose", [False, True])
+def test_a_failed_step_is_one_terminal_line_with_its_reason(tmp_path, verbose):
+    console = Console(file=io.StringIO(), width=60, record=True)
+    log = RunLog(console, tmp_path / "run.jsonl", verbose=verbose)
+    reason = failure_reason(Result(("apt-get", "install", "x"), 100, "", "Reading lists\nE: Unable to locate package "
+                                   "a-package-with-a-rather-long-name\n"))
+    log.error(f"apt.install: {reason}", one_line=True)
+    log.close()
+    lines = console.export_text().splitlines()
+    assert lines[0].startswith("✗ apt.install: exit code 100: E: Unable to locate")
+    assert (len(lines) == 1 and lines[0].endswith("…")) is not verbose
+    assert "a-package-with-a-rather-long-name" in read_log(tmp_path / "run.jsonl")[-1]["msg"]  # the file keeps it all

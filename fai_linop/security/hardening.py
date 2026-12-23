@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan, Problem, Question
+from fai_linop.core.runner import failure_reason
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package.base import unified_diff
 from fai_linop.security.base import Outcome, SecurityModule, Step, family, install_plan, resolvable, sys_path, wanted
@@ -191,7 +192,7 @@ class HardeningModule(SecurityModule):
             return Outcome(True, message or "no firejail link to remove")
         res = ctx.runner.run(["rm", "-f", "--", *remove], sudo=True)
         if not res.ok:
-            return Outcome(False, f"removing the snap links failed (exit code {res.returncode})")
+            return Outcome(False, f"removing the snap links failed ({failure_reason(res)})")
         return Outcome(True, message)
 
     # ------------------------------------------------------------- verify

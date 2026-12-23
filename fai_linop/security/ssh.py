@@ -18,6 +18,7 @@ import re
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan, Problem, Question
+from fai_linop.core.runner import failure_reason
 from fai_linop.core.state import COMPLETED
 from fai_linop.package.base import unified_diff
 from fai_linop.security.base import (
@@ -144,7 +145,7 @@ class SshModule(SecurityModule):
                         and e.get("action") == "ssh.dropin" and e.get("status") == COMPLETED), None)
         reverted = restore_file(ctx, written) if written else Outcome(False, "drop-in step not found")
         detail = (res.stderr or res.stdout).strip().splitlines()
-        reason = detail[-1] if detail else f"exit code {res.returncode}"
+        reason = detail[-1] if detail else failure_reason(res)
         state = "the drop-in was reverted" if reverted.ok else f"REVERT FAILED: {reverted.message}"
         return Outcome(False, f"sshd -t rejected the configuration ({reason}); {state}; sshd not reloaded")
 
@@ -153,7 +154,7 @@ class SshModule(SecurityModule):
             return []
         res = ctx.runner.run(["sshd", "-T"], sudo=True, mutating=False)
         if not res.ok:
-            return [Check("sshd -T", False, f"exit code {res.returncode}")]
+            return [Check("sshd -T", False, failure_reason(res))]
         conf = effective(res.stdout)
         step = next(a for a in plan.actions if a.id == "ssh.dropin")
         checks = []

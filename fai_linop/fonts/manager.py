@@ -441,7 +441,7 @@ def apply_actions(ctx: Context, module_id: str, actions: Sequence[Action],
             result.needs_reboot = result.needs_reboot or action.needs_reboot
             continue
         result.failed.append(action.id)
-        ctx.log.error(f"{action.id}: {outcome.message or 'failed'}")
+        ctx.log.error(f"{action.id}: {outcome.message or 'failed'}", one_line=True)
         result.messages.append(f"{action.id}: {outcome.message or 'failed'}")
         result.messages += [f"{later.id}: not run because {action.id} failed" for later in actions[index + 1:]]
         break

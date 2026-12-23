@@ -22,6 +22,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fai_linop.core.module import Context, Plan, Question
+from fai_linop.core.runner import failure_reason
 from fai_linop.security.base import Outcome, SecurityModule, Step, family, home, is_active, is_enabled, wanted
 
 SCAN_TIMEOUT = 4 * 3600.0  # a full home scan can take hours
@@ -65,7 +66,7 @@ def scan_step(step_id: str, description: str, argv: tuple[str, ...], *, sudo: bo
                        stderr=res.stderr[-20_000:])
         ok = res.returncode in ok_codes
         (ctx.log.info if res.returncode == 0 else ctx.log.warning)(f"{description}: {found} (full output in the log)")
-        return Outcome(ok, "" if ok else f"exit code {res.returncode}", {"rc": res.returncode, "findings": found})
+        return Outcome(ok, "" if ok else failure_reason(res), {"rc": res.returncode, "findings": found})
 
     return Step(step_id, description, kind="scan", reversible=True, mutating=False, argv=argv, sudo=sudo, run=run,
                 details=["read-only; output in the log file"])

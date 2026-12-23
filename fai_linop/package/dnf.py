@@ -256,7 +256,7 @@ class DnfProvider(PackageProvider):
         removed, freed = parse_assumeno(res.stdout)
         if not removed:
             last = (res.stderr or res.stdout).strip().splitlines()
-            return Impact(requested, ok=False, message=last[-1] if last else f"dnf exit code {res.returncode}")
+            return Impact(requested, ok=False, message=last[-1] if last else f"dnf: {failure_reason(res)}")
         return Impact(requested, removed, freed)
 
     def orphans(self) -> list[str]:

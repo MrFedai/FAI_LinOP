@@ -29,6 +29,7 @@ from typing import Any, ClassVar
 
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
 from fai_linop.core.profile import THEME_MODE_HINTS
+from fai_linop.core.runner import failure_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED
 from fai_linop.fonts.manager import GNO_CONF as GNO_FONTS  # requirements.toml dotfile value (GNO_CONF below is a path)
 from fai_linop.fonts.manager import StepOutcome, apply_actions, font_steps, package_manager, rollback_files, verify_files
@@ -437,7 +438,7 @@ def setting_handler(ctx: Context, module_id: str, action: Action) -> StepOutcome
         ctx.journal.record(module_id, f"{action.id}:previous", COMPLETED, kind="setting", phase="apply",
                            target=action.target, previous=action.previous, restore=list(action.restore) or None,
                            dry_run=ctx.dry_run or None)
-    return StepOutcome(res.ok, "" if res.ok else f"{action.argv[0]} failed (exit code {res.returncode})")
+    return StepOutcome(res.ok, "" if res.ok else f"{action.argv[0]} failed ({failure_reason(res)})")
 
 
 def rollback_settings(ctx: Context, module_id: str, entries: Iterable[dict[str, Any]],

@@ -18,7 +18,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-from fai_linop.core.runner import CommandRunner
+from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.display import DisplayError, DisplayState, Output, OutputMode, Target
 
 DEST = "org.gnome.Mutter.DisplayConfig"
@@ -117,7 +117,7 @@ class MutterBackend:
         res = runner.run(READ_ARGV, mutating=False, timeout=TIMEOUT)
         if not res.ok:
             raise DisplayError(f"Mutter DisplayConfig is not reachable on the session bus "
-                               f"(exit code {res.returncode}): {res.stderr.strip()[:200]}")
+                               f"({failure_reason(res)})")
         return parse_state(res.stdout)
 
     def apply(self, runner: CommandRunner, state: DisplayState, targets: Sequence[Target], *,
@@ -126,4 +126,4 @@ class MutterBackend:
             return "refusing a configuration that disables every monitor"
         res = runner.run(apply_argv(state.serial, targets, PERSISTENT if persistent else TEMPORARY),
                          timeout=TIMEOUT)
-        return "" if res.ok else (res.stderr.strip() or f"ApplyMonitorsConfig failed (exit code {res.returncode})")
+        return "" if res.ok else (res.stderr.strip() or f"ApplyMonitorsConfig failed ({failure_reason(res)})")

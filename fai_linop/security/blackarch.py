@@ -233,7 +233,7 @@ class BlackArchModule(SecurityModule):
             strap.parent.mkdir(parents=True, exist_ok=True)
         res = ctx.runner.run(["curl", "-fsSL", "--proto", "=https", "--tlsv1.2", "-o", str(strap), BLACKARCH_STRAP],
                              timeout=300)
-        return Outcome(res.ok, "" if res.ok else f"download failed (exit code {res.returncode})", {"rc": res.returncode})
+        return Outcome(res.ok, "" if res.ok else f"download failed ({failure_reason(res)})", {"rc": res.returncode})
 
     def _verify_checksum(self, ctx: Context, step: Step) -> Outcome:
         if ctx.dry_run:

@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from fai_linop.core.module import Context
+from fai_linop.core.runner import failure_reason
 from fai_linop.dotfiles.diff import home_path
 from fai_linop.optimize.base import sys_path
 from fai_linop.optimize.catalog import Item
@@ -78,7 +79,7 @@ def boot_report(ctx: Context) -> tuple[str, list[str], str]:
     run = ctx.runner.run
     time = run(["systemd-analyze", "time", "--no-pager"], mutating=False)
     if not time.ok:
-        text = f"systemd-analyze is not available here (exit code {time.returncode})"
+        text = f"systemd-analyze is not available here ({failure_reason(time)})"
         return text, [], "systemd-analyze not available"
     blame = nonempty(run(["systemd-analyze", "blame", "--no-pager"], mutating=False).stdout)
     failed = nonempty(run(["systemctl", "--failed", "--no-legend", "--plain", "--no-pager"], mutating=False).stdout)
@@ -96,7 +97,7 @@ def network_report(ctx: Context) -> tuple[str, list[str], str]:
     run = ctx.runner.run
     addr = run(["ip", "-brief", "address"], mutating=False)
     if not addr.ok:
-        text = f"ip (iproute2) failed (exit code {addr.returncode})"
+        text = f"ip (iproute2) failed ({failure_reason(addr)})"
         return text, [], text
     links = nonempty(addr.stdout)
     up = [line for line in links if len(line.split()) > 1 and line.split()[1] == "UP" and not line.startswith("lo")]

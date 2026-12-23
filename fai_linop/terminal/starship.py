@@ -19,6 +19,7 @@ from typing import Any
 
 from fai_linop.core.module import Action, Check, Context, Plan, Question
 from fai_linop.core.profile import STARSHIP_PRESET_HINTS, STARSHIP_PRESETS
+from fai_linop.core.runner import failure_reason
 from fai_linop.dotfiles.diff import SAME, UPDATE, FileChange, read_bytes
 from fai_linop.fonts.manager import (StepOutcome, apply_actions, distribution, package_manager, starship_font_dotfiles,
                                      write_file)
@@ -112,7 +113,7 @@ class StarshipModule(TerminalModule):
             return
         res = ctx.runner.run(["starship", "preset", preset], mutating=False)
         if not res.ok or not res.stdout:
-            out.notes.append(f"`starship preset {preset}` failed (exit code {res.returncode}): preset not written")
+            out.notes.append(f"`starship preset {preset}` failed ({failure_reason(res)}): preset not written")
             return
         change = FileChange("starship.toml", target, res.stdout.encode("utf-8"), old, f"live:~/{TARGET}",
                             f"starship preset {preset}")
@@ -144,7 +145,7 @@ class StarshipModule(TerminalModule):
                 return StepOutcome(True, "dry run: the preset would be generated after the install")
             res = ctx.runner.run(["starship", "preset", action.preset], mutating=False)
             if not res.ok or not res.stdout:
-                return StepOutcome(False, f"starship preset {action.preset} failed (exit code {res.returncode})")
+                return StepOutcome(False, f"starship preset {action.preset} failed ({failure_reason(res)})")
             target = home_of() / TARGET
             if target.exists():
                 return StepOutcome(False, f"{target} appeared meanwhile: not overwritten, run again")

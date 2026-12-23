@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fai_linop.core.module import Action, Question
-from fai_linop.core.runner import CommandRunner
+from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.package.base import (
     Impact,
     PackageInfo,
@@ -183,7 +183,7 @@ class PacmanProvider(PackageProvider):
         res = self._query(["pacman", "-Rsp", "--print-format", "%n", *names])
         if not res.ok:
             return Impact(requested, ok=False, message=res.stderr.strip().splitlines()[-1] if res.stderr.strip()
-                          else f"pacman exit code {res.returncode}")
+                          else f"pacman: {failure_reason(res)}")
         removed = tuple(line.strip() for line in res.stdout.splitlines() if line.strip())
         freed = None
         if removed:

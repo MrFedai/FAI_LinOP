@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.module import Check, Context, Plan
+from fai_linop.core.runner import failure_reason
 from fai_linop.fonts.manager import package_manager
 from fai_linop.optimize.base import OptimizeModule, describe
 from fai_linop.optimize.catalog import Item
@@ -27,7 +28,7 @@ def _clean_with_progress(ctx: Context, step: Step) -> Outcome:
     """The cache cleaning command with a bar under the module's row (v4.3.2 K-4): the stage + elapsed time."""
     res = run_with_progress(ctx, step.argv, label="Cleaning the package cache", sudo=step.sudo,
                             mutating=step.mutating, timeout=step.timeout)
-    return Outcome(res.ok, "" if res.ok else f"exit code {res.returncode}", {"rc": res.returncode})
+    return Outcome(res.ok, "" if res.ok else failure_reason(res), {"rc": res.returncode})
 
 KEEP = 3  # cached versions kept per package (paccache default; downgrade path, D6)
 

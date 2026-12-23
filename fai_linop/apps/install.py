@@ -27,7 +27,7 @@ from fai_linop.apps.checklist import Checklist, inventory
 from fai_linop.apps.services import ServiceAction, is_enabled, plan_services, rollback_services, run_service
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
 from fai_linop.core.profile import APPROVED_KEY, APPROVED_SECTION, Profile, approved_repos
-from fai_linop.core.runner import Result
+from fai_linop.core.runner import Result, failure_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package import FLATHUB_YES, PackageManager
@@ -354,7 +354,7 @@ class AppsModule(Module):
                 log.debug(f"{provider.name}: {len(names)} package(s) installed")
             log.debug(f"{provider.name}: {' '.join(names)}")
             return
-        log.warning(f"{provider.name}: batch install failed (exit code {res.returncode}); "
+        log.warning(f"{provider.name}: batch install failed ({failure_reason(res)}); "
                     "retrying package by package")
         lost: list[str] = []
         for number, name in enumerate(names, start=1):
@@ -372,7 +372,7 @@ class AppsModule(Module):
                 result.failed.append(f"{action.id}:{name}")
                 failed_packages.add(name)
                 lost.append(name)
-                log.error(f"  [{number}/{len(names)}] {name}: failed (exit code {one.returncode})")
+                log.error(f"  [{number}/{len(names)}] {name}: failed ({failure_reason(one)})", one_line=True)
         if lost:
             result.messages.append(f"{provider.name}: not installed: {', '.join(lost)}")
 
@@ -390,7 +390,7 @@ class AppsModule(Module):
             else:
                 lost.append(name)
                 rc = rc or one.returncode
-                log.error(f"  [{number}/{len(names)}] {name}: failed (exit code {one.returncode})")
+                log.error(f"  [{number}/{len(names)}] {name}: failed ({failure_reason(one)})", one_line=True)
         ctx.journal.record(self.id, action.id, FAILED if lost else COMPLETED, kind="package", phase="apply", rc=rc)
         if done:  # the count is the module row's note (v4.3.2 K-3)
             log.debug(f"{provider.name}: {len(done)} package(s) installed")

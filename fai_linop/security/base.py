@@ -30,7 +30,7 @@ from fai_linop.core.errors import LinopError
 from fai_linop.core.module import Action, Context, Module, ModuleResult, Plan, Question
 from fai_linop.core.paths import user_home
 from fai_linop.core.paths import sys_path as _sys_path
-from fai_linop.core.runner import CommandRunner
+from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED
 from fai_linop.fonts.manager import distribution, package_manager
 from fai_linop.package.base import INSTALL_TIMEOUT, close_status, left_out, stdin_install_argv
@@ -133,7 +133,7 @@ def write_file(ctx: Context, path: Path, content: str, mode: str = "0644") -> Ou
     if current is not None:
         extra["backup"] = asdict(ctx.backup.backup(path))
     res = ctx.runner.run(stdin_install_argv(path, mode, parents=True), sudo=True, input=content)
-    return Outcome(res.ok, "" if res.ok else f"writing {path} failed (exit code {res.returncode})", extra)
+    return Outcome(res.ok, "" if res.ok else f"writing {path} failed ({failure_reason(res)})", extra)
 
 
 def restore_file(ctx: Context, entry: dict[str, Any]) -> Outcome:
@@ -154,7 +154,7 @@ def restore_file(ctx: Context, entry: dict[str, Any]) -> Outcome:
     else:
         return Outcome(True, "unchanged")
     res = ctx.runner.run(argv, sudo=True)
-    return Outcome(res.ok, "" if res.ok else f"restoring {path} failed (exit code {res.returncode})")
+    return Outcome(res.ok, "" if res.ok else f"restoring {path} failed ({failure_reason(res)})")
 
 
 # ===================================================================== execution
@@ -172,7 +172,7 @@ def execute(ctx: Context, action: Action) -> Outcome:
     if action.argv:
         timeout = INSTALL_TIMEOUT if action.kind == "package" else getattr(action, "timeout", None)
         res = ctx.runner.run(action.argv, sudo=action.sudo, mutating=action.mutating, timeout=timeout)
-        return Outcome(res.ok, "" if res.ok else f"exit code {res.returncode}", {"rc": res.returncode})
+        return Outcome(res.ok, "" if res.ok else failure_reason(res), {"rc": res.returncode})
     return Outcome(True, "nothing to execute")
 
 
@@ -201,7 +201,7 @@ class SecurityModule(Module):
                 continue
             result.failed.append(action.id)
             result.messages.append(f"{action.id}: {out.message}")
-            ctx.log.error(f"{self.title}: {action.description} — {out.message}")
+            ctx.log.error(f"{self.title}: {action.description} — {out.message}", one_line=True)
             result.messages += [f"{later.id}: not run because {action.id} failed" for later in steps[index + 1:]]
             break
         if any(a.kind == "package" for a in steps if a.id in result.done):

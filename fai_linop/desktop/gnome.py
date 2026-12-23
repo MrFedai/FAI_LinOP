@@ -43,6 +43,7 @@ from typing import Any
 
 from fai_linop.core.errors import UnsupportedSystem
 from fai_linop.core.module import Action, Check, Context, ModuleResult, Plan, Problem, Question
+from fai_linop.core.runner import failure_reason
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, private_open
 from fai_linop.desktop import nautilus, wallpaper
 from fai_linop.desktop.theme import BUILTIN_GTK_DARK
@@ -434,7 +435,7 @@ class GnomeModule(DesktopModule):
         assert isinstance(action, DconfAction)
         dump = ctx.runner.run(DUMP, mutating=False)
         if not dump.ok:
-            return StepOutcome(False, f"dconf dump / failed (exit code {dump.returncode}): no backup, nothing loaded")
+            return StepOutcome(False, f"dconf dump / failed ({failure_reason(dump)}): no backup, nothing loaded")
         if not dump.stdout.strip():
             return StepOutcome(False, "dconf dump / is empty: no backup of your settings, nothing loaded")
         current = parse_keyfile(dump.stdout)
@@ -453,10 +454,10 @@ class GnomeModule(DesktopModule):
                            app_folders=folders, dry_run=ctx.dry_run or None)
         res = ctx.runner.run(["dconf", "reset", "-f", f"/{APP_FOLDERS}/"])
         if not res.ok:
-            return StepOutcome(False, f"dconf reset of /{APP_FOLDERS}/ failed (exit code {res.returncode})")
+            return StepOutcome(False, f"dconf reset of /{APP_FOLDERS}/ failed ({failure_reason(res)})")
         res = ctx.runner.run(["dconf", "load", "/"], input=action.rendered)
         return StepOutcome(res.ok, "" if res.ok else
-                           f"dconf load / failed (exit code {res.returncode}): {res.stderr.strip()[:200]} — app folders "
+                           f"dconf load / failed ({failure_reason(res)}) — app folders "
                            f"were reset first; `linop rollback` restores them from {path}")
 
     def _extension(self, ctx: Context, module_id: str, action: Action) -> StepOutcome:
@@ -474,7 +475,7 @@ class GnomeModule(DesktopModule):
         if res.ok:
             ctx.journal.record(module_id, "extension:enable", COMPLETED, kind="extension", phase="apply",
                                uuid=action.uuid, previous=previous, method=method, dry_run=ctx.dry_run or None)
-        return StepOutcome(res.ok, "" if res.ok else f"could not turn on {action.uuid} (exit code {res.returncode})")
+        return StepOutcome(res.ok, "" if res.ok else f"could not turn on {action.uuid} ({failure_reason(res)})")
 
     # -------------------------------------------------------------- verify
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:

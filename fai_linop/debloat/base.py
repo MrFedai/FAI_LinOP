@@ -20,6 +20,7 @@ from typing import Any
 
 from fai_linop.core.errors import PlanError
 from fai_linop.core.module import Check, Context, ModuleResult
+from fai_linop.core.runner import failure_reason
 from fai_linop.core.state import COMPLETED, SKIPPED
 from fai_linop.debloat.protected import ProtectedSet, broad_command, protected_set
 from fai_linop.fonts.manager import package_manager
@@ -64,7 +65,7 @@ def dependency_impact(ctx: Context, names: Sequence[str]) -> Impact:
         return native.dependency_impact(names)
     res = ctx.runner.run(["apt-get", "-s", "remove", *names], mutating=False, env=C_ENV)
     if not res.ok:
-        last = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else f"apt-get exit code {res.returncode}"
+        last = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else f"apt-get: {failure_reason(res)}"
         return Impact(tuple(names), ok=False, message=last)
     removed, freed = parse_simulation(res.stdout)
     return Impact(tuple(names), removed, freed)
@@ -125,7 +126,7 @@ def removal_step(ctx: Context, step_id: str, label: str, removal: Removal) -> Re
         if hit or why:
             return Outcome(False, f"refused at apply: {why or 'protected: ' + ', '.join(hit)}")
         res = ctx.runner.run(step.argv, sudo=step.sudo, mutating=True, timeout=INSTALL_TIMEOUT)
-        return Outcome(res.ok, "" if res.ok else f"exit code {res.returncode}",
+        return Outcome(res.ok, "" if res.ok else failure_reason(res),
                        {"rc": res.returncode, "removed": list(removal.removed), "reinstall": reinstall})
 
     return RemovalStep(step_id, f"Remove {label}: {short_list(requested)}{impact_text}", kind="package",

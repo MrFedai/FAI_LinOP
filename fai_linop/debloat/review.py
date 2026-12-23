@@ -30,6 +30,7 @@ from fai_linop.debloat.protected import family_of, protected_set, sys_path
 from fai_linop.fonts.manager import package_manager, unsupported_family
 from fai_linop.package.base import C_ENV
 from fai_linop.core.paths import user_home
+from fai_linop.core.runner import failure_reason
 from fai_linop.optimize.reports import ReportGroup
 from fai_linop.security.base import Outcome, SecurityModule, Step
 
@@ -78,8 +79,8 @@ def review_packages(ctx: Context) -> tuple[str, list[str], str]:
         return "unsupported on this distribution", [], "unsupported on this distribution"
     res = ctx.runner.run(list(query), mutating=False, env=C_ENV)
     if not res.ok:
-        return (f"query failed ({' '.join(query)}: exit code {res.returncode})", [],
-                f"query failed (exit code {res.returncode})")
+        return (f"query failed ({' '.join(query)}: {failure_reason(res)})", [],
+                f"query failed ({failure_reason(res)})")
     names = lines(res.stdout)
     protected = protected_set(ctx)
     marked = [f"{n}  [protected: {protected.why(n)}]" if protected.why(n) else n for n in names]
@@ -103,8 +104,8 @@ def review_services(ctx: Context) -> tuple[str, list[str], str]:
     res = ctx.runner.run(["systemctl", "list-unit-files", "--type=service", "--state=enabled", "--no-legend",
                           "--no-pager"], mutating=False)
     if not res.ok:
-        return (f"systemctl failed (exit code {res.returncode}; no systemd here?)", [],
-                f"systemctl failed (exit code {res.returncode})")
+        return (f"systemctl failed ({failure_reason(res)}; no systemd here?)", [],
+                f"systemctl failed ({failure_reason(res)})")
     units = [line.split()[0] for line in lines(res.stdout)]
     failed = lines(ctx.runner.run(["systemctl", "--failed", "--no-legend", "--plain", "--no-pager"],
                                   mutating=False).stdout)

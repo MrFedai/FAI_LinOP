@@ -47,6 +47,7 @@ from fai_linop.core.errors import BackupError, LinopError
 from fai_linop.core.module import Action, Check, Context, Module, ModuleResult, Plan, Problem, Question
 from fai_linop.core.state import COMPLETED, FAILED, SKIPPED, STARTED, private_open
 from fai_linop.core.journal import read_journal
+from fai_linop.core.runner import failure_reason
 from fai_linop.debloat.base import plan_removal
 from fai_linop.debloat.protected import ProtectedSet, broad_command, protected_set
 from fai_linop.desktop.gnome import DUMP, GNO_DOTFILE, parse_keyfile
@@ -475,7 +476,7 @@ class ResetModule(Module):
         if ctx.runner.which("dconf") is not None:
             dump = ctx.runner.run(DUMP, mutating=False)
             if not dump.ok:
-                raise BackupError(f"`dconf dump /` failed (exit code {dump.returncode})")
+                raise BackupError(f"`dconf dump /` failed ({failure_reason(dump)})")
             dump_sha = self._write(ctx, DCONF_DUMP_FILE, dump.stdout)
         self._write(ctx, PACKAGES_FILE, json.dumps({"native": plan.native, "flatpak": plan.flatpaks,
                                                     "orphans": plan.orphans}, indent=2))
@@ -523,7 +524,7 @@ class ResetModule(Module):
         res = ctx.runner.run(argv, sudo=True, timeout=3600)
         ctx.journal.record(self.id, step, COMPLETED if res.ok else FAILED, kind="package", phase="apply",
                            packages=names, rc=res.returncode, dry_run=res.dry_run or None)
-        return res.ok, "" if res.ok else f"{step}: {argv[0]} exit code {res.returncode}"
+        return res.ok, "" if res.ok else f"{step}: {argv[0]}: {failure_reason(res)}"
 
     def _shell(self, ctx: Context, plan: ResetPlan) -> tuple[bool, str]:
         user = getpass.getuser()
@@ -533,7 +534,7 @@ class ResetModule(Module):
         if plan.login_shell:
             res = ctx.runner.run(["chsh", "-s", "/bin/bash", user], sudo=True)
             if not res.ok:
-                ok, message = False, f"chsh exit code {res.returncode}"
+                ok, message = False, f"chsh: {failure_reason(res)}"
         for raw in plan.shell_paths:
             path = Path(raw)
             if ctx.dry_run:

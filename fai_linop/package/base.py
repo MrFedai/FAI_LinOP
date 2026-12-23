@@ -561,7 +561,7 @@ def run_actions(ctx: Context, module_id: str, actions: Iterable[Action]) -> Modu
             result.done.append(action.id)
             result.needs_reboot = result.needs_reboot or action.needs_reboot
             continue
-        ctx.log.error(f"{action.id}: {reason}")
+        ctx.log.error(f"{action.id}: {reason}", one_line=True)
         result.messages.append(f"{action.id}: {reason}")
         result.failed.append(action.id)
         stopped_by = stopped_by or action.id

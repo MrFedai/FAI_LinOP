@@ -26,7 +26,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from fai_linop.core.runner import CommandRunner
+from fai_linop.core.runner import CommandRunner, failure_reason
 from fai_linop.display import DisplayError, DisplayState, Identity, Target
 from fai_linop.display import Output as StateOutput
 from fai_linop.display import OutputMode as StateMode
@@ -152,7 +152,7 @@ class KScreenBackend:
     def read(self, runner: CommandRunner) -> DisplayState:
         res = runner.run(query_argv(), mutating=False, timeout=TIMEOUT)
         if not res.ok:
-            raise DisplayError(f"kscreen-doctor -j failed (exit code {res.returncode}): {res.stderr.strip()[:200]}")
+            raise DisplayError(f"kscreen-doctor -j failed ({failure_reason(res)})")
         try:
             outputs, uses_priority = parse_json(res.stdout)
         except (ValueError, TypeError, AttributeError) as exc:
@@ -169,4 +169,4 @@ class KScreenBackend:
         if err or not argv:
             return err
         res = runner.run(argv, timeout=TIMEOUT)
-        return "" if res.ok else (res.stderr.strip()[:200] or f"kscreen-doctor failed (exit code {res.returncode})")
+        return "" if res.ok else (res.stderr.strip()[:200] or f"kscreen-doctor failed ({failure_reason(res)})")
