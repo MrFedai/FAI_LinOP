@@ -240,17 +240,17 @@ class Overview:
                 reason = self._raw[module.id] = self._reason(module)
                 if not reason or self._liftable(module.id, reason):
                     try:
-                        self._detect(module)
+                        self._detect(module, ask=False)  # _fresh_answers asks for the questions, once
                     except (LinopError, OSError) as exc:
                         reason = self._raw[module.id] = f"check failed: {os_reason(exc)}"
                 self._reasons[module.id] = reason
         self._ticks()
         self._build_rows()
 
-    def _detect(self, module: Module) -> None:
+    def _detect(self, module: Module, *, ask: bool = True) -> None:
         self.ctx.facts[module.id] = module.detect(self.ctx)
         self._openable[module.id] = (bool(module.choice_group) or bool(step_items(module))
-                                     or bool(module.questions(self.ctx)))
+                                     or (ask and bool(module.questions(self.ctx))))
 
     def _liftable(self, module_id: str, reason: str) -> bool:
         return module_id in APPS_DEPENDENT and reason == APPS_DEPENDENT[module_id][0]
@@ -264,9 +264,12 @@ class Overview:
     def _apply_recommended(self) -> None:
         """The recommended set: ticks + every shown module's own answers (K-8); once more when it made a row
         applicable (Applications + Timeshift -> Snapshot). A module the set does not name gets its own default."""
-        for _ in range(2):
+        rounds = 2
+        while rounds:
             before = self.applicable()
-            self._fresh_answers(before)
+            if not self._fresh_answers(before):
+                continue  # a module failed its check and left the screen: again without it (each fails once)
+            rounds -= 1
             apply_recommended(self.profile, self.desktop, before)
             named = recommended_selection(self.desktop, before)
             for module_id in before:
@@ -278,10 +281,11 @@ class Overview:
             if self.applicable() == before:
                 break
 
-    def _fresh_answers(self, applicable: Sequence[str]) -> None:
+    def _fresh_answers(self, applicable: Sequence[str]) -> bool:
         """K-8: the answers of every module checked here (choice-group members included) are read from a scratch
         profile without their sections + the set (``fresh_profile``): question defaults, catalogue step defaults,
-        the debloat list's recommended entries. Only those keys are written into the copy; the rest stays."""
+        the debloat list's recommended entries. Only those keys are written into the copy; the rest stays.
+        False = a module's questions failed: its row says why and nothing was written."""
         modules = [m for m in self.modules if m.id in self._openable]
         sections = {m.profile_section for m in modules}
         scratch = fresh_profile(self.profile, sections, self.desktop, applicable)
@@ -290,12 +294,16 @@ class Overview:
             values = {item.id: self._step_default(ctx, module, item) for item in step_items(module)}
             try:
                 questions = module.questions(ctx)
-            except (LinopError, OSError):  # the row's open shows the error; nothing to reset here
-                questions = []
+            except (LinopError, OSError) as exc:
+                self._reasons[module.id] = self._raw[module.id] = f"check failed: {os_reason(exc)}"
+                del self._openable[module.id]
+                return False
+            self._openable[module.id] = self._openable[module.id] or bool(questions)
             values.update({q.key: q.default for q in questions if q.default is not None})  # TOML has no None
             scratch.update(module.profile_section, values)
         for name in sections:
             self.profile.update(name, scratch.section(name))
+        return True
 
     @staticmethod
     def _step_default(ctx: Context, module: Module, item: Item) -> bool:
