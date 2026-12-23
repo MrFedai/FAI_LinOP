@@ -195,7 +195,8 @@ class AppsModule(Module):
                               f"{', '.join(skipped)}")
         elif pm.family == "arch" and cyber_skipped(ctx.profile) and set(catalog.preset("cyber")) & set(sel.apps):
             plan.notes.append("BlackArch not active — cyber tools installed from the repositories")
-        plan.notes += [f"{name}: {NOT_INSTALLED}" for name in drivers]
+        plan.told = [f"{name}: {NOT_INSTALLED}" for name in drivers]
+        plan.notes += plan.told
         plan.notes += custom.notes + [n for n in pkg.notes if not n.startswith(FLATHUB_YES)]
         later = getattr(pm, "flathub_later", False)  # overview flow: its own Flathub question names the packages (V431 #1)
         if "flathub" in pkg.refused_repos and not later:  # this module asks the Flathub question: said once

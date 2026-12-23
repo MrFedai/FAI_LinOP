@@ -189,6 +189,11 @@ class _Base:
         self.ctx.journal.record(module.id, MODULE, COMPLETED, phase="resume", message=message)
         return ModuleResult(module.id, messages=[message])
 
+    def _tell(self, module: Module, plan: Plan) -> None:
+        """An empty plan is not shown, its notes neither; what the user asked for and does not get still is."""
+        for note in plan.told:
+            self.ctx.log.info(f"{module.title}: {note}", one_line=True)
+
     def _trim(self, plan: Plan) -> Plan:
         return plan if self.resume is None else self.resume.trim(plan)
 
@@ -425,6 +430,7 @@ class StagedFlow(_Base):
             ctx.journal.record(module.id, MODULE, FAILED, phase="plan", message=os_reason(exc))
             return ModuleResult(module.id, status=FAILED, messages=[f"planning failed: {os_reason(exc)}"])
         if plan.empty:
+            self._tell(module, plan)
             ctx.log.success(row_text(module.title, "already as configured, nothing to do"))
             ctx.journal.record(module.id, MODULE, COMPLETED, phase="plan", message="nothing to do")
             return ModuleResult(module.id)
@@ -564,6 +570,7 @@ class BatchFlow(_Base):
             elif not planned.empty:
                 outcome.planned.append((module, planned))
             else:
+                self._tell(module, planned)
                 outcome.results.append(ModuleResult(module.id))
         self.ui.show_plans(outcome.planned, ctx.verbose)
         if ctx.dry_run:
@@ -778,6 +785,7 @@ class OverviewFlow(BatchFlow):
             elif not planned.empty:
                 outcome.planned.append((module, planned))
             else:
+                self._tell(module, planned)
                 outcome.results.append(ModuleResult(module.id))
         self.ui.show_plans(outcome.planned, ctx.verbose)
         self._show_attention([k for _, plan in outcome.planned for k in attention(plan)])

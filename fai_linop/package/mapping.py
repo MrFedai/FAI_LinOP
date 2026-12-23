@@ -133,6 +133,7 @@ class Package:
 class Catalog:
     packages: dict[str, Package] = field(default_factory=dict)
     meta: Mapping[str, Any] = field(default_factory=dict)
+    _native_names: dict[str, frozenset[str]] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     @classmethod
     def load(cls, path: Path = PACKAGES_TOML) -> Catalog:
@@ -150,6 +151,13 @@ class Catalog:
     def group(self, name: str, *, include_optional: bool = True) -> list[str]:
         return [p.id for p in self.packages.values()
                 if name in p.groups and (include_optional or not p.optional)]
+
+    def native_names_of(self, group: str) -> frozenset[str]:
+        """Every distribution package name the group's ids map to, on any distribution (worked out once)."""
+        if group not in self._native_names:
+            names = {self.resolve(pid, column).name for pid in self.group(group) for column in DISTROS}
+            self._native_names[group] = frozenset(names - {""})
+        return self._native_names[group]
 
     def by_v25(self, name: str) -> Package | None:
         """Look up a package by its ArCoN v2.5 name (``libreoffice-fresh``, ``localsend-bin`` …) or id."""

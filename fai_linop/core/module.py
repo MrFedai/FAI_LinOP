@@ -104,6 +104,7 @@ class Plan:
     module_id: str
     actions: list[Action] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    told: list[str] = field(default_factory=list)  # the notes the user reads even when there is nothing to do
 
     @property
     def empty(self) -> bool:

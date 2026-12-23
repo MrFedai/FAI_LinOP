@@ -156,7 +156,7 @@ def graphics_driver(name: str, catalog: Catalog) -> bool:
         return GPU_GROUP in pkg.groups
     if any(name.startswith(p) or name == p.rstrip("-") for p, reason in PREFIXES if reason == GPU_REASON):
         return True
-    return any(catalog.resolve(pid, column).name == name for pid in catalog.group(GPU_GROUP) for column in COLUMNS)
+    return name in catalog.native_names_of(GPU_GROUP)
 
 
 def root_of(ctx: Context) -> Path:

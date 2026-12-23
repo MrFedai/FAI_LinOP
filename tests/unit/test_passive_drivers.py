@@ -14,6 +14,7 @@ import pytest
 
 from fai_linop.apps.catalog import AppCatalog, parse_custom_list
 from fai_linop.apps.install import AppsModule
+from fai_linop.cli import main
 from fai_linop.core.registry import default_registry
 from fai_linop.debloat.protected import LOGIN_SHELL, PROCESSES
 from fai_linop.debloat.protected import ROOT as DEBLOAT_ROOT
@@ -22,9 +23,12 @@ from fai_linop.optimize.base import ROOT as OPTIMIZE_ROOT
 from fai_linop.package.drivers import NOT_INSTALLED, DriverTable, MissingDriversModule, graphics_driver
 from fai_linop.package.drivers import ROOT as DRIVERS_ROOT
 from fai_linop.package.mapping import Catalog
-from gamekit import AMD, INTEL, TURING, game_ctx, notes, root_of, tokens
+from gamekit import AMD, INTEL, TURING, game_ctx, notes, offered, root_of, tokens
+from helpers import output
+from sysroot import SysRoot
 from test_apps_module import profile
 from test_missing_drivers import FIRMWARE_OK, INTEL_BT, LOG_BT_FAIL, LOG_OK, LSPCI, context, make_root, mutating
+from test_package_manager import fake as package_fake
 
 DISTROS = ["arch", "debian", "ubuntu", "fedora"]
 MACHINES = {"nvidia": (TURING,), "hybrid-amd": (AMD, TURING), "hybrid-intel": (INTEL, TURING)}
@@ -33,12 +37,13 @@ GPU_LOG = LOG_OK + "".join(
     for driver, path in (("i915", "i915/adlp_dmc.bin"), ("amdgpu", "amdgpu/navi21_sos.bin"),
                          ("radeon", "radeon/tahiti_mc.bin"), ("nouveau", "nvidia/ad107/gsp/booter_load-535.113.01.bin")))
 DRIVER_COMMANDS = re.compile(r"^(ubuntu-drivers|prime-select|nvidia-[a-z-]+|akmods|dkms|mokutil)$")
+CATALOG = Catalog.load()
 OWN_LIST = ["nvidia-open", "mesa", "xf86-video-amdgpu", "nvidia-driver-570", "ripgrep"]
 
 
 def driver_tokens(plan) -> set[str]:
     """argv items that name a graphics driver or a driver tool (paths by their last part)."""
-    catalog = Catalog.load()
+    catalog = CATALOG
     return {t for t in tokens(plan)
             if DRIVER_COMMANDS.match(t.rsplit("/", 1)[-1]) or graphics_driver(t, catalog)}
 
@@ -76,6 +81,24 @@ def test_driver_names_in_the_own_lists_are_reported_and_never_queued(make_ctx, t
     assert not [a for a in plan.actions if "non-free" in a.id or "nonfree" in a.id]  # no repository for a driver
     assert ctx.profile.dumps() == text  # the owner's line stays
     assert runner.executed_mutating == []
+
+
+@pytest.mark.parametrize(("command", "everything_installed"), [
+    (("plan",), True), (("plan",), False), (("apply", "--yes"), True)])
+def test_the_line_is_on_the_screen_even_when_there_is_nothing_else_to_do(tmp_path, console, paths, command,
+                                                                        everything_installed):
+    text = profile(["base"], extra=["nvidia-open"], enabled=True)
+    paths.default_profile.parent.mkdir(parents=True, exist_ok=True)
+    paths.default_profile.write_text(text, encoding="utf-8")
+    names = offered("ubuntu")
+    runner = package_fake("debian", installed=names if everything_installed else (), offered=names,
+                          programs={"sudo": "/usr/bin/sudo", "apt-get": "/usr/bin/apt-get"})
+    root = SysRoot(tmp_path / "root").os_release("ubuntu-26.04").basics().path
+    assert main(list(command), console=console, runner=runner, system="Linux", euid=1000, root=root, env={}) == 0
+    screen = output(console)
+    assert screen.count("nvidia-open: graphics drivers are not installed") == 1
+    assert ("Nothing to do." in screen or "No changes planned." in screen) is everything_installed
+    assert paths.default_profile.read_text(encoding="utf-8") == text
 
 
 def test_a_custom_list_of_drivers_only_is_not_called_empty(tmp_path):
