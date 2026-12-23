@@ -5,7 +5,8 @@ A run is ``completed`` / ``failed`` when its final run entry exists, ``aborted``
 A run whose journal cannot be read at all is ``unreadable``: listed, never resumed.
 A failed run whose failed modules all did part of their work is shown as ``partial`` (journal field ``partial``,
 v4.5.0; an older journal does not have it and reads ``failed``).
-Rollback runs say which run they undid; a run that was rolled back says by which run.
+Rollback runs say which run they undid; a run that was rolled back says by which run, and one whose rollback failed
+or was interrupted says "partly rolled back": `linop rollback` goes on with it (V6).
 """
 
 from __future__ import annotations
@@ -34,6 +35,12 @@ class RunInfo:
     rolled_back_by: str = ""
     entries: list[dict[str, Any]] = field(default_factory=list, repr=False)
     partial: bool = False  # failed, but every failed module did part of its work (V5); ``status`` stays "failed"
+    attempts: list[RunInfo] = field(default_factory=list, repr=False)  # its unfinished rollbacks, oldest first
+
+    @property
+    def partly_rolled_back_by(self) -> str:
+        """The latest rollback that failed or was interrupted half-way (V6); "" = none, or finished since."""
+        return self.attempts[-1].id if self.attempts and not self.rolled_back_by else ""
 
     @property
     def changed(self) -> bool:
@@ -92,8 +99,13 @@ def list_runs(paths: Paths) -> list[RunInfo]:
     runs = [_read_run(d) for d in sorted(root.iterdir(), reverse=True) if (d / "journal.jsonl").is_file()]
     by_id = {r.id: r for r in runs}
     for run in reversed(runs):  # oldest first, so a later rollback wins
-        if run.flow == ROLLBACK and run.status == COMPLETED and run.target in by_id:
+        if run.flow != ROLLBACK or run.target not in by_id:
+            continue
+        if run.status == COMPLETED:
             by_id[run.target].rolled_back_by = run.id
+        elif run.status in (FAILED, INTERRUPTED) and any(
+                e.get("action") == MODULE and e.get("phase") == ROLLBACK for e in run.entries):  # it reached a module
+            by_id[run.target].attempts.append(run)
     return runs
 
 

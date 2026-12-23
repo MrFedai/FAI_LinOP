@@ -67,10 +67,10 @@ class ResumePoint:
         """``links``: the interrupted run last, the runs it continued before it (``resume_chain``).
 
         Where it stopped and what it set out to do come from the last run; what is done comes from all of them, a
-        later run winning: a step it started again counts only when it completed there. A run that was rolled back
-        counts for nothing."""
+        later run winning: a step it started again counts only when it completed there. A run that was rolled back,
+        even partly, counts for nothing: its modules are planned again."""
         run = links[-1]
-        entries = [e for link in links if not link.rolled_back_by for e in link.entries]
+        entries = [e for link in links if not link.rolled_back_by and not link.attempts for e in link.entries]
         modules = list(RunState.from_entries(run.entries).planned)
         completed = set(RunState.from_entries(entries).completed) & set(modules)
         current, step = _stopped_at(run.entries)

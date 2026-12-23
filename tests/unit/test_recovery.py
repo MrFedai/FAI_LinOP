@@ -8,8 +8,11 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import shutil
+import time
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -23,12 +26,21 @@ from fai_linop.core.preflight import CheckResult, Preflight
 from fai_linop.core.registry import DEFERRED, Registry, default_registry
 from fai_linop.core.runner import FakeRunner, Result
 from fai_linop.core.state import COMPLETED, STARTED, Paths
+from fai_linop.desktop.shortcuts import rollback_settings
 from fai_linop.recovery import runs as runs_module
 from fai_linop.recovery import snapshot as snap
 from fai_linop.recovery.commands import interrupted_point, run_resume
 from fai_linop.recovery.resume import find_interrupted, resume_point
-from fai_linop.recovery.rollback import one_way_steps, packages_installed, rollback_files, rollback_run
+from fai_linop.recovery.rollback import (
+    one_way_steps,
+    packages_installed,
+    remaining,
+    rollback_files,
+    rollback_run,
+)
 from fai_linop.recovery.runs import INTERRUPTED, RunInfo, list_runs, load_run, run_info
+from fai_linop.security.base import SecurityModule
+from fai_linop.terminal import GnomeTerminalModule
 from fai_linop.ui.menu import MENU, ConsoleUI, entry_modules
 from helpers import DemoModule, output
 from test_flow import ok_preflight
@@ -689,6 +701,256 @@ def test_dry_run_rollback_restores_nothing(make_ctx, tmp_path):
     report = rollback_run(rb, registry, runs[0], runs)
     assert not report.refused
     assert (out / "a").read_text() == "A-newer" and (out / "new").exists()
+
+
+# --------------------------------------------------------------- a half-done rollback goes on (v4.5.0, V6)
+RUN_ID, TRY_1, TRY_2, TRY_3 = (f"20261129-1{n}0000-000{n}" for n in (2, 3, 4, 5))
+
+
+class Settings(Module):
+    """Three settings, each undone by its own journaled command (desktop/shortcuts.py)."""
+
+    id = "demo.settings"
+    title = "Settings"
+    order = 40
+
+    def plan(self, ctx, answers):
+        return Plan(self.id, [Action(s, f"set {s}", argv=("set", s)) for s in ("one", "two", "three")])
+
+    def apply(self, ctx, plan):
+        for a in plan.actions:
+            ctx.journal.record(self.id, f"{a.id}:previous", COMPLETED, kind="setting", phase="apply", target=a.id,
+                               restore=["restore", a.id])
+        return ModuleResult(self.id, done=[a.id for a in plan.actions])
+
+    def rollback(self, ctx, entries):
+        return rollback_settings(ctx, self.id, entries)
+
+
+def three_files_run(ctx, tmp_path):
+    """a, b and c overwritten by one module; a rollback takes them back in the order c, b, a."""
+    out = tmp_path / "out"
+    out.mkdir()
+    for name in "abc":
+        (out / name).write_text(f"{name}-original")
+    files = Files(out, {name: f"{name}-new" for name in "abc"})
+    enable(ctx, files.id)
+    batch(new_run(ctx, RUN_ID), [files])
+    return out, registry_of(files)
+
+
+def attempt(ctx, registry, run_id: str):
+    """One `linop rollback` of the run; its report, or None when it was killed."""
+    runs = list_runs(ctx.paths)
+    rb = new_run(ctx, run_id)
+    try:
+        return rollback_run(rb, registry, next(r for r in runs if r.id == RUN_ID), runs)
+    except KeyboardInterrupt:
+        return None
+    finally:
+        rb.journal.close()
+
+
+def restores(monkeypatch, *, fail: str = "", error: type[BaseException] = BackupError) -> list[str]:
+    """Record every file that is really put back; the one named ``fail`` raises ``error`` instead."""
+    seen: list[str] = []
+    real = BackupStore.restore
+
+    def restore(self, record):
+        name = Path(record.original).name
+        if name == fail:
+            raise error(f"{name}: no space left")
+        seen.append(name)
+        real(self, record)
+
+    monkeypatch.setattr(BackupStore, "restore", restore)
+    return seen
+
+
+@pytest.mark.parametrize("error", [BackupError, KeyboardInterrupt])  # failed · interrupted
+def test_second_rollback_does_only_what_is_left(make_ctx, tmp_path, monkeypatch, error):
+    ctx = make_ctx()
+    out, registry = three_files_run(ctx, tmp_path)
+    with monkeypatch.context() as patch:
+        assert restores(patch, fail="b", error=error) == []
+        attempt(ctx, registry, TRY_1)
+    assert [(out / n).read_text() for n in "abc"] == ["a-new", "b-new", "c-original"]
+    run = load_run(ctx.paths, RUN_ID)
+    assert run.partly_rolled_back_by == TRY_1 and run.rolled_back_by == ""
+    assert remaining(ctx, registry, run).steps == 2
+    seen = restores(monkeypatch)
+    report = attempt(ctx, registry, TRY_2)
+    assert report.ok and report.kept == [] and seen == ["b", "a"]  # c is not touched again
+    assert [(out / n).read_text() for n in "abc"] == ["a-original", "b-original", "c-original"]
+    run = load_run(ctx.paths, RUN_ID)
+    assert run.rolled_back_by == TRY_2 and run.partly_rolled_back_by == ""
+    assert "already rolled back" in attempt(ctx, registry, TRY_3).refused[0]
+
+
+@pytest.mark.parametrize("error", [BackupError, KeyboardInterrupt])
+@pytest.mark.parametrize("name", ["c", "a"])  # restored by the first attempt · not reached by it
+def test_a_file_changed_between_two_attempts_is_kept_and_named(make_ctx, tmp_path, monkeypatch, console, error, name):
+    ctx = make_ctx()
+    out, registry = three_files_run(ctx, tmp_path)
+    with monkeypatch.context() as patch:
+        restores(patch, fail="b", error=error)
+        attempt(ctx, registry, TRY_1)
+    mine = b"my own edit \xff\n"
+    (out / name).write_bytes(mine)
+    with monkeypatch.context() as patch:  # a second unfinished attempt does not forget it either
+        restores(patch, fail="b", error=error)
+        attempt(ctx, registry, TRY_2)
+    assert (out / name).read_bytes() == mine
+    assert cli(["rollback", RUN_ID, "-y"], console, registry=registry) == 0
+    assert (out / name).read_bytes() == mine and (out / "b").read_text() == "b-original"
+    assert f"{out / name}: changed since the earlier rollback — kept" in output(console)
+    assert load_run(ctx.paths, RUN_ID).rolled_back_by
+
+
+def test_no_command_runs_twice_for_a_setting_that_is_back(make_ctx, console):
+    ctx = make_ctx()
+    enable(ctx, Settings.id)
+    batch(new_run(ctx, RUN_ID), [Settings()])
+    registry = registry_of(Settings())
+    ctx.runner.on(["restore", "two"], returncode=1)
+    ctx.runner.calls.clear()
+    assert not attempt(ctx, registry, TRY_1).ok
+    assert [c.argv[-1] for c in ctx.runner.executed_mutating] == ["three", "two", "one"]
+    assert cli(["runs"], console) == 0 and f"partly rolled back by {TRY_1}" in output(console)
+    runner = FakeRunner(programs={"sudo": "/usr/bin/sudo"})
+    assert cli(["--dry-run", "rollback"], console, runner=runner, registry=registry) == 0
+    assert f"partly rolled back by {TRY_1}: 1 step(s) left" in output(console).splitlines()
+    assert runner.executed_mutating == []
+    ctx.runner.on(["restore", "two"], returncode=0)
+    ctx.runner.calls.clear()
+    assert attempt(ctx, registry, TRY_2).ok
+    assert [c.argv for c in ctx.runner.executed_mutating] == [("restore", "two")]
+
+
+def test_interrupted_settings_rollback_goes_on_at_the_open_step(make_ctx):
+    ctx = make_ctx()
+    enable(ctx, Settings.id)
+    batch(new_run(ctx, RUN_ID), [Settings()])
+    ctx.runner.on(["restore"], prefix=True, respond=killed_on("two"))
+    assert attempt(ctx, registry_of(Settings()), TRY_1) is None
+    assert load_run(ctx.paths, TRY_1).status == INTERRUPTED
+    ctx.runner.on(["restore"], prefix=True)
+    ctx.runner.calls.clear()
+    assert attempt(ctx, registry_of(Settings()), TRY_2).ok
+    assert [c.argv[-1] for c in ctx.runner.executed_mutating] == ["two", "one"]
+
+
+def test_a_module_undone_by_the_first_attempt_is_not_undone_again(make_ctx, tmp_path, monkeypatch):
+    ctx = make_ctx()
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "a").write_text("a-original")
+    files = Files(out, {"a": "a-new", "made": "by linop"})
+    enable(ctx, files.id, Settings.id)
+    batch(new_run(ctx, RUN_ID), [files, Settings()])
+    registry = registry_of(files, Settings())
+    with monkeypatch.context() as patch:
+        restores(patch, fail="a")
+        report = attempt(ctx, registry, TRY_1)
+    assert [r.status for r in report.results] == ["completed", "failed"] and not (out / "made").exists()
+    (out / "made").write_text("by linop")  # the same bytes, but the user's file now
+    ctx.runner.calls.clear()
+    report = attempt(ctx, registry, TRY_2)
+    assert [r.module_id for r in report.results] == [files.id] and ctx.runner.executed_mutating == []
+    assert (out / "a").read_text() == "a-original"
+    assert (out / "made").exists() and report.kept == [str(out / "made")]
+
+
+def test_file_and_undo_command_of_one_step_are_two_undo_steps(make_ctx, tmp_path):
+    class Hardened(SecurityModule):
+        id = "demo.hardened"
+        title = "Hardened"
+
+        def plan(self, ctx, answers):
+            return Plan(self.id)
+
+    ctx = make_ctx()
+    made = tmp_path / "10-linop.conf"
+    made.write_text("x")
+    run = new_run(ctx, RUN_ID)
+    run.journal.record("", "run", STARTED, phase="start", flow="batch", modules=[Hardened.id])
+    run.journal.record(Hardened.id, "write", COMPLETED, kind="file", phase="apply", path=str(made), created=True,
+                       undo=[["systemctl", "restart", "demo"]])
+    run.journal.record("", "run", COMPLETED, phase="report")
+    run.journal.close()
+
+    def remove(argv):
+        made.unlink()
+        return Result(argv, 0)
+
+    ctx.runner.on(["rm", "-f", str(made)], respond=remove)
+    ctx.runner.on(["systemctl", "restart", "demo"], returncode=1)
+    assert not attempt(ctx, registry_of(Hardened()), TRY_1).ok and not made.exists()
+    made.write_text("written by the user")
+    ctx.runner.on(["systemctl", "restart", "demo"], returncode=0)
+    ctx.runner.calls.clear()
+    report = attempt(ctx, registry_of(Hardened()), TRY_2)
+    assert report.ok and [c.argv[2:] for c in ctx.runner.executed_mutating] == [("systemctl", "restart", "demo")]
+    assert made.read_text() == "written by the user" and report.kept == [str(made)]
+
+
+@pytest.mark.parametrize("recreated", [True, False])
+def test_a_checkout_the_user_made_again_is_not_removed(make_ctx, tmp_path, monkeypatch, recreated):
+    ctx = make_ctx()
+    module = GnomeTerminalModule()
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "file").write_text("linop")
+    run = new_run(ctx, RUN_ID)
+    run.journal.record("", "run", STARTED, phase="start", flow="batch", modules=[module.id])
+    run.journal.record(module.id, "clone:checkout", COMPLETED, kind="git", phase="apply", path=str(checkout))
+    run.journal.record("", "run", COMPLETED, phase="report")
+    run.journal.close()
+    time.sleep(0.05)  # older than the first attempt
+
+    def killed(path):  # the process dies during / right after the removal, before anything is journaled
+        if recreated:
+            shutil.rmtree(path)
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr("fai_linop.terminal.shutil", SimpleNamespace(rmtree=killed))
+        assert attempt(ctx, registry_of(module), TRY_1) is None
+    time.sleep(0.05)
+    if recreated:
+        checkout.mkdir()
+        (checkout / "file").write_text("the user's own")
+    report = attempt(ctx, registry_of(module), TRY_2)
+    assert checkout.exists() is recreated and report.kept == ([str(checkout)] if recreated else [])
+
+
+def test_an_attempt_of_an_older_version_is_continued(make_ctx, tmp_path):
+    """Its journal has neither ``op`` nor ``files``: the closed module's ``done`` names still tell what is back."""
+    ctx = make_ctx()
+    enable(ctx, Settings.id)
+    batch(new_run(ctx, RUN_ID), [Settings()])
+    old = new_run(ctx, TRY_1).journal
+    old.record("", "run", STARTED, phase="start", flow="rollback", target=RUN_ID, modules=[Settings.id])
+    old.record(Settings.id, "module", STARTED, phase="rollback")
+    old.record(Settings.id, "module", "failed", phase="rollback", done=["restore:three", "restore:one"],
+               failed=["restore:two"])
+    old.record("", "run", "failed", phase="report", target=RUN_ID)
+    old.close()
+    ctx.runner.calls.clear()
+    assert attempt(ctx, registry_of(Settings()), TRY_2).ok
+    assert [c.argv[-1] for c in ctx.runner.executed_mutating] == ["two"]
+
+
+def test_a_refused_rollback_is_not_a_half_done_one(make_ctx, tmp_path):
+    ctx = make_ctx()
+    out, registry = three_files_run(ctx, tmp_path)
+    copy = Path(BackupStore(ctx.paths.backup_dir(RUN_ID), ctx.runner).records()[0].copy)
+    data = copy.read_bytes()
+    copy.write_bytes(b"bit rot")
+    assert attempt(ctx, registry, TRY_1).refused
+    assert load_run(ctx.paths, RUN_ID).partly_rolled_back_by == ""
+    copy.write_bytes(data)
+    assert attempt(ctx, registry, TRY_2).ok and (out / "a").read_text() == "a-original"
 
 
 # ===================================================================== CLI: runs / rollback / resume

@@ -28,6 +28,7 @@ from fai_linop.recovery.rollback import (
     one_way_steps,
     packages_installed,
     refusals,
+    remaining,
     rollback_run,
     snapshot_hint,
 )
@@ -53,7 +54,8 @@ def show_runs(ctx: Context, limit: int = 20) -> int:
     log.console.print(table)
     log.record("info", "runs", runs=[{"id": r.id, "status": shown_status(r)} for r in shown])
     if any(r.status == "interrupted" for r in runs[:1]):
-        log.warning(f"The newest run {runs[0].id} was interrupted: `linop resume` continues it.")
+        command = "linop rollback" if runs[0].flow == ROLLBACK else "linop resume"
+        log.warning(f"The newest run {runs[0].id} was interrupted: `{command}` continues it.")
     return int(ExitCode.OK)
 
 
@@ -75,6 +77,8 @@ def status_cell(run: RunInfo) -> str:
         extra.append(f"resumed {run.target}")
     if run.rolled_back_by:
         extra.append(f"rolled back by {run.rolled_back_by}")
+    elif run.partly_rolled_back_by:
+        extra.append(f"partly rolled back by {run.partly_rolled_back_by}")
     return shown_status(run) + (f" ({'; '.join(extra)})" if extra else "")
 
 
@@ -111,6 +115,9 @@ def preview(ctx: Context, registry: Registry, run: RunInfo, runs: list[RunInfo])
     found = refusals(run, runs, store)
     for reason in found:
         log.error(f"  refused: {reason}")
+    if run.partly_rolled_back_by and not found:  # V6: an unfinished rollback goes on with what it left
+        log.info(f"partly rolled back by {run.partly_rolled_back_by}: "
+                 f"{remaining(ctx, registry, run).steps} step(s) left")
     return found
 
 
@@ -154,6 +161,8 @@ def show_rollback(ctx: Context, report: RollbackReport) -> None:
             log.info(text)
         for message in result.messages:
             log.info(f"  {message}")
+    for path in report.kept:
+        log.warning(f"{path}: changed since the earlier rollback — kept")
     if report.packages:
         log.warning(f"{len(report.packages)} package install(s) were NOT rolled back (D6): remove them by hand "
                     "if wanted — see the list above")
