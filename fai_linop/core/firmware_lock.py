@@ -8,7 +8,8 @@ open the lock. Three rules:
   are refused; forms that only read stay free. Tools with both forms are checked against a list of the READING forms,
   so a writing option nobody listed is refused too;
 - file commands (rm, mv, cp, install, tee, truncate, ln, chmod, chown, chattr, dd of=) are refused when what they
-  write or delete is in ``/sys/firmware``, ``/boot``, ``/efi`` or ``/dev``;
+  write or delete is in ``/sys/firmware``, ``/boot``, ``/efi`` or ``/dev``; so is grub-mkconfig with such an output
+  file (printing the configuration stays free);
 - wrappers (sudo, env, timeout …) and ``sh -c "…"`` are looked through.
 
 Free on purpose: package managers and the initramfs tools (mkinitcpio, dracut, update-initramfs), which write
@@ -62,9 +63,11 @@ HDPARM_WRITES = ("--security-", "--dco-", "--trim-sector-ranges", "--fwdownload"
                  "--repair-sector", "--make-bad-sector")
 FIRMWARE_SETUP = "--firmware-setup"
 LOCAL_RTC = "set-local-rtc"
+SET_TIME = "set-time"
+GRUB_CONFIG = frozenset({"grub-mkconfig", "grub2-mkconfig"})  # with -o it writes the boot loader's configuration
 # every program name and argument that has no business in FAI_LinOP's source (tests/unit/test_firmware_lock.py)
 LOCKED_NAMES: frozenset[str] = frozenset({*ALWAYS, *READ_OPTIONS, *READ_VERBS, "hdparm", "setpci", "dd",
-                                          FIRMWARE_SETUP, LOCAL_RTC})
+                                          *GRUB_CONFIG, FIRMWARE_SETUP, LOCAL_RTC, SET_TIME})
 
 # ------------------------------------------------------------------ paths
 GUARDED: dict[str, str] = {
@@ -157,6 +160,8 @@ def _check_tool(name: str, args: list[str], base: str) -> str | None:
     elif name == "timedatectl":
         if LOCAL_RTC in args:
             why = "changes the hardware clock mode"
+        elif SET_TIME in args:
+            why = "sets the system and the hardware clock"
     elif name == "systemctl":
         # getopt accepts a shortened long option
         if any(len(a) > 3 and FIRMWARE_SETUP.startswith(a.split("=", 1)[0]) for a in args):
@@ -177,6 +182,9 @@ def _targets(name: str, args: list[str]) -> Iterable[tuple[str, bool, bool]]:
     """(path, whole tree?, writing into a stream device is fine?) for everything a file command writes or deletes."""
     if name == "dd":
         return [(a[3:], False, True) for a in args if a.startswith("of=")]
+    if name in GRUB_CONFIG:
+        options, _ = _parse(args, "o", frozenset({"output"}))
+        return [(value, False, True) for flag, value in options if flag in ("o", "output")]
     if name not in FILE_COMMANDS:
         return []
     options, operands = _parse(args, *FILE_COMMANDS[name])

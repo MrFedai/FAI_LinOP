@@ -58,6 +58,8 @@ hwclock --systo
 hwclock -uw
 timedatectl set-local-rtc 1
 timedatectl --adjust-system-clock set-local-rtc 1
+timedatectl set-time 2026-12-23
+timedatectl --no-ask-password set-time 08:00
 systemctl reboot --firmware-setup
 systemctl --firmware reboot
 mkfs /dev/sdb1
@@ -110,6 +112,12 @@ install -d -m 0700 /boot/new
 tee /boot/grub/grub.cfg
 tee -a /sys/firmware/efi/efivars/x
 truncate -s 0 /boot/initramfs-linux.img
+grub-mkconfig -o /boot/grub/grub.cfg
+grub-mkconfig -o/boot/grub/grub.cfg
+grub-mkconfig --output=/efi/grub/grub.cfg
+grub-mkconfig --output /boot/grub/grub.cfg
+grub2-mkconfig -o /boot/grub2/grub.cfg
+/usr/sbin/grub2-mkconfig -o /boot/efi/EFI/fedora/grub.cfg
 ln -s /tmp/x /boot/x
 ln -sf /tmp/x /dev/sda
 chmod 600 /boot/grub/grub.cfg
@@ -134,6 +142,8 @@ WRAPPED = [
     ["bash", "-c", "echo 1\nrm -rf '/boot/grub'"],
     ["bash", "-c", "echo x >/sys/firmware/efi/efivars/y 2>/dev/null"],
     ["bash", "-c", "cat x.img | tee /dev/sdb"],
+    ["bash", "-c", "grub-mkconfig > /boot/grub/grub.cfg"],
+    ["sudo", "--", "grub2-mkconfig", "-o", "/boot/grub2/grub.cfg"],
 ]
 
 ALLOWED = [line.split() for line in """
@@ -144,6 +154,13 @@ btrfs subvolume snapshot -r / /.snapshots/x
 systemctl reboot
 systemctl list-unit-files --full --failed --force
 timedatectl set-ntp true
+timedatectl
+timedatectl status
+timedatectl show --property=NTP
+grub-mkconfig
+grub-mkconfig -o /tmp/grub.cfg
+grub2-mkconfig --output=/dev/stdout
+grub2-mkconfig --help
 pacman -Syu --noconfirm
 pacman -S --needed efibootmgr fwupd parted os-prober
 apt-get upgrade -y
