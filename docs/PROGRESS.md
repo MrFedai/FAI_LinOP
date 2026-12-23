@@ -2612,3 +2612,50 @@ No row dropped, none added (230).
 ### Questions for the owner
 
 - None.
+
+## v4.6.0 — Consistent screen, matching documents, isolated tests (2026-12-23)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.6.0 |
+| Milestone | Closing of v4.6.0 (`docs/YOL.md`; decisions V15 – V21) |
+| Features | No new feature, question or screen |
+| Files | `fai_linop/core/` (flow, preflight, paths, log, profile), `fai_linop/apps/`, `fai_linop/ui/overview.py`, one line each in the files that print a failed step, `fai_linop/data/profile.template.toml`, `setup.sh`, `tests/unit/`, `docs/`, `CHANGELOG.md` |
+| Tests run | `ci` job: 2741 passed (UNIT TESTED) |
+| Result | Green |
+| Carried over | v4.7.0 (evidence from the real machine) |
+| Known issues | None new |
+| Next | Tag and `dev` → `main` are the owner's |
+
+### What was done
+
+- Flathub (V16, V17): one question per run; a no holds until the run ends and is not saved; after a yes only the added packages are printed.
+- Overview (V18): each module's questions are read once when the screen opens.
+- Failed steps (V19): the reason is printed in every module, Deferred ones too; a scan test keeps bare exit codes out.
+- Network check (V20): the distribution's own server first, `cloudflare.com` as the fallback.
+- Tests: a run on a fake root no longer reads the host's `/etc`.
+- Documents (V21): real example output from a simulated Ubuntu 26.04; steps that contradicted D39 or v4.4.0 corrected; `orphans` left the template, an old profile keeps it.
+
+### Evidence
+
+- `ci` job on `dev`: 2741 passed, lint green.
+
+### What is NOT tested
+
+- NATIVE NOT TESTED: the Flathub question, the failure lines and the network check in a real run; the example output comes from the unit tests' fake machine, not from a real one.
+
+### Risks
+
+- A network that blocks the distribution's server and `cloudflare.com` but allows a mirror is reported as "no network".
+
+### Deviations from the rules
+
+- None.
+
+### Registry comparison
+
+No row dropped, none added (230).
+
+### Questions for the owner
+
+- None.

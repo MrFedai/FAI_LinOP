@@ -3,6 +3,22 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
+## 4.6.0 — 2026-12-23
+
+A consistent screen, documents that match it, isolated tests. No new feature, no new question. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2741 passed. NATIVE NOT TESTED: the changes below in a real terminal run.
+
+### Changed
+- **Flathub is asked once per run:** a "no" in Applications also holds at the summary, which names the apps it skips. The "no" is not saved; the next run may ask again.
+- **After the Flathub "yes" only the new packages are printed** (`+ flatpak`), not the whole install line again.
+- **The network check starts with your distribution's own server** (Arch, Debian, Ubuntu, Fedora), then `cloudflare.com`. Before, every distribution tried `archlinux.org` first.
+- **The profile template has no `orphans` key any more:** FAI_LinOP does not remove orphans during setup. An older profile that has the key stays valid and keeps it.
+
+### Fixed
+- **A failed step says why:** the last error line stands next to the exit code (or "timed out", "not found"), on one terminal line; the log file keeps the full text.
+- **The overview screen reads each module's questions once** when it opens, not twice.
+- **Documents match the screen:** the example output in `docs/USAGE.md` is real 4.6.0 output; the test steps, `docs/INSTALL.md` and `setup.sh` describe the overview screen and the recommended ticks as they are since 4.4.0.
+- **Tests no longer read the `/etc` of the machine they run on.**
+
 ## 4.5.0 — 2026-12-23
 
 Safer runs and a safer way back: rollback, resume and command timeouts finish what they start. No new feature. Evidence: unit tests (FakeRunner, `tmp_path`; the timeout tests stop real child processes), `ci` job 2720 passed. NATIVE NOT TESTED: every change below on a real system.
