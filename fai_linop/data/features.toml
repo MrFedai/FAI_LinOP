@@ -1092,7 +1092,7 @@ migration = "new (FAI_LinOP addition, v4.1.0 1.3)"
 reversible = "no"
 module = "package/drivers.py (hardware.drivers) + detect/drivers.py + data/drivers.toml"
 tests = "unit (FakeRunner, tmp_path); native by the owner (D20)"
-notes = "v4.1.0 1.3: staged flow passes it over with 'no missing driver' (nothing asked) or with the report when nothing is installable; otherwise one yes naming the packages, install, verify (installed / reboot needed). nouveau-driven NVIDIA is not missing. Ubuntu's ubuntu-drivers is not a source (it suggests proprietary GPU and DKMS packages). UNIT TESTED: tests/unit/test_missing_drivers.py (lspci / lsusb / kernel-log fixtures, four distributions). Package names NATIVE NOT VERIFIED (the plan checks them against the repositories). NATIVE NOT TESTED"
+notes = "v4.1.0 1.3: staged flow passes it over with 'no missing driver' (nothing asked) or with the report when nothing is installable; otherwise one yes naming the packages, install, verify (installed / reboot needed). nouveau-driven NVIDIA is not missing. Ubuntu's ubuntu-drivers is not a source (it suggests proprietary GPU and DKMS packages). UNIT TESTED: tests/unit/test_missing_drivers.py (lspci / lsusb / kernel-log fixtures, four distributions). Package names NATIVE NOT VERIFIED (the plan checks them against the repositories). v4.7.0: graphics firmware (Intel, AMD, NVIDIA) is reported, never installed; Wi-Fi, Bluetooth and audio rules unchanged; a graphics driver named in packages.extra or the custom list is reported, not installed. UNIT TESTED: tests/unit/test_passive_drivers.py (scan of every flow module, four distributions, NVIDIA and hybrid machines). NATIVE NOT TESTED"
 
 
 [[feature]]

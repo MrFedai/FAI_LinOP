@@ -15,6 +15,7 @@ bound, or whose firmware failed to load, gets the package that fixes it from the
 A working driver is never replaced or removed: the module only installs, and only for a missing finding.
 Package installs are not rolled back (D6). Ubuntu's ``ubuntu-drivers`` is not used as a source: what it suggests
 is proprietary GPU drivers and DKMS packages, both excluded by D38 a / 1.3.
+Graphics firmware (rules with ``report_only``) is reported, never installed (owner 2026-12-23, V29).
 """
 
 from __future__ import annotations
@@ -26,12 +27,17 @@ from typing import Any
 
 from fai_linop.core.module import Check, Context, Module, ModuleResult, Plan, Problem
 from fai_linop.core.state import SKIPPED
+from fai_linop.debloat.protected import PREFIXES, bare_name
 from fai_linop.detect.drivers import DriverState, Signal, detect_driver_state
 from fai_linop.fonts.manager import distribution, package_manager, unsupported_family
 from fai_linop.package import PackageManager
+from fai_linop.package.mapping import Catalog
 
 DRIVERS_TOML = Path(__file__).resolve().parent.parent / "data" / "drivers.toml"
 COLUMNS = ("arch", "debian", "ubuntu", "fedora")
+GPU_GROUP = "gpu"  # the driver packages of data/packages.toml
+GPU_REASON = "GPU driver"  # debloat/protected.py PREFIXES
+NOT_INSTALLED = "graphics drivers are not installed (D38)"
 SURVEY = "hardware.drivers.survey"  # ctx.facts cache of the read-only survey
 ROOT = "hardware.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
 NO_MISSING = "no missing driver"
@@ -47,6 +53,7 @@ class Rule:
     pci: tuple[tuple[str, str], ...] = ()  # (vendor hex, class prefix hex)
     usb: tuple[tuple[str, str], ...] = ()  # (vendor hex, lsusb -t class name)
     packages: dict[str, str] = field(default_factory=dict, compare=False, hash=False)
+    report_only: bool = False  # graphics: named in the report, never installed (V29)
 
     def matches(self, signal: Signal) -> bool:
         if signal.firmware:
@@ -79,7 +86,7 @@ class DriverTable:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
         detect = data.get("detect", {})
         rules = tuple(Rule(r["id"], r["title"], tuple(r.get("firmware", ())), _pairs(r.get("pci", [])),
-                           _pairs(r.get("usb", [])), {c: r[c] for c in COLUMNS if r.get(c)})
+                           _pairs(r.get("usb", [])), {c: r[c] for c in COLUMNS if r.get(c)}, bool(r.get("report_only")))
                       for r in data.get("rule", []))
         return cls(rules, tuple(detect.get("pci_classes", ())), tuple(detect.get("usb_classes", ())),
                    tuple(detect.get("usb_rule_classes", ())), tuple(detect.get("optional_firmware", ())))
@@ -120,6 +127,7 @@ class Survey:
     pending: dict[str, list[str]] = field(default_factory=dict)  # package already installed: reboot / newer one
     unavailable: dict[str, list[str]] = field(default_factory=dict)  # not offered by the repositories
     unknown: list[str] = field(default_factory=list)  # findings without a package, one line each
+    reported: list[str] = field(default_factory=list)  # graphics findings: never installed (V29), one line each
 
     @property
     def missing(self) -> bool:
@@ -127,12 +135,28 @@ class Survey:
 
     def lines(self) -> list[str]:
         out = [f"no package known, reported: {line}" for line in self.unknown]
+        out += self.reported
         out += [f"{pkg} is not in the {self.column} repositories (FAI_LinOP adds no repository), reported: "
                 f"{'; '.join(labels)}" for pkg, labels in self.unavailable.items()]
         out += [f"{pkg} is already installed: reboot, or a newer {pkg} is needed — {'; '.join(labels)}"
                 for pkg, labels in self.pending.items()]
         out += list(self.state.problems)
         return out
+
+
+def graphics_driver(name: str, catalog: Catalog) -> bool:
+    """``name`` (a logical id or a distribution package) belongs to the graphics driver stack: FAI_LinOP installs none
+    of it (D38; owner 2026-12-23, V28). The ``gpu`` group of data/packages.toml — its ids and the names it maps to —
+    plus the "GPU driver" prefixes of the protected list (``nvidia-driver-570``)."""
+    name = bare_name(name)
+    if not name:
+        return False
+    pkg = catalog.by_v25(name)
+    if pkg is not None:
+        return GPU_GROUP in pkg.groups
+    if any(name.startswith(p) or name == p.rstrip("-") for p, reason in PREFIXES if reason == GPU_REASON):
+        return True
+    return any(catalog.resolve(pid, column).name == name for pid in catalog.group(GPU_GROUP) for column in COLUMNS)
 
 
 def root_of(ctx: Context) -> Path:
@@ -157,6 +181,10 @@ def survey(ctx: Context, *, fresh: bool = False, table: DriverTable | None = Non
     out.column = pm.column if pm is not None else ""
     for signal in state.signals:
         rule = table.match(signal)
+        if rule is not None and rule.report_only:
+            out.findings.append(Finding(signal, rule))
+            out.reported.append(f"{signal.label}: {signal.reason} ({rule.title}: reported, not installed)")
+            continue
         package = rule.packages.get(out.column, "") if rule is not None else ""
         out.findings.append(Finding(signal, rule, package))
         if rule is None:

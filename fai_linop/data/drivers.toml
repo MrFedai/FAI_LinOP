@@ -12,6 +12,8 @@
 #   firmware = path prefixes under /lib/firmware the kernel failed to load
 #   pci      = ["vendor/class-prefix"]  hex, e.g. "8086/0280" (Intel, Wi-Fi) — unbound, or Wi-Fi without phy
 #   usb      = ["vendor/Class name"]    lsusb -t class, e.g. "8087/Wireless" — unbound, or Bluetooth without hci
+# report_only = true (owner 2026-12-23, V29): graphics firmware is named in the report and never installed; the
+# package names of such a rule only tell the owner what the distribution calls it.
 # No package rule exists for an unbound GPU on purpose: the open driver ships with the kernel (D38 b).
 # Package names: NATIVE NOT VERIFIED here; `available()` checks them against the repositories at plan time.
 
@@ -68,6 +70,7 @@ fedora = "alsa-sof-firmware"
 
 [[rule]]
 id = "intel-graphics"
+report_only = true
 title = "Intel graphics firmware (GuC / HuC / DMC)"
 firmware = ["i915/", "xe/"]
 arch = "linux-firmware-intel"
@@ -119,6 +122,7 @@ fedora = "brcmfmac-firmware"
 
 [[rule]]
 id = "amdgpu"
+report_only = true
 title = "AMD graphics firmware (amdgpu)"
 firmware = ["amdgpu/"]
 arch = "linux-firmware-amdgpu"
@@ -128,6 +132,7 @@ fedora = "amd-gpu-firmware"
 
 [[rule]]
 id = "radeon"
+report_only = true
 title = "AMD graphics firmware (radeon)"
 firmware = ["radeon/"]
 arch = "linux-firmware-radeon"
@@ -137,6 +142,7 @@ fedora = "amd-gpu-firmware"
 
 [[rule]]
 id = "nvidia-firmware"
+report_only = true
 title = "NVIDIA GPU firmware for the open nouveau driver (no driver change)"
 firmware = ["nvidia/"]
 arch = "linux-firmware-nvidia"

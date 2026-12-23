@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from fai_linop.core.profile import APP_GROUPS, LEGACY_APP_GROUPS
+from fai_linop.package.drivers import graphics_driver
 from fai_linop.package.mapping import DISTROS, Catalog, Resolution
 
 APPS_TOML = Path(__file__).resolve().parent.parent / "data" / "apps.toml"
@@ -248,6 +249,7 @@ class CustomList:
     path: Path | None = None
     ids: list[str] = field(default_factory=list)  # logical ids of data/packages.toml
     names: list[str] = field(default_factory=list)  # not in the table: only the exact repository name, never AUR
+    drivers: list[str] = field(default_factory=list)  # graphics drivers: reported, never installed (D38, V28)
     notes: list[str] = field(default_factory=list)
 
 
@@ -256,7 +258,8 @@ def parse_custom_list(text: str, catalog: Catalog, *, source: str = "custom list
 
     A logical id (or its ArCoN v2.5 name, e.g. ``localsend-bin``) goes through the mapping table. Anything else is
     kept as a literal name that the planner installs only when the distribution's repositories offer exactly that
-    name — otherwise it is reported (SYS-040: never guessed, never sent to the AUR).
+    name — otherwise it is reported (SYS-040: never guessed, never sent to the AUR). A graphics driver is set apart:
+    never installed, reported (V28).
     """
     out = CustomList()
     for number, raw in enumerate(text.splitlines(), start=1):
@@ -272,13 +275,15 @@ def parse_custom_list(text: str, catalog: Catalog, *, source: str = "custom list
             out.notes.append(f"{source} line {number}: '{token}' is not a package id — skipped")
             continue
         pkg = catalog.by_v25(token)
-        if pkg is not None:
+        if graphics_driver(token, catalog):
+            out.drivers.append(token)
+        elif pkg is not None:
             if pkg.id != token:
                 out.notes.append(f"{source}: {token} is the v2.5 name of {pkg.id}")
             out.ids.append(pkg.id)
         else:
             out.names.append(token)
-    out.ids, out.names = dedupe(out.ids), dedupe(out.names)
+    out.ids, out.names, out.drivers = dedupe(out.ids), dedupe(out.names), dedupe(out.drivers)
     if out.names:
         out.notes.append(f"{source}: {', '.join(out.names)} not in data/packages.toml — installed only by that "
                          "exact name from the distribution repositories, otherwise reported")
@@ -300,6 +305,6 @@ def read_custom_list(setting: str, catalog: Catalog, *, base_dir: Path) -> Custo
         return CustomList(path, notes=[f"custom list {path} cannot be read ({exc}) — skipped"])
     out = parse_custom_list(text, catalog, source=f"custom list {path.name}")
     out.path = path
-    if not out.ids and not out.names:
+    if not out.ids and not out.names and not out.drivers:
         out.notes.append(f"custom list {path} is empty or holds only comments")
     return out

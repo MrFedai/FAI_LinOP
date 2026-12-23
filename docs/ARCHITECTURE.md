@@ -273,7 +273,9 @@ FAI_LinOP never installs, changes or removes a driver (D38 a); the one exception
 - `data/drivers.toml`: rules (firmware prefix · PCI vendor/class · USB vendor/class) → one package per column
   (arch / debian / ubuntu / fedora). No rule / no column = "no package known, reported"; a name the repositories do
   not offer is reported (no repository added, no AUR, no Flathub). No GPU device rule: the open driver ships with the
-  kernel; nouveau-driven NVIDIA is not missing. Ubuntu's `ubuntu-drivers` is not a source (proprietary GPU / DKMS).
+  kernel; nouveau-driven NVIDIA is not missing. Graphics firmware rules (`report_only`) are reported, never installed;
+  a graphics driver in `packages.extra` / `packages.custom_file` is reported by `apps.install`, never queued (v4.7.0).
+  Ubuntu's `ubuntu-drivers` is not a source (proprietary GPU / DKMS).
 - Flow: nothing missing → passed over with "no missing driver" (`skip_reason`, nothing asked); missing but nothing
   installable → passed over with the report; otherwise one yes (default no) naming the packages → one native install
   (`needs_reboot`) → verify (installed; "reboot needed" while the device still waits). Only installs: `removes` is

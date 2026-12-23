@@ -40,6 +40,7 @@ from fai_linop.package.base import (
     progress_parser,
     run_actions,
 )
+from fai_linop.package.drivers import NOT_INSTALLED, graphics_driver
 from fai_linop.package.flatpak import UNREACHABLE_NOTE
 from fai_linop.security.blackarch import blackarch_active, cyber_skipped
 from fai_linop.ui.progress import Feed, follow
@@ -157,6 +158,10 @@ class AppsModule(Module):
         skipped = self._skip_cyber(ctx, pm, sel, catalog)
         custom = read_custom_list(ctx.profile.setting("packages", "custom_file"), catalog.packages,
                                   base_dir=ctx.profile.path.parent)
+        # a graphics driver in the owner's own lists is never installed; the profile line stays (D38, V28)
+        drivers = [i for i in sel.loose if graphics_driver(i, catalog.packages)]
+        sel.loose = [i for i in sel.loose if i not in drivers]
+        drivers = dedupe([*drivers, *custom.drivers])
         # apps this distro does not package are not offered (owner 2026-11-29): left out of the queue, log file only
         states = inventory(catalog, pm)
         absent = sorted(a for a in sel.apps if a in states and states[a].not_packaged)
@@ -190,6 +195,7 @@ class AppsModule(Module):
                               f"{', '.join(skipped)}")
         elif pm.family == "arch" and cyber_skipped(ctx.profile) and set(catalog.preset("cyber")) & set(sel.apps):
             plan.notes.append("BlackArch not active — cyber tools installed from the repositories")
+        plan.notes += [f"{name}: {NOT_INSTALLED}" for name in drivers]
         plan.notes += custom.notes + [n for n in pkg.notes if not n.startswith(FLATHUB_YES)]
         later = getattr(pm, "flathub_later", False)  # overview flow: its own Flathub question names the packages (V431 #1)
         if "flathub" in pkg.refused_repos and not later:  # this module asks the Flathub question: said once
