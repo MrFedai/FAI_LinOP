@@ -137,3 +137,53 @@ def test_reflector_failure_keeps_old_mirrorlist_and_still_upgrades(make_ctx, tmp
     assert m.mirrorlist.read_text() == "Server = https://old.example/$repo\n"
     assert result.status == "partial" and "mirrors.rank" in result.failed
     assert any("keeping the old mirrorlist" in msg for msg in result.messages)
+
+
+# ------------------------------------------------------------------ v4.5.0 V10: ranking optional, removing the lock required
+def ran(ctx, word):
+    return any(word in c.argv for c in ctx.runner.calls)
+
+
+@pytest.mark.parametrize("keyring", [False, True])
+def test_reflector_failure_after_a_stale_lock_still_upgrades(make_ctx, tmp_path, keyring):
+    ctx = locked(make_ctx, tmp_path, reflector=True)
+    m = module(tmp_path)
+    m.mirrorlist.write_text("Server = https://old.example/$repo\n")
+    ctx.runner.on(["reflector"], prefix=True, returncode=1, stderr="reflector: no mirrors")
+    plan = m.plan(ctx, {"remove_stale_lock": True, "mirrors": True, "keyring": keyring})
+    assert [a.id for a in plan.actions[:3]] == ["pacman.unlock", "mirrors.backup", "mirrors.rank"]
+    result = m.apply(ctx, plan)
+    assert ran(ctx, "-Su" if keyring else "-Syu"), "the upgrade must still run"
+    assert m.mirrorlist.read_text() == "Server = https://old.example/$repo\n"
+    assert result.status == "partial" and result.failed == ["mirrors.rank"]
+    assert any("keeping the old mirrorlist" in msg for msg in result.messages)
+
+
+@pytest.mark.parametrize("reflector", [False, True])
+def test_a_lock_that_cannot_be_removed_stops_the_upgrade(make_ctx, tmp_path, reflector):
+    ctx = locked(make_ctx, tmp_path, reflector=reflector)
+    m = module(tmp_path)
+    ctx.runner.on(["rm"], prefix=True, returncode=1, stderr="rm: Operation not permitted")
+    plan = m.plan(ctx, {"remove_stale_lock": True, "mirrors": True, "keyring": False})
+    result = m.apply(ctx, plan)
+    assert not ran(ctx, "-Syu") and not any("--save" in c.argv for c in ctx.runner.calls)
+    assert result.status == "failed" and result.failed == ["pacman.unlock"]
+    left_out = [msg for msg in result.messages if "not run because pacman.unlock failed" in msg]
+    assert len(left_out) == len(plan.actions) - 1
+
+
+def test_reflector_failure_after_the_upgrade_restores_the_old_mirrorlist(make_ctx, tmp_path):
+    from fai_linop.core.runner import Result
+
+    ctx = locked(make_ctx, tmp_path, lock=False)  # reflector is installed by this run: ranking comes last
+    m = module(tmp_path)
+    m.mirrorlist.write_text("Server = https://old.example/$repo\n")
+
+    def broken_reflector(argv):
+        m.mirrorlist.write_text("")
+        return Result(argv, 1, "", "reflector: no mirrors")
+
+    ctx.runner.on(["reflector"], prefix=True, respond=broken_reflector)
+    result = m.apply(ctx, m.plan(ctx, {"mirrors": True, "keyring": False}))
+    assert m.mirrorlist.read_text() == "Server = https://old.example/$repo\n" and ran(ctx, "-Syu")
+    assert result.failed == ["mirrors.rank"]

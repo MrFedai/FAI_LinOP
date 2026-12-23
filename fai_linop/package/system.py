@@ -30,6 +30,8 @@ from fai_linop.package.base import run_actions
 
 ROOT = "system.root"  # ctx.facts: system root ("/"; tests point it into tmp_path)
 BUSY = "pacman is running in another process — upgrade skipped"
+KEPT_MIRRORS = "mirror ranking failed, keeping the old mirrorlist"
+MIRROR_STEPS = ("mirrors.backup", "mirrors.rank")  # pacman.mirror_actions(), always side by side
 
 
 def _is_arch(ctx: Context) -> bool:
@@ -39,6 +41,13 @@ def _is_arch(ctx: Context) -> bool:
 
 def _db_lock(ctx: Context) -> Path:
     return sys_path(ctx, pacman.DB_LOCK, root_key=ROOT)
+
+
+def _add(result: ModuleResult, part: ModuleResult) -> None:
+    result.done += part.done
+    result.failed += part.failed
+    result.messages += part.messages
+    result.needs_reboot = result.needs_reboot or part.needs_reboot
 
 
 class BaseSystemModule(Module):
@@ -101,10 +110,13 @@ class BaseSystemModule(Module):
         return plan
 
     def apply(self, ctx: Context, plan: Plan) -> ModuleResult:
-        if [a.id for a in plan.actions[:2]] == ["mirrors.backup", "mirrors.rank"] and len(plan.actions) > 2:
-            result = self._apply_ranking_first(ctx, plan)
+        at = next((i for i, a in enumerate(plan.actions) if a.id == "mirrors.backup"), None)
+        if at is not None and len(plan.actions) > at + len(MIRROR_STEPS):  # ranking first, the upgrade after it
+            result = self._apply_ranking_first(ctx, plan, at)
         else:
             result = PackageManager.apply(ctx, plan)
+            if "mirrors.rank" in result.failed:
+                self._keep_old_mirrorlist(ctx, result)
         if "mirrors.rank" in result.done and not ctx.dry_run and self.mirrorlist.is_file():
             top = pacman.top_mirrors(self.mirrorlist.read_text(encoding="utf-8"))
             if top:
@@ -113,27 +125,34 @@ class BaseSystemModule(Module):
                     ctx.log.info(f"  {number:>2}. {url}" + ("  <- active" if number == 1 else ""))
         return result
 
-    def _apply_ranking_first(self, ctx: Context, plan: Plan) -> ModuleResult:
-        """Mirror ranking is optional: when it fails the old mirrorlist comes back and the upgrade still runs."""
-        head = run_actions(ctx, plan.module_id, plan.actions[:2])
-        if head.failed:
-            record = ctx.backup.get(self.mirrorlist)
-            if record is not None:
-                try:
-                    ctx.backup.restore(record)
-                except (LinopError, OSError) as exc:
-                    ctx.log.warning(f"mirrorlist not restored: {exc}")
-            ctx.log.warning("mirror ranking failed, keeping the old mirrorlist")
-        rest = PackageManager.apply(ctx, Plan(plan.module_id, actions=plan.actions[2:]))
+    def _apply_ranking_first(self, ctx: Context, plan: Plan, at: int) -> ModuleResult:
+        """Mirror ranking (``plan.actions[at:]``) is optional: when it fails the old mirrorlist comes back and the
+        upgrade still runs. What stands before it (removing the stale lock) is required: when that fails nothing
+        else runs, every later pacman step would fail on the lock (v4.5.0, V10)."""
+        end = at + len(MIRROR_STEPS)
         result = ModuleResult(plan.module_id)
-        result.done = head.done + rest.done
-        result.failed = head.failed + rest.failed
-        result.messages = head.messages + rest.messages
-        result.needs_reboot = head.needs_reboot or rest.needs_reboot
-        if head.failed:
-            result.messages.append("mirror ranking failed, keeping the old mirrorlist")
+        lead = run_actions(ctx, plan.module_id, plan.actions[:at])
+        _add(result, lead)
+        if lead.failed:
+            result.messages += [f"{a.id}: not run because {lead.failed[0]} failed" for a in plan.actions[at:]]
+        else:
+            ranking = run_actions(ctx, plan.module_id, plan.actions[at:end])
+            _add(result, ranking)
+            if ranking.failed:
+                self._keep_old_mirrorlist(ctx, result)
+            _add(result, PackageManager.apply(ctx, Plan(plan.module_id, actions=plan.actions[end:])))
         result.status = (FAILED if not result.done else "partial") if result.failed else COMPLETED
         return result
+
+    def _keep_old_mirrorlist(self, ctx: Context, result: ModuleResult) -> None:
+        record = ctx.backup.get(self.mirrorlist)
+        if record is not None:
+            try:
+                ctx.backup.restore(record)
+            except (LinopError, OSError) as exc:
+                ctx.log.warning(f"mirrorlist not restored: {exc}")
+        ctx.log.warning(KEPT_MIRRORS)
+        result.messages.append(KEPT_MIRRORS)
 
     def verify(self, ctx: Context, plan: Plan) -> list[Check]:
         if ctx.dry_run:
