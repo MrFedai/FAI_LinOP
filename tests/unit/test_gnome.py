@@ -32,10 +32,14 @@ PROGRAMS = {"dconf": "/usr/bin/dconf", "gsettings": "/usr/bin/gsettings",
             "gnome-extensions": "/usr/bin/gnome-extensions", "yay": "/usr/bin/yay"}
 
 
+# what every used GNOME session has: an empty database is refused (v4.5.0, V7)
+USED = "[org/gnome/shell]\nwelcome-dialog-last-shown-version='49.0'\n"
+
+
 class Dconf:
     """Fake dconf database + gsettings / gnome-extensions of a GNOME session."""
 
-    def __init__(self, text: str = "", *, enabled=(), shell_knows=True, accent="blue"):
+    def __init__(self, text: str = USED, *, enabled=(), shell_knows=True, accent="blue"):
         self.db = parse_keyfile(text)
         self.accent = accent
         self.enabled = list(enabled)
@@ -400,6 +404,47 @@ def test_failed_load_says_how_to_get_the_app_folders_back(make_ctx, tmp_path):
     message = " ".join(result.messages)
     assert "linop rollback" in message and str(ctx.backup.root / "dconf-dump.ini") in message
     assert (ctx.backup.root / "dconf-dump.ini").stat().st_mode & 0o777 == 0o600  # v4.1.2 #203: the dump is private
+
+
+# ------------------------------------------------------------------ v4.5.0 V7: no reset / load without a good backup
+def changed(dconf):
+    return [c for c in dconf.log if c[:2] in (("dconf", "reset"), ("dconf", "load"))]
+
+
+def test_short_written_backup_loads_nothing(make_ctx, tmp_path, monkeypatch):
+    import io
+
+    from fai_linop.desktop import gnome
+
+    class ShortFile(io.FileIO):
+        """A full disk: only the first half of the dump arrives."""
+
+        def write(self, data):
+            super().write(bytes(data)[: len(data) // 2])
+            return len(data)
+
+    def short_open(path, mode="r", **kw):
+        return io.TextIOWrapper(io.BufferedWriter(ShortFile(path, "w", opener=kw["opener"])), encoding=kw["encoding"])
+
+    monkeypatch.setattr(gnome, "open", short_open, raising=False)
+    ctx, dconf = gnome_ctx(make_ctx, tmp_path)
+    before = render_keyfile(dconf.db)
+    _, result, _ = run(module_for(tmp_path), ctx)
+    assert changed(dconf) == [] and render_keyfile(dconf.db) == before
+    assert result.status != "completed" and "does not read back as written" in " ".join(result.messages)
+    assert not [e for e in ctx.journal.entries if e["action"] == "dconf:backup"]
+
+
+@pytest.mark.parametrize("dump", ["", "\n"])
+def test_empty_dump_loads_nothing(make_ctx, tmp_path, dump):
+    class EmptyDump(Dconf):
+        def handle(self, argv, data):
+            return Result(argv, 0, dump) if argv == ("dconf", "dump", "/") else super().handle(argv, data)
+
+    ctx, dconf = gnome_ctx(make_ctx, tmp_path, dconf=EmptyDump())
+    _, result, _ = run(module_for(tmp_path), ctx)
+    assert changed(dconf) == []
+    assert result.status != "completed" and "dconf dump / is empty" in " ".join(result.messages)
 
 
 def test_second_run_has_nothing_to_load(make_ctx, tmp_path):

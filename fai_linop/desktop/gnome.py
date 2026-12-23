@@ -435,16 +435,21 @@ class GnomeModule(DesktopModule):
         dump = ctx.runner.run(DUMP, mutating=False)
         if not dump.ok:
             return StepOutcome(False, f"dconf dump / failed (exit code {dump.returncode}): no backup, nothing loaded")
+        if not dump.stdout.strip():
+            return StepOutcome(False, "dconf dump / is empty: no backup of your settings, nothing loaded")
         current = parse_keyfile(dump.stdout)
         previous = {f"{s}/{k}": current.get(s, {}).get(k) for s, keys in action.keys.items() for k in keys}
         folders = {s: keys for s, keys in current.items() if is_app_folders(s)}
         path = ctx.backup.root / "dconf-dump.ini"
+        digest = hashlib.sha256(dump.stdout.encode()).hexdigest()
         if not ctx.dry_run:
             path.parent.mkdir(parents=True, exist_ok=True)
             with open(path, "w", encoding="utf-8", opener=private_open) as fh:
                 fh.write(dump.stdout)
+            if hashlib.sha256(path.read_bytes()).hexdigest() != digest:  # V7: no reset / load without a good backup
+                return StepOutcome(False, f"{path} does not read back as written: no backup, nothing loaded")
         ctx.journal.record(module_id, "dconf:backup", COMPLETED, kind="dconf", phase="apply", path=str(path),
-                           sha256=hashlib.sha256(dump.stdout.encode()).hexdigest(), previous=previous,
+                           sha256=digest, previous=previous,
                            app_folders=folders, dry_run=ctx.dry_run or None)
         res = ctx.runner.run(["dconf", "reset", "-f", f"/{APP_FOLDERS}/"])
         if not res.ok:
