@@ -7,7 +7,7 @@ All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachange
 
 **Version numbers start again.** 1.0.0 is the same program as 4.7.1; only the number and the documents changed. It is newer than every 4.x release. 4.x is the old series and is not used again; its tags are named `archive-v4.x`.
 
-The latest fix, from 4.7.1: a run of plain `linop` or `linop -m NAME` writes its journal, so it can be rolled back and resumed. NATIVE NOT TESTED.
+The latest fix, from 4.7.1: a run of plain `linop` or `linop -m NAME` writes its journal, so it can be rolled back and resumed. NATIVE TESTED on the owner's Ubuntu 26.04 laptop (2026-12-24): a plain `linop` run is listed, a rollback that failed half-way was finished by the next one, and both changed settings came back. NATIVE NOT TESTED: `linop resume`.
 
 ## 4.7.1 — 2026-12-24
 

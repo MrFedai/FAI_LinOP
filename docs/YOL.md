@@ -59,7 +59,7 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 <!-- yol:tablo -->
 | Sürüm | Liste | Durum | Tema |
 |---|---|---|---|
-| v1.0.0 | — | bitti | numara sıfırlandı; kod 4.7.1 ile aynı |
+| v1.0.0 | — | bitti | numara sıfırlandı; kod 4.7.1 ile aynı; native N1–N15 geçti |
 | v1.1.0 | `~/fai_notes/fai-linop/V110_LISTE.md` | taslak | laptop denetimi (LED, fan, oyun modu), BlackArch Docker'sız, temiz ekran |
 <!-- /yol:tablo -->
 

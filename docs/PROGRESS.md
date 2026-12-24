@@ -2775,3 +2775,25 @@ No row dropped, none added (231). REC-010 updated.
 ### Questions for the owner
 
 - None.
+
+### Native repeat — 2026-12-24, version 1.0.0, commit 4aa191c
+
+Same code as 4.7.1. Steps N3, N5, N6, N8 – N13 and N15 again on the owner's laptop (Ubuntu 26.04, GNOME on Wayland), run
+by the Claude session at the owner's request, the sudo password typed by the owner. Before each rollback a dry run had to
+name the run of N5, otherwise the test would have stopped.
+
+| Step | Result |
+|---|---|
+| N5, N6, N8 | PASS: both rows done, both settings back, second run "Nothing to do." |
+| N9 | PASS: names run 20261224-232004-5e3d (the run of N5); GNOME row undone, one failed row with "Permission denied" for the locked folder |
+| N10 | PASS: the run of N5 is listed, flow `overview`, "partly rolled back by" |
+| N11 | PASS: "1 step(s) left", then done |
+| N12 | PASS: the Terminator file ends with `# native test`, the font is `Monospace 11`, both as before the run |
+| N13, N15 | PASS: settings applied again; the report says `terminal.terminator` and `desktop.gnome` completed |
+
+With the first pass, all 15 steps have passed: 10 with 4.7.0, the other five with 1.0.0.
+
+- NOT TESTED: the live apply list (N5 ran in numbered mode again), `linop resume`. An earlier attempt the same evening
+  ended when its terminal was closed at the password prompt; nothing had been applied, `linop runs` shows it as interrupted.
+- Seen, cause not looked into: between N5 and N13 the order of the GNOME app grid (`app-picker-layout`) changed. It is not a key
+  FAI_LinOP plans or shows, and the rollback did not bring it back. The old order was put back by hand.
