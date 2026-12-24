@@ -5,7 +5,11 @@ All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachange
 
 ## 1.0.0 — 2026-12-24
 
-**Version numbers start again: this release follows 4.7.0.** 4.x is the old series and is not used again; its tags are named `archive-v4.x`. In this file "before 1.0.0" includes every 4.x release.
+**Version numbers start again.** 1.0.0 is the same program as 4.7.1; only the number and the documents changed. It is newer than every 4.x release. 4.x is the old series and is not used again; its tags are named `archive-v4.x`.
+
+The latest fix, from 4.7.1: a run of plain `linop` or `linop -m NAME` writes its journal, so it can be rolled back and resumed. NATIVE NOT TESTED.
+
+## 4.7.1 — 2026-12-24
 
 One critical fix, found by the native checklist on the owner's Ubuntu 26.04 laptop. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2817 passed. NATIVE NOT TESTED: the fix itself; steps N5, N9 – N12 and N15 of `docs/TESTING.md` 3 are to be repeated.
 
@@ -13,7 +17,7 @@ One critical fix, found by the native checklist on the owner's Ubuntu 26.04 lapt
 - **A run of plain `linop` or `linop -m NAME` can be rolled back and resumed.** These runs wrote their file backups but no journal, so `linop runs` did not list them, `linop resume` could not continue them, `linop check --report` said "no run yet", and `linop rollback` offered an older run instead. `linop apply` and `linop menu` were not affected. The gap was there since `linop` started without a menu (2026-11-29), in every 4.x release.
 
 ### Known limits
-- **Runs made by plain `linop` before 1.0.0 stay without a journal.** Their originals are in `~/.local/state/linop/runs/<run-id>/backup/` and are restored by hand; before you confirm `linop rollback`, check the date of the run it names.
+- **Runs made by plain `linop` before 4.7.1 stay without a journal.** Their originals are in `~/.local/state/linop/runs/<run-id>/backup/` and are restored by hand; before you confirm `linop rollback`, check the date of the run it names.
 
 ## 4.7.0 — 2026-12-23
 

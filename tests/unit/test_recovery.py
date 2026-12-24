@@ -1067,7 +1067,7 @@ def test_refused_resume_attempt_keeps_the_interrupted_run_resumable():
     assert find_interrupted(Paths.from_env()).id == "20261201-000000"
 
 
-# ===================================================================== v1.0.0: every run of `linop` is journaled
+# ===================================================================== v4.7.1: every run of `linop` is journaled
 def run_linop(console, argv, stdin, module, preflight):
     return main(argv, console=console, runner=FakeRunner(), registry=registry_of(module), stdin=io.StringIO(stdin),
                 system="Linux", euid=1000, preflight=preflight)
