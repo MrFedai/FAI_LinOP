@@ -59,12 +59,17 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 <!-- yol:tablo -->
 | Sürüm | Liste | Durum | Tema |
 |---|---|---|---|
-| v4.5.0 | `~/fai_notes/fai-linop/V450_LISTE.md` | bitti | sağlam koşu ve geri dönüş |
-| v4.6.0 | `~/fai_notes/fai-linop/V460_LISTE.md` | bitti | tutarlı ekran, doğru belge, yalıtılmış test |
-| v4.7.0 | `~/fai_notes/fai-linop/V470_LISTE.md` | bitti | gerçek makine kanıtı |
 | v1.0.0 | — | bitti | native test hatası: düz `linop` günlük yazmıyordu (4.7.1 olarak hazırlandı, numara sıfırlandı) |
 | v1.1.0 | `~/fai_notes/fai-linop/V110_LISTE.md` | taslak | laptop denetimi (LED, fan, oyun modu), BlackArch Docker'sız, temiz ekran |
 <!-- /yol:tablo -->
+
+Eski seri (4.x, bitti; numara v1.0.0'a sıfırlandı):
+
+| Sürüm | Liste | Durum | Tema |
+|---|---|---|---|
+| v4.5.0 | `~/fai_notes/fai-linop/V450_LISTE.md` | bitti | sağlam koşu ve geri dönüş |
+| v4.6.0 | `~/fai_notes/fai-linop/V460_LISTE.md` | bitti | tutarlı ekran, doğru belge, yalıtılmış test |
+| v4.7.0 | `~/fai_notes/fai-linop/V470_LISTE.md` | bitti | gerçek makine kanıtı |
 
 ## Hedef tanımı (v4.7.0, V1)
 1. Yarıda kesilen koşu kaç kez sürdürülürse sürdürülsün, tamamlanmış adım yeniden yapılmaz (birim testi).
