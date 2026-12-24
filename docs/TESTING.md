@@ -147,7 +147,7 @@ NOT TESTED. The two reports (N1, N15) carry the commit, the machine and the run 
 | N6 | Both settings are back (D8) | `cmp configs/terminator/config ~/.config/terminator/config && gsettings get org.gnome.desktop.interface monospace-font-name` | one line: `'JetBrains Mono 11'` |
 | N7 | GNOME settings backup | `ls -l ~/.local/state/linop/runs/*/backup/dconf-dump.ini` | the newest file is from step N5 and is not empty |
 | N8 | Nothing left to do | `./setup.sh --profile ~/linop-native.toml apply` | `Nothing to do.` |
-| N9 | A rollback that fails half-way (the folder is locked while it runs) | `chmod u-w ~/.config/terminator; ./setup.sh rollback; chmod u+w ~/.config/terminator` | one `✗` row with its reason (`Permission denied`), the GNOME row is still undone |
+| N9 | A rollback that fails half-way (the folder is locked while it runs) | `chmod u-w ~/.config/terminator; ./setup.sh rollback; chmod u+w ~/.config/terminator` | the first line names the run of N5 (today's date; answer no if not); one `✗` row with its reason (`Permission denied`), the GNOME row is still undone |
 | N10 | The run list knows it | `./setup.sh runs` | the run of N5 says `partly rolled back by` |
 | N11 | The rollback goes on | `./setup.sh rollback` | says `1 step(s) left` and ends with a `✓` row |
 | N12 | The file is as before the run | `tail -n 1 ~/.config/terminator/config` | `# native test` |

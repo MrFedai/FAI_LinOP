@@ -1065,3 +1065,44 @@ def test_refused_resume_attempt_keeps_the_interrupted_run_resumable():
                   b'{"action": "preflight", "status": "failed"}\n'
                   b'{"action": "run", "status": "failed"}\n')
     assert find_interrupted(Paths.from_env()).id == "20261201-000000"
+
+
+# ===================================================================== v4.7.1: every run of `linop` is journaled
+def run_linop(console, argv, stdin, module, preflight):
+    return main(argv, console=console, runner=FakeRunner(), registry=registry_of(module), stdin=io.StringIO(stdin),
+                system="Linux", euid=1000, preflight=preflight)
+
+
+@pytest.mark.parametrize(("argv", "stdin", "flow"), [
+    ([], "1\n\ny\n", "overview"),
+    (["install"], "1\n\ny\n", "overview"),
+    (["-m", "demo.files"], "y\ny\n", "staged"),
+])
+def test_a_plain_linop_run_is_listed_and_rolled_back(make_ctx, console, paths, tmp_path, argv, stdin, flow):
+    """Native test 2026-12-24 (N9 - N12): `linop` and `linop -m` left backups but no journal.jsonl, so `linop runs` did
+    not list the run and `linop rollback` undid an OLDER one. D6: the journal is always written."""
+    ctx = make_ctx()
+    target = tmp_path / "etc" / "demo.conf"
+    target.parent.mkdir(parents=True)
+    target.write_text("mine\n")
+    module, pf = Files(target.parent, {"demo.conf": "linop\n"}), ok_preflight(ctx)
+
+    older = Files(tmp_path / "older", {"old.conf": "old\n"}, "demo.older")  # a journaled run from before
+    enable(ctx, "demo.older")
+    batch(new_run(ctx, "20200101-000000-aaaa"), [older])
+
+    assert run_linop(console, argv, stdin, module, pf) == 0
+    assert target.read_text() == "linop\n"
+    newest = list_runs(paths)[0]
+    assert (newest.flow, newest.modules, newest.status) == (flow, ["demo.files"], COMPLETED)
+
+    assert run_linop(console, ["rollback", "--yes"], "", module, pf) == 0
+    assert target.read_text() == "mine\n"
+    assert (tmp_path / "older" / "old.conf").read_text() == "old\n"  # the older run is left alone
+
+
+@pytest.mark.parametrize("argv", [[], ["--dry-run"], ["-m", "list"], ["check"], ["plan"], ["runs"]])
+def test_a_command_that_changes_nothing_leaves_no_run(make_ctx, console, paths, tmp_path, argv):
+    ctx = make_ctx()
+    run_linop(console, argv, "q\n", Files(tmp_path / "x", {"a": "b"}), ok_preflight(ctx))
+    assert not paths.runs_dir.exists() or not list(paths.runs_dir.iterdir())

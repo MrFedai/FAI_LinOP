@@ -2713,3 +2713,65 @@ No row dropped, one added: SYS-056 (231).
 ### Questions for the owner
 
 - None.
+
+## v4.7.1 — Plain `linop` is journaled (2026-12-24)
+
+| Field (brief §13) | Value |
+|---|---|
+| Version | 4.7.1 |
+| Milestone | Fix after the native checklist (`docs/YOL.md` V36) |
+| Features | No new feature, question or screen |
+| Files | `fai_linop/cli.py`, `tests/unit/test_recovery.py`, `fai_linop/data/features.toml`, `docs/`, `CHANGELOG.md` |
+| Tests run | `ci` job: 2817 passed (UNIT TESTED) |
+| Result | Green |
+| Carried over | Repeat of native steps N5, N9 – N12, N15 |
+| Known issues | Runs of plain `linop` from before 4.7.1 have backups but no journal |
+| Next | Tag and `dev` → `main` are the owner's |
+
+### Native test (owner) — 2026-12-24, commit 70ed268
+
+Owner's laptop, Ubuntu 26.04, GNOME on Wayland. N1 and N2 by the owner; N3 – N15 by the Claude session at the owner's
+request, in the owner's session, the sudo password typed by the owner. N4 ran on the real key-driven screen; N5 ran in
+numbered mode, so the live apply list is NOT TESTED.
+
+| Step | Result |
+|---|---|
+| N1 – N8 | PASS: report, dry run, overwrite named with default no, real run, both settings back, `dconf` backup written, second run "Nothing to do." |
+| N9 – N12 | FAIL: `linop rollback` took run 20261129-184242-cc78 instead of the run of N5, which `linop runs` did not list |
+| N13, N14 | PASS: settings applied again; no network stops before any upgrade |
+| N15 | FAIL: the report says `desktop.gnome` "no run yet" |
+
+N9 also showed the wanted behaviour on the wrong run: the locked folder gave one failed row with "Permission denied",
+the rollback went on, and N11 finished the one step left.
+
+### What was done
+
+- Cause: `MUTATING_COMMANDS` in `fai_linop/cli.py` decides which commands get a journal file; `install` (the bare
+  `linop`, and `linop -m`) was missing since it became the default command. Backups do not go through that list.
+- Fix: `install` added. Red test first: a run through the real entry point is listed with its flow and rolled back, an
+  older run is left alone; commands that change nothing leave no run folder.
+
+### Evidence
+
+- Before the fix 3 of the 9 new tests failed, after it all pass; 2817 unit tests, lint green.
+
+### What is NOT tested
+
+- NATIVE NOT TESTED: the fix. A rollback of GNOME settings on a real session has not run yet.
+
+### Risks
+
+- A rollback can still pick an older run when the newest one was made by plain `linop` before 4.7.1. The run id and date
+  are shown before the question; `docs/TROUBLESHOOTING.md` says what to do.
+
+### Deviations from the rules
+
+- None. The fix restores D6 ("a JSON-lines journal is ALWAYS written").
+
+### Registry comparison
+
+No row dropped, none added (231). REC-010 updated.
+
+### Questions for the owner
+
+- None.

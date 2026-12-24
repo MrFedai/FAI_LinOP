@@ -59,7 +59,9 @@ from fai_linop.ui.menu import ConsoleUI, run_menu
 from fai_linop.ui.overview import overview
 from fai_linop.ui.report import Reporter
 
-MUTATING_COMMANDS = ("menu", "apply", "dotfiles", "rollback", "resume", "reset")
+# Commands whose run is journaled (D6: always). "install" = the bare `linop` and `linop -m`: without it `linop runs`,
+# rollback and resume do not know those runs (native test 2026-12-24, v4.7.1).
+MUTATING_COMMANDS = ("install", "menu", "apply", "dotfiles", "rollback", "resume", "reset")
 REPO_ROOT = dot_deploy.REPO_ROOT  # configs/ live here (D11); unit tests point capture at a tmp_path copy
 SYSTEM_ROOT = Path("/")  # detection reads /etc, /proc, /sys under this root (unit tests point it at tmp_path)
 

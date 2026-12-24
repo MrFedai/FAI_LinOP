@@ -1,6 +1,6 @@
-# Final audit — FAI_LinOP 4.7.0 (2026-12-23)
+# Final audit — FAI_LinOP 4.7.1 (2026-12-24)
 
-The 12 "Before declaring stable" items of brief `docs/SPEC.md` (PHASE 12), looked at again for 4.7.0. Labels per rule 3 / 7:
+The 12 "Before declaring stable" items of brief `docs/SPEC.md` (PHASE 12), looked at again for 4.7.0, with the native result of 2026-12-24 and the 4.7.1 fix. Labels per rule 3 / 7:
 **PASS** (evidence run), **PARTIAL** (part run, part NOT TESTED), **FAIL**, **NOT TESTED**. The audit of 4.0.0 is kept below
 as history.
 
@@ -8,26 +8,26 @@ as history.
 |---|---|---|---|
 | 1 | All required features have registry entries | PASS | `features.toml`: 231 rows; `tests/unit/test_features.py`, `test_m11_rows.py` (no ArCoN or v3.1.0 row dropped) |
 | 2 | Planned features are implemented | PARTIAL | Tested 159, Implemented 6, Partially Supported 5 (SYS-016, SYS-019, SYS-030, TRM-008, TRM-016, each with its reason), Deferred 52 (D38: drivers, gaming, Hyprland, monitors, security modules), Removed 9, Planned 0. "Tested" = UNIT TESTED |
-| 3 | No known critical bugs | PARTIAL | None recorded in `docs/PROGRESS.md`. The owner's display corruption has no found cause and no FAI_LinOP change behind it (`docs/TROUBLESHOOTING.md`). Hardware and desktop behaviour is NOT TESTED, so bugs there cannot be excluded |
+| 3 | No known critical bugs | PARTIAL | One found on 2026-12-24 and fixed in 4.7.1 (plain `linop` wrote no journal, so its runs could not be rolled back); the fix is NATIVE NOT TESTED. The owner's display corruption has no found cause and no FAI_LinOP change behind it (`docs/TROUBLESHOOTING.md`). Hardware and desktop behaviour is NOT TESTED, so bugs there cannot be excluded |
 | 4 | Safety tests pass | PASS (unit / container level) | protected packages, backups, dotfiles (D8 / D18), one runner for every command, firmware lock (D41), graphics drivers passive (`test_passive_drivers.py`), reset (D19) |
 | 5 | Supported distributions are documented | PASS | README, `docs/INSTALL.md`, `docs/COMPATIBILITY_MATRIX.md` |
 | 6 | Installation is documented | PASS | `docs/INSTALL.md`; `setup.sh` runs in all five CI containers |
-| 7 | Recovery is documented | PASS | `docs/INSTALL.md` "Undo", `docs/TROUBLESHOOTING.md`; unfinished rollback and resume chain UNIT TESTED (v4.5.0, v4.7.0), on a real system NOT TESTED |
+| 7 | Recovery is documented | PASS | `docs/INSTALL.md` "Undo", `docs/TROUBLESHOOTING.md`; unfinished rollback and resume chain UNIT TESTED (v4.5.0, v4.7.0, v4.7.1); on the real system N9 – N12 FAILED with 4.7.0, repeat with 4.7.1 |
 | 8 | Dry run is functional | PASS | `test_flow.py`, `test_cli.py`, `test_overview_flow.py`, `test_evidence.py`; container stage `plan` |
-| 9 | Configuration backups work | PASS (unit / container level) | `test_backup.py`, `test_recovery.py`; container stage `rollback`. The GNOME settings backup on a real session: NOT TESTED |
+| 9 | Configuration backups work | PASS (unit / container level) | `test_backup.py`, `test_recovery.py`; container stage `rollback`. GNOME settings backup on a real session: written (native N7, 2026-12-24), its restore NOT TESTED |
 | 10 | Feature registry is complete | PASS | `docs/FEATURE_REGISTRY.md` generated from `features.toml` and compared by a test |
 | 11 | README is accurate | PASS (reviewed at 4.6.0) | commands: `docs/USAGE.md`, `check --report` added |
 | 12 | No placeholder features | PASS | `TODO`, `NotImplementedError`, `FIXME` in `fai_linop/`, `main.py`, `setup.sh`: 0 hits |
 
-**Tests:** 2808 unit tests (FakeRunner, `tmp_path`); GitHub Actions: lint, unit on Python 3.11 / 3.12 / 3.13, and the container
+**Tests:** 2817 unit tests (FakeRunner, `tmp_path`); GitHub Actions: lint, unit on Python 3.11 / 3.12 / 3.13, and the container
 stages on Arch, Debian 13, Ubuntu 24.04, Ubuntu 26.04 and Fedora.
 
-**NOT TESTED:** every native row (the owner's checklist, `docs/TESTING.md` 3, has no result yet) · KDE Plasma and Xfce sessions
+**NOT TESTED:** most native rows (`docs/TESTING.md` 3 was run once with 4.7.0: 10 of 15 steps passed, see `docs/PROGRESS.md`) · KDE Plasma and Xfce sessions
 (postponed, owner 2026-12-23) · resume and rollback after a real interruption · snapshot tools · debloat on a real system ·
 derivatives.
 
 **Verdict:** UNIT TESTED everywhere, INTEGRATION TESTED (container) for the container-safe modules. Not "stable" in the NATIVE
-sense until the owner's checklist is run and recorded.
+sense until the failed steps of the checklist pass with 4.7.1 and are recorded.
 
 ## History: 4.0.0 (M12, 2026-11-29)
 
