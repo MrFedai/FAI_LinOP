@@ -119,4 +119,4 @@ Açık kalan yok. Cevaplananlar (K2, K4–K6 ve V470 listesine işlendi, 23.12.2
 - 23.12.2026: `/yol guncelle`: v4.5.0 ve v4.6.0 bitti; A1–A3 işlendi, v4.7.0 8 maddeye ayrıntılandı, 11 yeni öneri (V26–V36).
 - 23.12.2026: kullanıcı V26–V36'yı onayladı ("Hepsi tamam"); v4.7.0 `hazır`.
 - 24.12.2026: native test (4.7.0) 10 / 15 geçti; kalan beşinin tek sebebi v4.7.1'de düzeldi (V36). Kullanıcı v4.8.0 isteklerini verdi (taslak); D23, D38, D39 değişir, K2 / A3 daralır: `/yol guncelle` işler.
-- 24.12.2026: kullanıcı numarayı sıfırladı: v4.7.1 → v1.0.0, v4.8.0 → v1.1.0. 4.x eski seri, tekrar kullanılmaz; eski etiketler `archive-v4.x` adını alır.
+- 24.12.2026: kullanıcı numarayı sıfırladı: v4.7.1 → v1.0.0, v4.8.0 → v1.1.0. 4.x eski seri, tekrar kullanılmaz; eski etiketler ve release'ler silindi, commit'ler `main`'de.
