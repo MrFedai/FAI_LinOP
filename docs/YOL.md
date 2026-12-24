@@ -54,7 +54,7 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 ## Merdiven
 <!-- Tabloyu betikler okur (skills/yol/on.py): işaretler ve dört sütun adı değişmez. Durum: hazır | taslak | bitti.
      hazır = `/surum` soru sormadan başlar · taslak = kararlar tam, iş kaba; önce `/yol guncelle`.
-     v1.0.0 satırı: bu depoda v1.0.0 yayını yok, numara geçilmiş. Betik tabloda v1.0.0 aradığı için duruyor; plan değildir. -->
+     v1.0.0 satırı gerçek sürümdür: numara 4.7.0'dan sonra sıfırlandı (24.12.2026). -->
 
 <!-- yol:tablo -->
 | Sürüm | Liste | Durum | Tema |
