@@ -2714,18 +2714,18 @@ No row dropped, one added: SYS-056 (231).
 
 - None.
 
-## v4.7.1 — Plain `linop` is journaled (2026-12-24)
+## v1.0.0 — Plain `linop` is journaled (2026-12-24)
 
 | Field (brief §13) | Value |
 |---|---|
-| Version | 4.7.1 |
+| Version | 1.0.0 |
 | Milestone | Fix after the native checklist (`docs/YOL.md` V36) |
 | Features | No new feature, question or screen |
 | Files | `fai_linop/cli.py`, `tests/unit/test_recovery.py`, `fai_linop/data/features.toml`, `docs/`, `CHANGELOG.md` |
 | Tests run | `ci` job: 2817 passed (UNIT TESTED) |
 | Result | Green |
 | Carried over | Repeat of native steps N5, N9 – N12, N15 |
-| Known issues | Runs of plain `linop` from before 4.7.1 have backups but no journal |
+| Known issues | Runs of plain `linop` from before 1.0.0 have backups but no journal |
 | Next | Tag and `dev` → `main` are the owner's |
 
 ### Native test (owner) — 2026-12-24, commit 70ed268
@@ -2761,7 +2761,7 @@ the rollback went on, and N11 finished the one step left.
 
 ### Risks
 
-- A rollback can still pick an older run when the newest one was made by plain `linop` before 4.7.1. The run id and date
+- A rollback can still pick an older run when the newest one was made by plain `linop` before 1.0.0. The run id and date
   are shown before the question; `docs/TROUBLESHOOTING.md` says what to do.
 
 ### Deviations from the rules

@@ -3,7 +3,9 @@
 All notable changes to FAI_LinOP. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Test labels follow
 `CLAUDE.md` rule 3; see `docs/COMPATIBILITY_MATRIX.md` for what was actually run where.
 
-## 4.7.1 — 2026-12-24
+## 1.0.0 — 2026-12-24
+
+**Version numbers start again: this release follows 4.7.0.** 4.x is the old series and is not used again; its tags are named `archive-v4.x`. In this file "before 1.0.0" includes every 4.x release.
 
 One critical fix, found by the native checklist on the owner's Ubuntu 26.04 laptop. Evidence: unit tests (FakeRunner, `tmp_path`), `ci` job 2817 passed. NATIVE NOT TESTED: the fix itself; steps N5, N9 – N12 and N15 of `docs/TESTING.md` 3 are to be repeated.
 
@@ -11,7 +13,7 @@ One critical fix, found by the native checklist on the owner's Ubuntu 26.04 lapt
 - **A run of plain `linop` or `linop -m NAME` can be rolled back and resumed.** These runs wrote their file backups but no journal, so `linop runs` did not list them, `linop resume` could not continue them, `linop check --report` said "no run yet", and `linop rollback` offered an older run instead. `linop apply` and `linop menu` were not affected. The gap was there since `linop` started without a menu (2026-11-29), in every 4.x release.
 
 ### Known limits
-- **Runs made by plain `linop` before 4.7.1 stay without a journal.** Their originals are in `~/.local/state/linop/runs/<run-id>/backup/` and are restored by hand; before you confirm `linop rollback`, check the date of the run it names.
+- **Runs made by plain `linop` before 1.0.0 stay without a journal.** Their originals are in `~/.local/state/linop/runs/<run-id>/backup/` and are restored by hand; before you confirm `linop rollback`, check the date of the run it names.
 
 ## 4.7.0 — 2026-12-23
 

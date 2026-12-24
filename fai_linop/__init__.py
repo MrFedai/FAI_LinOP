@@ -1,4 +1,4 @@
 """FAI_LinOP — cross-distribution Linux configuration and installation framework (v4.0.0 rebuild)."""
 
-__version__ = "4.7.1"
+__version__ = "1.0.0"
 DISPLAY_NAME = "FAI_LinOP"

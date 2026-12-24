@@ -1,4 +1,4 @@
-# Troubleshooting — FAI_LinOP 4.7
+# Troubleshooting — FAI_LinOP 1.0
 
 First look at the log of the failing run: `~/.local/state/linop/logs/<run-id>.jsonl` (newest file; JSON lines, secrets masked).
 `linop runs` lists journaled runs; `-v` adds package names and full tables. State lives in `~/.local/state/linop/`; `linop clean` frees the space of old runs (the 20 newest and any run `rollback` / `resume` needs stay). Exit codes: 0 ok · 1 failure · 2 usage ·
@@ -27,7 +27,7 @@ First look at the log of the failing run: `~/.local/state/linop/logs/<run-id>.js
 | `The newest run <id> was interrupted: linop resume continues it.` | the previous run did not finish | `linop resume` (menu 9); a plain `linop apply` also continues it |
 | ``The newest run <id> was interrupted: `linop rollback` continues it.`` / `partly rolled back by <run>` in `linop runs` | a rollback failed or was interrupted half-way | run `linop rollback` again: it undoes only the steps that are left |
 | `<file>: changed since the earlier rollback — kept` | you changed the file between two rollback attempts | nothing was overwritten; the original is in `runs/<run-id>/backup/` when you want it back by hand |
-| a run is missing in `linop runs`, or `linop rollback` names an older run | before 4.7.1, plain `linop` and `linop -m` wrote no journal | answer no; copy the file you want back from `runs/<run-id>/backup/` by hand (the newest folders are the newest runs). Runs made with 4.7.1 or later are listed |
+| a run is missing in `linop runs`, or `linop rollback` names an older run | before 1.0.0, plain `linop` and `linop -m` wrote no journal | answer no; copy the file you want back from `runs/<run-id>/backup/` by hand (the newest folders are the newest runs). Runs made with 1.0.0 or later are listed |
 | `PKGBUILD changed since the review — run again` | the AUR text is not the one you read (or it could not be shown / read; the reason follows in brackets); that package was not built, everything else went on | run `linop` again, read the new PKGBUILD and answer |
 | `still running after its timeout, could not be stopped: process …` | a command ran into its time limit and one of its processes could not be stopped | look at it with `ps -p <number>`; end it by hand or restart before the next run |
 | `dconf dump / is empty: no backup of your settings, nothing loaded` / `… does not read back as written: no backup, nothing loaded` | the GNOME settings could not be backed up | nothing was changed; run it inside your desktop session and check the free disk space, then run again |

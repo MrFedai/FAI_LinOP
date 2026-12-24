@@ -59,12 +59,11 @@ Kaynak: `/yol`, 23.12.2026, insansız: öneriler dolduruldu, kullanıcı sonrada
 <!-- yol:tablo -->
 | Sürüm | Liste | Durum | Tema |
 |---|---|---|---|
-| v1.0.0 | — | bitti | numara geçildi (proje v4.4.3'te); yalnız betik için |
 | v4.5.0 | `~/fai_notes/fai-linop/V450_LISTE.md` | bitti | sağlam koşu ve geri dönüş |
 | v4.6.0 | `~/fai_notes/fai-linop/V460_LISTE.md` | bitti | tutarlı ekran, doğru belge, yalıtılmış test |
 | v4.7.0 | `~/fai_notes/fai-linop/V470_LISTE.md` | bitti | gerçek makine kanıtı |
-| v4.7.1 | — | bitti | native test hatası: düz `linop` günlük yazmıyordu |
-| v4.8.0 | `~/fai_notes/fai-linop/V480_LISTE.md` | taslak | laptop denetimi (LED, fan, oyun modu), BlackArch Docker'sız, temiz ekran |
+| v1.0.0 | — | bitti | native test hatası: düz `linop` günlük yazmıyordu (4.7.1 olarak hazırlandı, numara sıfırlandı) |
+| v1.1.0 | `~/fai_notes/fai-linop/V110_LISTE.md` | taslak | laptop denetimi (LED, fan, oyun modu), BlackArch Docker'sız, temiz ekran |
 <!-- /yol:tablo -->
 
 ## Hedef tanımı (v4.7.0, V1)
@@ -114,3 +113,4 @@ Açık kalan yok. Cevaplananlar (K2, K4–K6 ve V470 listesine işlendi, 23.12.2
 - 23.12.2026: `/yol guncelle`: v4.5.0 ve v4.6.0 bitti; A1–A3 işlendi, v4.7.0 8 maddeye ayrıntılandı, 11 yeni öneri (V26–V36).
 - 23.12.2026: kullanıcı V26–V36'yı onayladı ("Hepsi tamam"); v4.7.0 `hazır`.
 - 24.12.2026: native test (4.7.0) 10 / 15 geçti; kalan beşinin tek sebebi v4.7.1'de düzeldi (V36). Kullanıcı v4.8.0 isteklerini verdi (taslak); D23, D38, D39 değişir, K2 / A3 daralır: `/yol guncelle` işler.
+- 24.12.2026: kullanıcı numarayı sıfırladı: v4.7.1 → v1.0.0, v4.8.0 → v1.1.0. 4.x eski seri, tekrar kullanılmaz; eski etiketler `archive-v4.x` adını alır.

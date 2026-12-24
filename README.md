@@ -61,7 +61,7 @@ Undo the last run:
 
 ## Development
 
-Python 3.11+ with `uv`. Latest release: v4.3.1 — [CHANGELOG.md](CHANGELOG.md) · [release notes](docs/RELEASE_NOTES.md).
+Python 3.11+ with `uv`. Latest release: v1.0.0 (follows 4.7.0; version numbers start again) — [CHANGELOG.md](CHANGELOG.md) · [release notes](docs/RELEASE_NOTES.md).
 Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · brief: [docs/SPEC.md](docs/SPEC.md) · audit: [docs/FINAL_AUDIT.md](docs/FINAL_AUDIT.md).
 Rebuild of ArCoN v2.5 ([MrFedai/ArCoN](https://github.com/MrFedai/ArCoN), kept in `legacy/v2.5/`) and FAI_LinOP v3.1.0:
 [docs/MIGRATION.md](docs/MIGRATION.md). License: [MIT](LICENSE).
